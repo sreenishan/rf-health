@@ -1,0 +1,36 @@
+-- Rollback for drizzle/0023_discharge_summary.sql. RUN BY HAND ONLY (psql or
+-- the Supabase SQL editor), after a backup, and only together with a deploy of
+-- code that predates 0023: the Summaries screens (/summaries), the inpatient
+-- chart's discharge summary, dischargePatient (which refuses a stay without a
+-- signed summary), the discharge summary print and Reset Demo (WIPE_ORDER)
+-- read or write these tables, so code from 0023 on fails against a database
+-- without them. The migrator never runs this file (it reads only the
+-- migrations listed in drizzle/meta/_journal.json).
+--
+-- DATA LOSS:
+--   * discharge_summary: every discharge summary written since 0023, drafts,
+--     signed and printed ones alike, with who signed and first printed each.
+--   * discharge_medication: their take-home medicines.
+--   * discharge_summary_addendum: their addenda.
+--   The audit_log rows that recorded the draft saves, signatures, first prints
+--   and addenda stay (entity 'discharge_summary'); they name ids that no
+--   longer exist. Stays discharged from 0023 on keep admission.discharged_at
+--   and discharge_type but have no summary on record (the older code looks
+--   for a clinical_note, which they do not have). Summaries from before 0023
+--   (clinical_note rows) are untouched.
+-- Take `npm run db:backup` (or db:backup:prod) first.
+--
+-- It drops only the three tables (with their CHECKs, indexes, keys and
+-- sequences), children first. No other table or row is touched.
+--
+-- The history row (drizzle.__drizzle_migrations, created_at = 0023's "when"
+-- in drizzle/meta/_journal.json):
+--   * If 0023 is the newest applied migration, delete that row:
+--       DELETE FROM drizzle.__drizzle_migrations WHERE created_at = <that "when">;
+--     `npm run db:migrate` then applies 0023 again with a later deploy.
+--   * If any later migration is applied, deleting the row does NOT bring 0023
+--     back: the migrator applies only migrations newer than the newest history
+--     row. Roll back the later migrations first.
+DROP TABLE IF EXISTS "discharge_summary_addendum";
+DROP TABLE IF EXISTS "discharge_medication";
+DROP TABLE IF EXISTS "discharge_summary";

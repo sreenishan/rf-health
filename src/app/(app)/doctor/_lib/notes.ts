@@ -24,12 +24,11 @@ export {
   DISCHARGE_FIELDS,
 } from "@/lib/templates";
 
-export const DISCHARGE_TYPES = [
-  "Routine Discharge",
-  "Discharge on Request",
-  "Discharged Against Medical Advice",
-  "Referred to Higher Centre",
-] as const;
+/**
+ * The discharge types (and the reading of the older ones on record) live in
+ * `@/lib/discharge` since hospital feedback step 3: the type is chosen on the
+ * discharge summary, not on the discharge form.
+ */
 
 /* ── Note payload plumbing ───────────────────────────────────────────────── */
 

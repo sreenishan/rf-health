@@ -74,6 +74,20 @@ export function dischargeSummaryTitle(raw: string): Promise<Metadata> {
   });
 }
 
+/** The live inpatient summary (hospital feedback step 3): its IP number, never the patient's name. */
+export function ipdSummaryTitle(raw: string): Promise<Metadata> {
+  return titled(async () => {
+    const id = parseId(raw);
+    if (!id) return null;
+    const adm = await db
+      .select({ id: admission.id, admittedAt: admission.admittedAt })
+      .from(admission)
+      .where(eq(admission.id, id))
+      .then(first);
+    return adm ? `Inpatient Summary ${ipNo(adm.id, adm.admittedAt)}` : null;
+  });
+}
+
 export function labReportTitle(raw: string): Promise<Metadata> {
   return titled(async () => {
     const id = parseId(raw);

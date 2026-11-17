@@ -45,6 +45,9 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
     // own rows say "You" instead.
     { href: "/doctor", label: "OPD Queue", icon: "ClipboardList" },
     { href: "/doctor/inpatients", label: "Inpatients", icon: "BedDouble" },
+    // Discharge summaries (hospital feedback step 3, 17 Nov 2026): a doctor
+    // drafts, signs and corrects them here (the actions check their own roles).
+    { href: "/summaries", label: "Summaries", icon: "ClipboardCheck" },
     // Read only: the board, never the intake (NARROWER below; HMIS-004).
     { href: "/emergency", label: "Casualty", icon: "Siren" },
     { href: "/surgeries", label: "Surgeries", icon: "Scissors" },
@@ -88,6 +91,8 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
   mrd: [
     { href: "/mrd", label: "Coding Worklist", icon: "FileSearch" },
     { href: "/mrd/records", label: "Case Records", icon: "Files" },
+    // Discharge summaries (step 3): read and print only; drafting and signing are a doctor's.
+    { href: "/summaries", label: "Summaries", icon: "ClipboardCheck" },
     // Consents dashboard (Phase 8, B6): read and filter; each row action checks its own roles.
     { href: "/consents", label: "Consents", icon: "FileSignature" },
   ],
@@ -118,6 +123,8 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
     { href: "/pharmacy/indents", label: "Ward Indents", icon: "PackageCheck" },
     { href: "/insurance", label: "Insurance", icon: "ShieldCheck" },
     { href: "/mrd", label: "Medical Records", icon: "FileSearch" },
+    // Discharge summaries (step 3): read and print only (drafting and signing are ADMIN_REFUSED).
+    { href: "/summaries", label: "Summaries", icon: "ClipboardCheck" },
     { href: "/billing", label: "Billing", icon: "Receipt" },
     { href: "/masters", label: "Masters", icon: "Settings" },
     { href: "/audit", label: "Audit Log", icon: "History" },
@@ -374,7 +381,9 @@ export const FOLLOW_UP_PHONE_ROLES: readonly Role[] = ["front_desk", "admin"];
 /**
  * Who may print a clinical document: a prescription, a discharge summary, a
  * lab report and an imaging report (/print/prescription/*,
- * /print/discharge-summary/*, /print/lab-report/*, /print/radiology-report/*).
+ * /print/discharge-summary/*, /print/lab-report/*, /print/radiology-report/*),
+ * and the live inpatient summary (/print/ipd-summary/*, hospital feedback
+ * step 3).
  * Every role that printed them before but the billing desk. Insurance keeps
  * them: a claim needs them. The refractionist (Specialty EMR Phase 3) prints
  * them as a nurse does. The four pages start with requirePageAccess(), so
@@ -426,7 +435,7 @@ const VALUABLES_PRINT = /^\/print\/valuables-receipt\/[^/]+$/;
 /** A report delivery consent form (OD-14, B5, Phase 7): REPORT_DELIVERY_PRINT_ROLES only. */
 const REPORT_DELIVERY_PRINT = /^\/print\/report-delivery\/[^/]+$/;
 /** A clinical document (stage 2, 1.3): CLINICAL_PRINT_ROLES only, so not the billing desk. */
-const CLINICAL_PRINT = /^\/print\/(prescription|discharge-summary|lab-report|radiology-report)\/[^/]+$/;
+const CLINICAL_PRINT = /^\/print\/(prescription|discharge-summary|lab-report|radiology-report|ipd-summary)\/[^/]+$/;
 /** Every other printed document: any signed-in role prints it. */
 const PRINTED = /^\/print\//;
 

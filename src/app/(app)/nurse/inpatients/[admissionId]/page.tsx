@@ -1,5 +1,6 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Activity, BedDouble, Hourglass, NotebookPen, PenLine } from "lucide-react";
+import { Activity, BedDouble, Hourglass, NotebookPen, PenLine, Printer } from "lucide-react";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import {
   db,
@@ -46,6 +47,8 @@ import { StayMovementsList, TransferBedForm } from "@/components/stay-transfers"
 import { parseId } from "@/lib/ids";
 import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
 import { vitalsOverdue } from "@/lib/vitals-due";
+import { summaryOfAdmission } from "@/lib/discharge-data";
+import { canAccess } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
@@ -176,13 +179,36 @@ export default async function WardChartPage({
   if (entersRound && !dictating.some((c) => c.id === row.doc.id))
     dictating.unshift({ id: row.doc.id, name: row.doc.name, department: row.doc.department });
 
+  // The stay's summaries (hospital feedback step 3): the live inpatient summary, and the discharge summary once signed.
+  const summary = await summaryOfAdmission(row.adm.id);
+  const summarySigned = !!summary && summary.summary.status !== "draft";
+  const ipdHref = `/print/ipd-summary/${row.adm.id}`;
+  const dsHref = `/print/discharge-summary/${row.enc.id}`;
+
   return (
     <>
       {/* The way back the old page breadcrumb gave, as the header action. */}
       <PageHeader
         title="Ward Chart"
         subtitle={`${bedLabel} · Day ${day} of stay · ${row.doc.name}`}
-        actions={<BackLink href="/nurse/inpatients">Back to Ward Patients</BackLink>}
+        actions={
+          <>
+            <BackLink href="/nurse/inpatients">Back to Ward Patients</BackLink>
+            {/* Hospital feedback step 3: the ward keeps the summaries on the chart (no Summaries menu for nurses). */}
+            {canAccess(user.role, ipdHref) && (
+              <Link href={ipdHref} className={buttonVariants({ variant: "secondary", size: "md" })}>
+                <Printer size={14} />
+                Print Inpatient Summary
+              </Link>
+            )}
+            {summarySigned && canAccess(user.role, dsHref) && (
+              <Link href={dsHref} className={buttonVariants({ variant: "secondary", size: "md" })}>
+                <Printer size={14} />
+                Print Discharge Summary
+              </Link>
+            )}
+          </>
+        }
       />
 
       <PatientHeader patient={row.pat} right={<StatusBadge status={row.enc.status} />} />

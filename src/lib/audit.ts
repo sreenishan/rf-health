@@ -33,7 +33,9 @@ export type AuditEntity =
   | "report_delivery_consent"
   | "refraction"
   // A doctor's calendar event (0022): created, corrected, cancelled.
-  | "calendar_event";
+  | "calendar_event"
+  // A stay's discharge summary (0023): draft started and saved, signed, first printed, addenda.
+  | "discharge_summary";
 
 /** What was done. */
 export type AuditAction =
@@ -64,7 +66,9 @@ export type AuditAction =
   | "printed"
   | "confirmed"
   | "specialty_changed"
-  | "cancelled";
+  | "cancelled"
+  // A stay discharged (0023: written by dischargePatient with the discharge).
+  | "discharged";
 
 export async function recordAudit(entry: {
   entity: AuditEntity;
@@ -122,6 +126,7 @@ export const ENTITY_LABEL: Record<string, string> = {
   report_delivery_consent: "Report delivery consent",
   refraction: "Refraction",
   calendar_event: "Calendar event",
+  discharge_summary: "Discharge summary",
 };
 
 export const ACTION_LABEL: Record<string, string> = {
@@ -156,6 +161,7 @@ export const ACTION_LABEL: Record<string, string> = {
   specialty_changed: "Specialty changed",
   // A calendar event cancelled with a reason (0022; never deleted).
   cancelled: "Cancelled",
+  discharged: "Discharged",
 };
 
 export type AuditEntry = {

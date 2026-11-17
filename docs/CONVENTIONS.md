@@ -185,6 +185,29 @@ workstreams produce one coherent application rather than seven dialects.
   until 3:30 pm"), informational only. A follow-up is attended by itself once
   the patient has a later OPD visit with the same consultant (read, never
   written; `@/lib/follow-up`).
+- **Discharge summaries: Draft, Sign, Discharge** (hospital feedback step 3,
+  owner decision 17 Nov 2026; migration 0023, rules in `@/lib/discharge`).
+  A stay has one `discharge_summary` (structured fields, its take-home
+  medicines in `discharge_medication`). A doctor saves it as a draft at any
+  time during the stay (`saveDischargeSummaryDraft`; the draft is updated in
+  place and its medicines replaced as a set, each save audited with the
+  fields it changed; saving never discharges) and signs it as last saved
+  (`signDischargeSummary`), which locks it: a correction is a signed
+  `discharge_summary_addendum` with a reason (`addDischargeSummaryAddendum`).
+  `dischargePatient` refuses a stay whose summary is not signed, under the
+  stay's row lock, and takes its discharge type from it (written on the
+  admission as its label, with an audit row). All three are doctor actions in
+  `CLINICAL_ACTIONS`. The first opening of the signed summary's print by a
+  `CLINICAL_PRINT_ROLES` role records who and when and moves it to printed
+  (one write, audited). Discharge types are Normal, On request, LAMA,
+  Referred, Absconded and Death (a death needs its time and both causes,
+  CHECKed); older free-text types on the admission read through
+  `dischargeTypeLabel`. A stay discharged before 0023 keeps its summary as a
+  signed clinical note, read and printed as before. `/summaries` (doctor,
+  medical records, administrator) lists every stay's summary, current
+  inpatients first; nurses print them from the ward chart and the record.
+  `/print/ipd-summary/<admission>` is a live inpatient summary assembled from
+  the chart when printed (released results only; nothing stored or signed).
 - **Former follow-up exception (retired 17 Nov 2026).** Until appointments
   were retired, one move was made by the front desk's booking and audited in
   the same transaction: a follow-up marked
@@ -436,10 +459,10 @@ Hand-written SQL stays the norm. `npm run db:generate` (drizzle-kit) is used
 only to draft: it writes the SQL file, its journal entry (dated now, after
 every earlier one; the migrator skips an entry dated before the newest one
 applied) and its snapshot together. The latest snapshot,
-`drizzle/meta/0022_snapshot.json`, describes the schema after 0022, so
+`drizzle/meta/0023_snapshot.json`, describes the schema after 0023, so
 generate on an unchanged `schema.ts` finds no changes (G-11; 0017 itself was
 written by hand under OD-17 and its snapshot generated afterwards; 0018 to
-0022 were started from generate).
+0023 were started from generate).
 
 - **Start every migration with generate**, never by writing a journal entry or
   a snapshot by hand, and never edit a snapshot afterwards.
@@ -453,7 +476,7 @@ written by hand under OD-17 and its snapshot generated afterwards; 0018 to
     did not change. Then write the SQL.
 - **Review everything generate drafts.** It knows only what `schema.ts`
   declares: tables, columns, primary and foreign keys and plain unique
-  constraints. The CHECKs (100 as of 0017, 103 as of 0018, 116 as of 0021, 120 as of 0022), the indexes (94 as of 0017 and 0018, 98 as of 0021, 99 as of 0022,
+  constraints. The CHECKs (100 as of 0017, 103 as of 0018, 116 as of 0021, 120 as of 0022, 127 as of 0023), the indexes (94 as of 0017 and 0018, 98 as of 0021, 99 as of 0022, 101 as of 0023,
   partial, unique and expression ones among them), RLS and the REVOKEs live
   only in the SQL files (tooling report TL-I1), so generate never writes
   them, nor IF NOT EXISTS, nor a `DO $$` guard around an `ADD CONSTRAINT`.
@@ -493,8 +516,9 @@ written by hand under OD-17 and its snapshot generated afterwards; 0018 to
   disable RLS. The 37 tables of `0000_baseline` are the one exemption, closed
   by 0001. The 23 tables 0003 to 0017 added are each closed in their own
   file, as are the three of the Specialty EMR (0019 `clinical_template_version`,
-  0020 `consultant_specialty`, 0021 `refraction`) and the Calendar's
-  (0022 `calendar_event`).
+  0020 `consultant_specialty`, 0021 `refraction`), the Calendar's
+  (0022 `calendar_event`) and the Summaries' three (0023
+  `discharge_summary`, `discharge_medication`, `discharge_summary_addendum`).
 - **A migration creates only tables (`CREATE TABLE name (...)`) and
   indexes.** Every other kind of object is refused by the check until it is
   extended to cover that kind: `CREATE TABLE ... AS`, `SELECT ... INTO`,

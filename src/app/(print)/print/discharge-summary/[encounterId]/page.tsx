@@ -26,6 +26,8 @@ import { encounterInvestigations } from "@/app/(app)/doctor/_lib/investigations"
 import { requirePageAccess } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
 import { dischargeSummaryTitle } from "@/lib/document-titles";
+import { DISCHARGE_TYPE_LABEL, SUMMARY_TEXT_FIELDS, dischargeTypeLabel, frequencyLabel } from "@/lib/discharge";
+import { recordFirstPrint, summaryOfAdmission } from "@/lib/discharge-data";
 
 export const dynamic = "force-dynamic";
 
@@ -34,12 +36,20 @@ export async function generateMetadata({ params }: { params: Promise<{ encounter
   return dischargeSummaryTitle((await params).encounterId);
 }
 
+/**
+ * The printed discharge summary. Since hospital feedback step 3 (0023) a
+ * stay's summary is a `discharge_summary` row: it prints once signed, and the
+ * first opening of this page by a role that prints it (CLINICAL_PRINT_ROLES,
+ * the only roles the page opens for) records who and when and moves it to
+ * printed, once. A draft does not print. A stay discharged before 0023 prints
+ * its signed clinical note exactly as before.
+ */
 export default async function DischargeSummaryDocument({
   params,
 }: {
   params: Promise<{ encounterId: string }>;
 }) {
-  await requirePageAccess();
+  const user = await requirePageAccess();
   const { encounterId } = await params;
   const id = parseId(encounterId);
   if (!id) notFound();
@@ -75,12 +85,27 @@ export default async function DischargeSummaryDocument({
       .where(eq(bedOccupancy.admissionId, adm.id))
       .orderBy(desc(bedOccupancy.fromTs), desc(bedOccupancy.id)).then(first);
 
-  const summaries = (await db
-      .select()
-      .from(clinicalNote)
-      .where(eq(clinicalNote.encounterId, id))
-      .orderBy(desc(clinicalNote.createdAt)))
-    .filter((n) => n.templateKey === DISCHARGE_TEMPLATE_KEY);
+  // The structured summary (0023); a stay discharged before it has none and reads its note.
+  const record = await summaryOfAdmission(adm.id);
+  const draftOnly = record?.summary.status === "draft";
+  if (record && record.summary.status === "signed") await recordFirstPrint(record.summary.id, user);
+  const structured = record && !draftOnly ? record.summary : null;
+  const structuredSignedBy = structured?.signedAt
+    ? documentSignedByText(
+        "Discharge summary",
+        signerOf(await signersById([structured.signedBy]), structured.signedBy),
+        structured.signedAt
+      )
+    : undefined;
+
+  const summaries = record
+    ? []
+    : (await db
+        .select()
+        .from(clinicalNote)
+        .where(eq(clinicalNote.encounterId, id))
+        .orderBy(desc(clinicalNote.createdAt)))
+      .filter((n) => n.templateKey === DISCHARGE_TEMPLATE_KEY);
   const summary = summaries[0];
   // The sections as the summary was signed (0019); a summary from before reads in the current template.
   const summaryFields = (summary ? noteTemplateOf(summary, await storedTemplates([summary]), DISCHARGE_TEMPLATE) : DISCHARGE_TEMPLATE)
@@ -171,7 +196,12 @@ export default async function DischargeSummaryDocument({
           cols={4}
           fields={[
             { label: "Admission Type", value: adm.admissionType },
-            { label: "Discharge Type", value: adm.dischargeType ?? "–" },
+            {
+              label: "Discharge Type",
+              value: structured?.dischargeType
+                ? DISCHARGE_TYPE_LABEL[structured.dischargeType]
+                : dischargeTypeLabel(adm.dischargeType) ?? "–",
+            },
             { label: "Length of Stay", value: `${stay} day${stay === 1 ? "" : "s"}` },
             { label: "Blood Group", value: pt.bloodGroup ?? "Not recorded" },
           ]}
@@ -182,12 +212,71 @@ export default async function DischargeSummaryDocument({
           @/lib/allergy); "Nil known" and "Not recorded" print plainly. */}
       <AllergyPrintLine allergies={allergies} summary={allergySummary} />
 
-      {/* ── The six sections captured at discharge ──────────────────────── */}
-      {summaryFields.filter((f) => payload[f.key]).map((f) => (
-        <DocBlock key={f.key} title={f.label} whole={payload[f.key].length < 480}>
-          {payload[f.key]}
+      {/* ── A death: when, and both causes (0023) ─────────────────────────── */}
+      {structured?.dischargeType === "death" && (
+        <DocBlock title="Death">
+          {`Date and time of death: ${fmtDateTime(structured.deathAt)}\nImmediate cause: ${structured.deathImmediateCause ?? "–"}\nUnderlying cause: ${structured.deathUnderlyingCause ?? "–"}`}
         </DocBlock>
-      ))}
+      )}
+
+      {/* ── The structured summary (0023), in its own order ───────────────── */}
+      {structured &&
+        SUMMARY_TEXT_FIELDS.filter((f) => structured[f.key]).map((f) => (
+          <DocBlock key={f.key} title={f.label} whole={(structured[f.key] ?? "").length < 480}>
+            {structured[f.key]}
+          </DocBlock>
+        ))}
+
+      {structured && record && record.medications.length > 0 && (
+        <section className="avoid-break mt-4">
+          <h3 className="doc-section-title mb-1 border-b border-line pb-0.5 text-[10px] font-bold uppercase tracking-[0.08em] text-ink-2">
+            Discharge Medication
+          </h3>
+          <Table>
+            <THead>
+              <TR>
+                <TH className="w-[34px]">Sl.</TH>
+                <TH>Drug</TH>
+                <TH>Dose</TH>
+                <TH>Frequency</TH>
+                <TH>Duration</TH>
+                <TH>Route / Notes</TH>
+              </TR>
+            </THead>
+            <TBody>
+              {record.medications.map((m, i) => (
+                <TR key={m.id}>
+                  <TD className="tnum text-ink-3">{i + 1}</TD>
+                  <TD>{m.drugName}</TD>
+                  <TD>{m.dose}</TD>
+                  <TD>{frequencyLabel(m.frequency)}</TD>
+                  <TD>{m.duration}</TD>
+                  <TD>{m.notes ?? ""}</TD>
+                </TR>
+              ))}
+            </TBody>
+          </Table>
+        </section>
+      )}
+
+      {structured && (structured.followUpDate || record?.followUpConsultantName) && (
+        <DocBlock title="Follow-up">
+          {[
+            structured.followUpDate ? `On ${fmtDate(new Date(`${structured.followUpDate}T00:00:00`))}` : null,
+            record?.followUpConsultantName ? `with ${record.followUpConsultantName}` : null,
+          ]
+            .filter(Boolean)
+            .join(" ")}
+        </DocBlock>
+      )}
+
+      {/* ── The six sections captured at discharge (a summary from before 0023) ── */}
+      {!record &&
+        summaryFields.filter((f) => payload[f.key]).map((f) => (
+          <DocBlock key={f.key} title={f.label} whole={payload[f.key].length < 480}>
+            {payload[f.key]}
+          </DocBlock>
+        ))}
 
       {labs.length > 0 && (
         <section className="avoid-break mt-4">
@@ -217,13 +306,34 @@ export default async function DischargeSummaryDocument({
         </section>
       )}
 
-      {!summary && (
+      {structured && record && record.addenda.length > 0 && (
+        <section className="mt-4">
+          <h3 className="doc-section-title mb-1 border-b border-line pb-0.5 text-[10px] font-bold uppercase tracking-[0.08em] text-ink-2">
+            Addenda
+          </h3>
+          {record.addenda.map((a) => (
+            <div key={a.id} className="avoid-break mt-1.5 text-[11px] leading-relaxed text-ink">
+              <p className="font-semibold">
+                {a.reason} · {a.authorName ?? "Signer not recorded"} · {fmtDateTime(a.createdAt)}
+              </p>
+              <p className="whitespace-pre-wrap break-words">{a.text}</p>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {draftOnly && (
+        <p className="mt-4 text-[11px] italic text-ink-2">
+          The discharge summary for this admission is a draft. It prints once a doctor signs it.
+        </p>
+      )}
+      {!record && !summary && (
         <p className="mt-4 text-[11px] italic text-ink-2">
           Discharge summary not yet completed for this admission.
         </p>
       )}
 
-      <SignatureBlock consultant={doc} signedBy={signedBy} />
+      <SignatureBlock consultant={doc} signedBy={record ? structuredSignedBy : signedBy} />
     </PrintLayout>
   );
 }
