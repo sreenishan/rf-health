@@ -1451,6 +1451,41 @@ export const reportDeliveryConsent = pgTable("report_delivery_consent", {
   revokeReason: text("revoke_reason"),
 });
 
+/**
+ * A doctor's calendar (migration 0022; hospital feedback step 2, owner
+ * approval 17 Nov 2026): the NON-patient events of one consultant's day, a
+ * meeting, a surgery block, leave, ward rounds. Patients are never booked
+ * here; they come in person and join the OPD queue. Forward-only: an event is
+ * cancelled with a reason (cancelled_at, cancelled_by, cancel_reason), never
+ * deleted; its title, type, times, location and notes may be corrected by the
+ * doctor who owns it or an administrator, each change audited. CHECKs (in SQL
+ * only): the type is one of meeting, surgery_block, leave, rounds, other; it
+ * ends after it starts; a cancellation names who, when and why.
+ */
+export const calendarEvent = pgTable("calendar_event", {
+  id: serial("id").primaryKey(),
+  /** The doctor whose calendar it is on. */
+  consultantId: integer("consultant_id")
+    .notNull()
+    .references(() => consultant.id),
+  title: text("title").notNull(),
+  type: text("type", { enum: ["meeting", "surgery_block", "leave", "rounds", "other"] }).notNull(),
+  startsAt: ts("starts_at").notNull(),
+  endsAt: ts("ends_at").notNull(),
+  allDay: boolean("all_day").notNull().default(false),
+  location: text("location"),
+  notes: text("notes"),
+  createdBy: integer("created_by")
+    .notNull()
+    .references(() => appUser.id),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  cancelledAt: ts("cancelled_at"),
+  cancelledBy: integer("cancelled_by").references(() => appUser.id),
+  cancelReason: text("cancel_reason"),
+});
+
+export type CalendarEvent = typeof calendarEvent.$inferSelect;
+
 export type GeneralConsent = typeof generalConsent.$inferSelect;
 export type ProcedureConsent = typeof procedureConsent.$inferSelect;
 export type ConsentEvent = typeof consentEvent.$inferSelect;

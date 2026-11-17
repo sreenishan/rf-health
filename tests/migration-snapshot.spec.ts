@@ -185,7 +185,7 @@ test("the latest snapshot holds exactly the tables schema.ts declares", () => {
   expect(tables).toEqual(schemaTables());
 });
 
-test("the CHECKs and indexes live only in SQL: none in the latest snapshot; 100 and 94 as of 0017, 116 and 98 as of 0021", () => {
+test("the CHECKs and indexes live only in SQL: none in the latest snapshot; 100 and 94 as of 0017, 116 and 98 as of 0021, 120 and 99 as of 0022", () => {
   const files = snapshotFiles();
   const latest = readJson<{ tables: Record<string, { indexes?: object; checkConstraints?: object }> }>(path.join(META, files[files.length - 1]));
   const inSnapshot = Object.values(latest.tables).reduce(
@@ -213,6 +213,15 @@ test("the CHECKs and indexes live only in SQL: none in the latest snapshot; 100 
   expect(upTo0021.match(/\bCONSTRAINT\s+"?\w+"?\s+CHECK\s*\(/gi)?.length ?? 0, "named CHECKs in 0000-0021").toBe(116);
   expect(upTo0021.match(/\bCHECK\s*\(/gi)?.length ?? 0, "CHECKs in 0000-0021, named or not").toBe(116);
   expect(upTo0021.match(/\bCREATE\s+(?:UNIQUE\s+)?INDEX\b/gi)?.length ?? 0, "indexes in 0000-0021").toBe(98);
+
+  // Hospital feedback step 2: 0022 (calendar_event) adds 4 CHECKs and an index.
+  const upTo0022 = journal()
+    .entries.filter((e) => e.idx <= 22)
+    .map((e) => fs.readFileSync(path.join(DRIZZLE, `${e.tag}.sql`), "utf8").replace(/--.*$/gm, ""))
+    .join("\n");
+  expect(upTo0022.match(/\bCONSTRAINT\s+"?\w+"?\s+CHECK\s*\(/gi)?.length ?? 0, "named CHECKs in 0000-0022").toBe(120);
+  expect(upTo0022.match(/\bCHECK\s*\(/gi)?.length ?? 0, "CHECKs in 0000-0022, named or not").toBe(120);
+  expect(upTo0022.match(/\bCREATE\s+(?:UNIQUE\s+)?INDEX\b/gi)?.length ?? 0, "indexes in 0000-0022").toBe(99);
 });
 
 test("the keys named differently in SQL and in the snapshot are exactly the known ones", () => {

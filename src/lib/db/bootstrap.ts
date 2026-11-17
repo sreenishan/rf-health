@@ -79,6 +79,9 @@ export const WIPE_ORDER = [
   s.triage,
   s.followUp,
   s.appointment,
+  // A calendar event (0022) points at its consultant and the logins that
+  // created and cancelled it, so it clears before both.
+  s.calendarEvent,
   // Consents and patient history (0017). Each child before its parent:
   // consent events before both consents, a procedure consent before its surgery,
   // items before their declaration, revisions before their rows; all before

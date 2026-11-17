@@ -416,10 +416,10 @@ Hand-written SQL stays the norm. `npm run db:generate` (drizzle-kit) is used
 only to draft: it writes the SQL file, its journal entry (dated now, after
 every earlier one; the migrator skips an entry dated before the newest one
 applied) and its snapshot together. The latest snapshot,
-`drizzle/meta/0021_snapshot.json`, describes the schema after 0021, so
+`drizzle/meta/0022_snapshot.json`, describes the schema after 0022, so
 generate on an unchanged `schema.ts` finds no changes (G-11; 0017 itself was
 written by hand under OD-17 and its snapshot generated afterwards; 0018 to
-0021 were started from generate).
+0022 were started from generate).
 
 - **Start every migration with generate**, never by writing a journal entry or
   a snapshot by hand, and never edit a snapshot afterwards.
@@ -433,7 +433,7 @@ written by hand under OD-17 and its snapshot generated afterwards; 0018 to
     did not change. Then write the SQL.
 - **Review everything generate drafts.** It knows only what `schema.ts`
   declares: tables, columns, primary and foreign keys and plain unique
-  constraints. The CHECKs (100 as of 0017, 103 as of 0018, 116 as of 0021), the indexes (94 as of 0017 and 0018, 98 as of 0021,
+  constraints. The CHECKs (100 as of 0017, 103 as of 0018, 116 as of 0021, 120 as of 0022), the indexes (94 as of 0017 and 0018, 98 as of 0021, 99 as of 0022,
   partial, unique and expression ones among them), RLS and the REVOKEs live
   only in the SQL files (tooling report TL-I1), so generate never writes
   them, nor IF NOT EXISTS, nor a `DO $$` guard around an `ADD CONSTRAINT`.
@@ -473,7 +473,8 @@ written by hand under OD-17 and its snapshot generated afterwards; 0018 to
   disable RLS. The 37 tables of `0000_baseline` are the one exemption, closed
   by 0001. The 23 tables 0003 to 0017 added are each closed in their own
   file, as are the three of the Specialty EMR (0019 `clinical_template_version`,
-  0020 `consultant_specialty`, 0021 `refraction`).
+  0020 `consultant_specialty`, 0021 `refraction`) and the Calendar's
+  (0022 `calendar_event`).
 - **A migration creates only tables (`CREATE TABLE name (...)`) and
   indexes.** Every other kind of object is refused by the check until it is
   extended to cover that kind: `CREATE TABLE ... AS`, `SELECT ... INTO`,
