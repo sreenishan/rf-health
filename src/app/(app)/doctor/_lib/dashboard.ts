@@ -1,9 +1,8 @@
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
   admission,
   appUser,
-  appointment,
   bedOccupancy,
   clinicalNote,
   consultant,
@@ -24,7 +23,8 @@ import { CRITICAL_WINDOW_HOURS, countFlags, criticalOrders, type CriticalOrder, 
 import { isImaging } from "../../lab/_lib/analytes";
 import { countSurgeries, getTodaysSurgeries, type TodaysSurgery } from "../../surgeries/_lib/queries";
 import { casualtyBoard } from "../../emergency/_lib/board";
-import { CANCELLED, HOLDS_SLOT } from "@/lib/scheduling";
+import { eventsBetween } from "@/lib/calendar-data";
+import { byStart } from "@/lib/calendar";
 import { PENDING, doctorQueueRows } from "./queue";
 
 /**
@@ -36,11 +36,11 @@ import { PENDING, doctorQueueRows } from "./queue";
  *   Inpatients             open stays (no discharge recorded), as Inpatients lists them
  *   Surgeries today        the Surgeries list's Scheduled and Completed tabs for today
  *   Casualty waiting       the casualty board's read, its "waiting" rows
- *   Appointments today     today's bookings that hold their slot (every status but cancelled)
+ *   Calendar today         the doctor's calendar events today (not cancelled), as /calendar shows them
  *   Follow-ups due         the Follow-ups worklist's counts (due today, overdue)
  *
  * "Mine" is the visit's (or stay's) consultant now, the surgery's surgeon,
- * the appointment's and the follow-up's consultant: the same rule as the
+ * the calendar event's and the follow-up's consultant: the same rule as the
  * "You" marker on the OPD Queue and Inpatients (D-42).
  */
 
@@ -62,7 +62,7 @@ export type Glance = {
   surgeriesScheduled: number;
   surgeriesCompleted: number;
   casualtyWaiting: number;
-  appointments: number;
+  calendarEvents: number;
   followUpsDueToday: number;
   followUpsOverdue: number;
 };
@@ -76,7 +76,7 @@ export function readQueue(now: Date, consultantId: number | null): Promise<Queue
 
 export async function getGlance(now: Date, consultantId: number | null, queue: QueueRead): Promise<Glance> {
   const today = startOfDay(now);
-  const [inpatients, surgeries, casualty, appts, followUps] = await Promise.all([
+  const [inpatients, surgeries, casualty, events, followUps] = await Promise.all([
     db
       .select({ n: sql<number>`count(*)::int` })
       .from(admission)
@@ -85,18 +85,7 @@ export async function getGlance(now: Date, consultantId: number | null, queue: Q
       .then(first),
     countSurgeries({ from: today, to: today, surgeonId: consultantId ?? undefined }),
     casualtyBoard(now, { consultantId }),
-    db
-      .select({ n: sql<number>`count(*)::int` })
-      .from(appointment)
-      .where(
-        and(
-          gte(appointment.slotAt, today),
-          lt(appointment.slotAt, addDays(today, 1)),
-          inArray(appointment.status, HOLDS_SLOT),
-          mineOn(appointment.consultantId, consultantId)
-        )
-      )
-      .then(first),
+    eventsBetween({ from: today, to: addDays(today, 1), consultantIds: consultantId ? [consultantId] : undefined }),
     countFollowUps(now, { consultantId: consultantId ?? undefined }),
   ]);
   const waiting = queue.rows.filter((r) => (PENDING as string[]).includes(r.status)).length;
@@ -107,7 +96,7 @@ export async function getGlance(now: Date, consultantId: number | null, queue: Q
     surgeriesScheduled: surgeries.scheduled,
     surgeriesCompleted: surgeries.completed,
     casualtyWaiting: casualty.filter((r) => r.waiting).length,
-    appointments: appts?.n ?? 0,
+    calendarEvents: events.length,
     followUpsDueToday: followUps.dueToday,
     followUpsOverdue: followUps.overdue,
   };
@@ -277,13 +266,7 @@ export async function getActions(now: Date, consultantId: number | null, queue: 
 
 /* ── My schedule ─────────────────────────────────────────────────────────── */
 
-export type ScheduleAppointment = Who & {
-  id: number;
-  slotAt: Date;
-  status: string;
-  reason: string | null;
-  consultantName: string;
-};
+export type ScheduleEvent = Awaited<ReturnType<typeof eventsBetween>>[number];
 
 export type ScheduleFollowUp = {
   id: number;
@@ -296,7 +279,8 @@ export type ScheduleFollowUp = {
 };
 
 export type Schedule = {
-  appointments: ScheduleAppointment[];
+  /** Today's calendar events (meetings, surgery blocks, leave, rounds), all-day first, then by start. */
+  events: ScheduleEvent[];
   surgeries: TodaysSurgery[];
   followUps: ScheduleFollowUp[];
 };
@@ -304,29 +288,8 @@ export type Schedule = {
 export async function getSchedule(now: Date, consultantId: number | null): Promise<Schedule> {
   const today = startOfDay(now);
   const filters = { consultantId: consultantId ?? undefined };
-  const [appointments, surgeries, dueToday, overdue] = await Promise.all([
-    db
-      .select({
-        id: appointment.id,
-        slotAt: appointment.slotAt,
-        status: appointment.status,
-        reason: appointment.reason,
-        consultantName: consultant.name,
-        ...who,
-      })
-      .from(appointment)
-      .innerJoin(patient, eq(patient.id, appointment.patientId))
-      .innerJoin(consultant, eq(consultant.id, appointment.consultantId))
-      .where(
-        and(
-          gte(appointment.slotAt, today),
-          lt(appointment.slotAt, addDays(today, 1)),
-          sql`${appointment.status} <> ${CANCELLED}`,
-          mineOn(appointment.consultantId, consultantId)
-        )
-      )
-      .orderBy(asc(appointment.slotAt), asc(appointment.id))
-      .limit(SHOWN),
+  const [events, surgeries, dueToday, overdue] = await Promise.all([
+    eventsBetween({ from: today, to: addDays(today, 1), consultantIds: consultantId ? [consultantId] : undefined }),
     getTodaysSurgeries(now, SHOWN, consultantId),
     // The Follow-ups worklist's own reads: due today (the "Due this week" tab for today), then overdue.
     listFollowUps({ view: "week", filters: { ...filters, from: today, to: today }, now, limit: SHOWN, offset: 0 }),
@@ -342,7 +305,7 @@ export async function getSchedule(now: Date, consultantId: number | null): Promi
     overdue,
   });
   return {
-    appointments,
+    events: [...events].sort(byStart).slice(0, SHOWN),
     surgeries,
     followUps: [...dueToday.map((r) => fu(r, false)), ...overdue.map((r) => fu(r, true))].slice(0, SHOWN),
   };

@@ -7,8 +7,8 @@ workstreams produce one coherent application rather than seven dialects.
 
 - **Forward-only.** No edit, reverse, void, or delete anywhere, except the
   owner-approved exceptions below: two bill corrections (void, and a reversal
-  entry on a voided bill), one follow-up move (Attended back to Booked after
-  its visit was closed without a consultation) and two result corrections (a
+  entry on a voided bill), a calendar event's correction by its owner (below)
+  and two result corrections (a
   lab value corrected before release or amended after it, and a signed
   addendum to a radiology report). Records are created and move
   forward through their lifecycle. Some
@@ -166,8 +166,28 @@ workstreams produce one coherent application rather than seven dialects.
     a reversal is never reversed; never on a billed visit. A reversed derived
     charge stays posted in the ledger and is not derived again: a corrected
     charge goes on as a manual line.
-- **Owner-approved follow-up exception to forward-only.** One, made by the
-  front desk's booking and audited in the same transaction: a follow-up marked
+- **Appointments became the Calendar** (hospital feedback step 2, owner
+  decision 17 Nov 2026). Patients are not booked ahead: they come in person
+  and join the OPD queue (Register, Book OPD Visit, OPD Queue); a patient who
+  phoned ahead does not jump it. The Appointments screens and their actions
+  are gone (`/appointments` redirects to `/calendar`); the `appointment` rows
+  already on file are kept unchanged and read on the patient record only (the
+  Visits tab, the quick view, the summary API, the audit log). `/calendar` is
+  each doctor's schedule of NON-patient events (`calendar_event`, 0022:
+  meeting, surgery block, leave, rounds, other; rules in `@/lib/calendar`): a
+  doctor adds, corrects and cancels events on their own calendar only, the
+  administrator on anyone's (not clinical, so not in `ADMIN_REFUSED`), the
+  front desk reads every calendar; the owner is checked in the action, not
+  only on screen. An event is cancelled with a reason, never deleted; a
+  correction changes it in place; each create, correction and cancellation
+  writes an `audit_log` row in its transaction. A doctor's event covering now
+  is shown as their status on Book OPD Visit and the OPD Queue ("In a meeting
+  until 3:30 pm"), informational only. A follow-up is attended by itself once
+  the patient has a later OPD visit with the same consultant (read, never
+  written; `@/lib/follow-up`).
+- **Former follow-up exception (retired 17 Nov 2026).** Until appointments
+  were retired, one move was made by the front desk's booking and audited in
+  the same transaction: a follow-up marked
   **Attended** at arrival whose visit was then closed as **entered in error**
   or **left without being seen** (the review never happened) is booked again
   on a new appointment (`linkFollowUp`, part of `bookAppointment`), and the
@@ -267,7 +287,7 @@ workstreams produce one coherent application rather than seven dialects.
   nothing). An attempt that cannot be counted is refused unchecked ("try
   again shortly"); only a missing `sign_in_failure` table (SQLSTATE 42P01)
   lets sign-in through without the lock.
-- **Pages that only run one action** (`/surgeries/new`, `/appointments/new`,
+- **Pages that only run one action** (`/surgeries/new`, `/calendar/new`,
   `/emergency/new`) open for exactly the roles of that action (`ACTION_SCREENS`
   in `@/lib/access`, by `canAct`: `ACTION_ROLES`, and the administrator unless
   the action is in `ADMIN_REFUSED`). A link to another module's screen is

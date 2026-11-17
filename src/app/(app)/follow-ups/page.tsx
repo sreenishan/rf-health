@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CalendarCheck, CalendarPlus, ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { CalendarCheck, ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { asc, inArray } from "drizzle-orm";
 import { consultant, db, patient } from "@/lib/db";
 import { ensureSeeded } from "@/lib/db/bootstrap";
@@ -9,7 +9,6 @@ import { canAct } from "@/lib/action-roles";
 import {
   FOLLOW_UP_VIEWS,
   countFollowUps,
-  followUpBookHref,
   followUpFlags,
   followUpWindows,
   listFollowUps,
@@ -71,15 +70,17 @@ const FU_LABELLED = [
 ].join(" ");
 
 /**
- * The follow-up worklist. The first three tabs are the follow-ups still to be
- * booked, split by due day: Overdue (before today), Due this week (today and
- * the six days after), Upcoming (later). Booked holds the ones an appointment
- * now carries; All is everything, attended and cancelled included. Consultant,
+ * The follow-up worklist. The first three tabs are the follow-ups still
+ * awaiting the patient, split by due day: Overdue (before today), Due this
+ * week (today and the six days after), Upcoming (later). Attended holds the
+ * ones a later OPD visit with the consultant has attended (counted by itself:
+ * patient appointments were retired on 17 Nov 2026, so nothing is booked;
+ * @/lib/follow-up); All is everything, cancelled included. Consultant,
  * due-date range and a patient search narrow every tab, and the tab counts
  * follow the filters. The same conditions feed the dashboard counts
  * (`getFollowUpCounts` in @/lib/follow-up).
  *
- * The front desk calls patients to book their reviews, so it (and the
+ * The front desk calls patients to come in for their reviews, so it (and the
  * administrator) sees each patient's mobile number under the name (UI-36);
  * no other role is shown it (owner decision D-10, FOLLOW_UP_PHONE_ROLES).
  */
@@ -106,7 +107,7 @@ export default async function FollowUpsPage({
     overdue: counts.overdue,
     week: counts.week,
     upcoming: counts.upcoming,
-    booked: counts.booked,
+    attended: counts.attended,
     all: counts.all,
   };
   // Overdue first when there is anything overdue; otherwise this week's.
@@ -128,7 +129,6 @@ export default async function FollowUpsPage({
   );
   const doctors = await db.select({ id: consultant.id, name: consultant.name }).from(consultant).orderBy(asc(consultant.name));
 
-  const canBook = canAct(user.role, "bookAppointment") && canAccess(user.role, "/appointments/new");
   const canCancel = canAct(user.role, "cancelFollowUp");
 
   const keep = {
@@ -166,22 +166,22 @@ export default async function FollowUpsPage({
     <Link href="/doctor" className={buttonVariants({ variant: "secondary" })}>
       Open OPD Queue
     </Link>
-  ) : canAccess(user.role, "/appointments") ? (
-    <Link href="/appointments" className={buttonVariants({ variant: "secondary" })}>
-      Open Appointments
+  ) : canAccess(user.role, "/opd") ? (
+    <Link href="/opd" className={buttonVariants({ variant: "secondary" })}>
+      Open OPD Queue
     </Link>
   ) : undefined;
 
   const emptyMessage = filtered
     ? "Nothing in this tab matches these filters. Clear them to see every follow-up."
     : view === "overdue"
-      ? "Every follow-up past its due day has been booked or closed."
+      ? "Every follow-up past its due day has been attended or closed."
       : view === "week"
-        ? "No follow-up still to be booked falls due in the next seven days."
+        ? "No follow-up still awaiting the patient falls due in the next seven days."
         : view === "upcoming"
-          ? "No follow-up still to be booked falls due after this week."
-          : view === "booked"
-            ? "No follow-up is waiting on a booked appointment right now."
+          ? "No follow-up still awaiting the patient falls due after this week."
+          : view === "attended"
+            ? "No follow-up has been attended yet. One counts as attended when the patient next visits the same consultant."
             : "Follow-ups appear here when a consultant records one at the end of a consultation.";
 
   return (
@@ -318,11 +318,9 @@ export default async function FollowUpsPage({
                       <span
                         className={cn("mt-[2px] block text-caption", flags.overdue ? "font-medium text-warn" : "text-ink-3")}
                       >
-                        {flags.needsBooking ? (
-                          dueLabel(f.dueOn)
-                        ) : f.status === "booked" && f.appointmentSlotAt ? (
+                        {flags.attended && flags.attendedOn ? (
                           <>
-                            booked <span className="whitespace-nowrap">{fmtDate(f.appointmentSlotAt)}</span>
+                            attended <span className="whitespace-nowrap">{fmtDate(flags.attendedOn)}</span>
                           </>
                         ) : (
                           dueLabel(f.dueOn)
@@ -364,16 +362,6 @@ export default async function FollowUpsPage({
                           "@min-[1040px]:flex-row @min-[1040px]:items-center"
                         )}
                       >
-                        {flags.needsBooking && canBook && (
-                          <Link
-                            href={followUpBookHref(f, now)}
-                            aria-label={`Book appointment for ${f.patientName}`}
-                            className={buttonVariants({ size: "sm" })}
-                          >
-                            <CalendarPlus size={13} strokeWidth={2} aria-hidden />
-                            Book
-                          </Link>
-                        )}
                         {flags.open && canCancel ? (
                           <Link
                             href={`/follow-ups/${f.id}#cancel-follow-up`}
@@ -383,7 +371,7 @@ export default async function FollowUpsPage({
                             Cancel
                           </Link>
                         ) : (
-                          !flags.needsBooking && (
+                          (
                             <Link
                               href={`/follow-ups/${f.id}`}
                               aria-label={`Open follow-up for ${f.patientName}`}

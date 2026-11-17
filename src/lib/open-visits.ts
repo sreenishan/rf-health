@@ -1,8 +1,8 @@
 import "server-only";
 import { and, asc, eq, gte, inArray, lt } from "drizzle-orm";
-import { appointment, consultant, db, encounter, patient, first } from "@/lib/db";
+import { consultant, db, encounter, patient, first } from "@/lib/db";
 import { ENCOUNTER_STATUS, type EncounterStatus } from "@/lib/constants";
-import { AWAITING, dayBounds } from "@/lib/scheduling";
+import { dayBounds } from "@/lib/scheduling";
 import { fmtTime } from "@/lib/utils";
 
 /**
@@ -12,11 +12,12 @@ import { fmtTime } from "@/lib/utils";
  * in one of OPEN_VISIT_STATUSES. While one is open:
  *
  * - with the SAME consultant, no second visit is opened: a walk-in booking is
- *   refused, and an appointment that arrives is linked to the open visit;
+ *   refused;
  * - with a DIFFERENT consultant, a second visit is opened only when the clerk
  *   confirms it after a warning that names the open one.
  *
- * Both writers (bookOpdVisit, markArrived) take the patient's row lock first
+ * The writer (bookOpdVisit; the appointment arrival that also took it was
+ * retired on 17 Nov 2026) takes the patient's row lock first
  * (`lockPatient`) and read the open visits after it, so two submissions for one
  * patient, a double click included, are decided one after the other.
  *
@@ -112,44 +113,6 @@ export async function openVisitsToday(
       )
     )
     .orderBy(asc(encounter.startedAt), asc(encounter.id));
-}
-
-export type AwaitingAppointment = {
-  id: number;
-  consultantId: number;
-  consultantName: string;
-  department: string;
-  slotAt: Date;
-  status: string;
-};
-
-/** The patient's appointments for today still waiting for them (booked or confirmed), earliest first. */
-export async function awaitingAppointmentsToday(
-  patientId: number,
-  reader: Reader = db,
-  now: Date = new Date()
-): Promise<AwaitingAppointment[]> {
-  const { start, end } = dayBounds(now);
-  return await reader
-    .select({
-      id: appointment.id,
-      consultantId: appointment.consultantId,
-      consultantName: consultant.name,
-      department: appointment.department,
-      slotAt: appointment.slotAt,
-      status: appointment.status,
-    })
-    .from(appointment)
-    .innerJoin(consultant, eq(consultant.id, appointment.consultantId))
-    .where(
-      and(
-        eq(appointment.patientId, patientId),
-        gte(appointment.slotAt, start),
-        lt(appointment.slotAt, end),
-        inArray(appointment.status, AWAITING)
-      )
-    )
-    .orderBy(asc(appointment.slotAt), asc(appointment.id));
 }
 
 /** "Orthopaedics with Dr. Rao, opened at 9:40 am, Waiting": names an open visit for a warning. */

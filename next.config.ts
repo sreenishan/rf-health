@@ -28,6 +28,18 @@ const nextConfig: NextConfig = {
    * full URL; browsers do not guess content types. A full Content-Security-
    * Policy is left out on purpose: Next's inline scripts would need nonces.
    */
+  /**
+   * Patient appointments were retired on 17 Nov 2026 (hospital feedback step
+   * 2): the Appointments screens became the doctors' Calendar. An old link or
+   * bookmark lands there instead of on a missing page.
+   */
+  async redirects() {
+    return [
+      { source: "/appointments", destination: "/calendar", permanent: false },
+      { source: "/appointments/:path*", destination: "/calendar", permanent: false },
+    ];
+  },
+
   async headers() {
     return [
       {

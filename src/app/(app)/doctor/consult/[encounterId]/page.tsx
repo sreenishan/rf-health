@@ -170,7 +170,6 @@ export default async function ConsultationPage({
     visitOpen && enc.type === "opd" && (RECORDABLE_STAGES as string[]).includes(enc.status);
   const canRecordFollowUp = canAct(user.role, "recommendFollowUp");
   const canCancelFollowUp = canAct(user.role, "cancelFollowUp");
-  const canOpenAppointments = canAccess(user.role, "/appointments/0");
   const canOpenFollowUps = canAccess(user.role, "/follow-ups");
   const followUpClosedNote = !visitOpen
     ? "This visit is closed, so a follow-up can no longer be recorded on it."
@@ -483,7 +482,7 @@ export default async function ConsultationPage({
                     {openFollowUp.instructions}
                   </p>
                   <p className="mt-[4px] text-caption text-ink-3">
-                    <FollowUpOutcome f={openFollowUp} canOpenAppointments={canOpenAppointments} />
+                    <FollowUpOutcome f={openFollowUp} />
                     {canOpenFollowUps && (
                       <>
                         {" · "}
@@ -521,7 +520,7 @@ export default async function ConsultationPage({
                       </div>
                       <p className="mt-[2px] line-clamp-2 text-caption text-ink-2">{f.instructions}</p>
                       <p className="mt-[2px] text-caption text-ink-3">
-                        <FollowUpOutcome f={f} canOpenAppointments={canOpenAppointments} />
+                        <FollowUpOutcome f={f} />
                       </p>
                     </PadRow>
                   ))}
@@ -543,7 +542,6 @@ export default async function ConsultationPage({
                 <CancelFollowUpForm
                   followUpId={openFollowUp.id}
                   returnTo={here}
-                  booked={openFollowUp.status === "booked" && !followUpFlags(openFollowUp, now).lapsed}
                 />
               </RaiseBlock>
             )}

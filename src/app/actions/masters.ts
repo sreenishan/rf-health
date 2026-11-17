@@ -559,7 +559,7 @@ export async function saveConsultant(formData: FormData): Promise<void> {
   }));
 
   revalidatePath("/opd");
-  revalidatePath("/appointments");
+  revalidatePath("/calendar");
   revalidatePath("/masters/specialties");
   await flash("Consultant saved.");
   done("/masters/consultants", savedId);
@@ -677,7 +677,7 @@ export async function saveSpecialty(formData: FormData): Promise<void> {
   }
 
   revalidatePath("/masters/consultants");
-  revalidatePath("/appointments");
+  revalidatePath("/calendar");
   revalidatePath("/opd");
 
   const filed = active

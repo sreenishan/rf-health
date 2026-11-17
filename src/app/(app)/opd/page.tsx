@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CalendarCheck2, CalendarClock, CalendarDays, ClipboardList, UserPlus } from "lucide-react";
+import { CalendarClock, CalendarDays, ClipboardList, UserPlus } from "lucide-react";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Card, CardLink } from "@/components/ui/card";
@@ -22,7 +22,8 @@ import { canAccess, requirePageAccess } from "@/lib/auth";
 import { closuresFor, closuresOffered } from "@/lib/visit-closure";
 import { recordedOnVisits } from "@/lib/visit-records";
 import { todaysOpdVisits } from "./_lib/queue";
-import { TO_ARRIVE_HREF, appointmentsToArriveToday } from "./_lib/expected";
+import { doctorStatusesNow } from "@/lib/calendar-data";
+import { DoctorStatusBadge } from "@/app/(app)/calendar/_components/calendar-ui";
 
 export const dynamic = "force-dynamic";
 
@@ -63,10 +64,12 @@ const STACK_LABELLED = [
  * age/sex and department on a second line, so the consultant, the booking time
  * and the status stay in view at 1024px.
  *
- * Appointment patients join the queue only when marked Arrived, so the line
- * above it says how many of today's appointments are still to arrive and
- * links to that list (UI-28); with nobody here yet, the empty state offers
- * checking them in first.
+ * Patients come in person and join the queue at the desk; nobody is booked
+ * ahead and a patient who phoned ahead does not jump it (patient appointments
+ * were retired on 17 Nov 2026, hospital feedback step 2). A doctor whose
+ * calendar has them away now (a meeting, surgery, leave, rounds) shows it under
+ * their name and in the line above the queue: informational only, it changes
+ * nobody's place.
  *
  * A visit booked in error, or one whose patient left without being seen, is
  * closed from its row ("Close visit") and leaves the queue; its token is not
@@ -81,9 +84,10 @@ export default async function OpdQueuePage() {
   // fixed by booking order — not by wherever the row ends up in the sort below.
   const queue = await todaysOpdVisits(now);
 
-  // UI-28: today's appointments still to arrive, for a role that opens the appointment list.
-  const seesAppointments = canAccess(user.role, "/appointments");
-  const expected = seesAppointments ? await appointmentsToArriveToday(now) : 0;
+  // Each doctor's calendar status now, for the doctors an event covers (informational).
+  const statuses = await doctorStatusesNow(now);
+  const awayNow = [...new Map(queue.map((r) => [r.consultantId, r.consultantName])).entries()].filter(([id]) => statuses.has(id));
+  const seesCalendar = canAccess(user.role, "/calendar");
 
   // Close visit, per row: only the closures this role may record on that visit as it stands.
   const closes = closuresFor(user.role).length > 0;
@@ -124,8 +128,9 @@ export default async function OpdQueuePage() {
         actions={registerAction}
       />
 
-      {expected > 0 && (
-        <Card as="section" aria-label="Expected by appointment today" className="mb-[16px]">
+      {/* Doctors with patients in today's queue whose calendar has them away now: said, never enforced. */}
+      {awayNow.length > 0 && (
+        <Card as="section" aria-label="Doctors away now" className="mb-[16px]">
           <div className="flex flex-wrap items-center gap-x-[12px] gap-y-[8px] px-gutter-sm py-[10px] sm:px-gutter">
             <span
               aria-hidden
@@ -133,13 +138,15 @@ export default async function OpdQueuePage() {
             >
               <CalendarClock size={16} strokeWidth={2} />
             </span>
-            {/* A 240px basis: on a phone the link drops under the line instead
-                of squeezing it into four short lines beside the icon. */}
-            <p data-expected-today={expected} className="min-w-0 flex-1 basis-[240px] text-body text-ink-2">
-              Expected by appointment today:{" "}
-              <span className="font-semibold text-ink tnum">{expected.toLocaleString("en-IN")}</span> still to arrive
-            </p>
-            <CardLink href={TO_ARRIVE_HREF}>Check in appointments</CardLink>
+            <ul data-doctors-away={awayNow.length} className="flex min-w-0 flex-1 basis-[240px] flex-wrap gap-x-[16px] gap-y-[6px] text-body text-ink-2">
+              {awayNow.map(([id, name]) => (
+                <li key={id} className="inline-flex flex-wrap items-center gap-[6px]">
+                  <span className="font-medium text-ink">{name}</span>
+                  <DoctorStatusBadge status={statuses.get(id)!} />
+                </li>
+              ))}
+            </ul>
+            {seesCalendar && <CardLink href="/calendar">Open calendar</CardLink>}
           </div>
         </Card>
       )}
@@ -189,13 +196,6 @@ export default async function OpdQueuePage() {
             message="Nobody has been booked into out-patients yet. Register a walk-in, or open an existing patient's record and book their visit from there."
             action={
               <>
-                {/* UI-28: with appointments still to arrive, checking them in comes first. */}
-                {expected > 0 && (
-                  <Link href={TO_ARRIVE_HREF} className={buttonVariants({ size: "md" })}>
-                    <CalendarCheck2 size={14} strokeWidth={2} aria-hidden />
-                    Check In Appointments ({expected.toLocaleString("en-IN")})
-                  </Link>
-                )}
                 <Link
                   href="/patients"
                   className={buttonVariants({ variant: "secondary", size: "md" })}
@@ -257,6 +257,9 @@ export default async function OpdQueuePage() {
                   </TD>
                   <TD role="cell" data-label="Consultant" className={cn("text-ink-2", STACK_CELL, STACK_LABELLED)}>
                     {r.consultantName}
+                    {statuses.get(r.consultantId) && (
+                      <DoctorStatusBadge status={statuses.get(r.consultantId)!} className="mt-[4px] flex" />
+                    )}
                   </TD>
                   <TD
                     role="cell"

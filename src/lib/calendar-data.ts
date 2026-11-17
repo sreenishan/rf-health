@@ -44,15 +44,15 @@ export type CalendarRow = NonNullable<Awaited<ReturnType<typeof eventById>>>;
 
 /**
  * The events of these consultants that fall (in part) in [from, to), in time
- * order. Cancelled ones too when `withCancelled` (the calendar shows them
+ * order (every consultant's when `consultantIds` is not given). Cancelled ones too when `withCancelled` (the calendar shows them
  * struck through); never for a status.
  */
-export async function eventsBetween(opts: { from: Date; to: Date; consultantIds: number[]; withCancelled?: boolean }) {
-  if (opts.consultantIds.length === 0) return [];
+export async function eventsBetween(opts: { from: Date; to: Date; consultantIds?: number[]; withCancelled?: boolean }) {
+  if (opts.consultantIds && opts.consultantIds.length === 0) return [];
   return await rows()
     .where(
       and(
-        inArray(calendarEvent.consultantId, opts.consultantIds),
+        opts.consultantIds ? inArray(calendarEvent.consultantId, opts.consultantIds) : undefined,
         lt(calendarEvent.startsAt, opts.to),
         gt(calendarEvent.endsAt, opts.from),
         opts.withCancelled ? undefined : isNull(calendarEvent.cancelledAt)

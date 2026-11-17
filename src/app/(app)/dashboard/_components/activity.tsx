@@ -1,7 +1,6 @@
 import * as React from "react";
 import Link from "next/link";
 import {
-  CalendarDays,
   DoorOpen,
   Info,
   LogIn,
@@ -17,7 +16,7 @@ import { cn, fmtDate } from "@/lib/utils";
 import { addDays, type DateRange } from "../../reports/_lib/range";
 import type { Movement, OpdActivity, Revenue } from "../../reports/_lib/report-data";
 import { oneDp, SplitBar } from "../../reports/_lib/report-ui";
-import type { AppointmentCounts, Trends } from "../_lib/insights";
+import type { Trends } from "../_lib/insights";
 import { datesText, periodName, reportsHref, type DashboardPreset } from "../_lib/period";
 import { PeriodControl } from "./period-control";
 import { ActivityRegion } from "./period-pending";
@@ -54,8 +53,6 @@ export type ActivityData = {
   prevOpd: OpdActivity;
   registrations: number;
   prevRegistrations: number;
-  appts: AppointmentCounts;
-  prevAppts: AppointmentCounts;
   census: Movement;
   prevCensus: Movement;
   surgeriesCompleted: number;
@@ -70,7 +67,6 @@ export function ActivitySection(d: ActivityData) {
   const { range, prev, presets } = d;
   const dates = datesText(range);
   const reports = reportsHref(range);
-  const appt = (s: string) => d.appts.byStatus[s] ?? 0;
 
   const prevLabel = range.isToday
     ? "Yesterday, full day"
@@ -92,13 +88,6 @@ export function ActivitySection(d: ActivityData) {
     return `${label}, daily, ${dates}: highest ${max} on ${fmtDate(addDays(range.from, values.indexOf(max)))}`;
   };
 
-  const apptHref =
-    range.days === 1
-      ? `/appointments?date=${range.fromKey}`
-      : range.days === 7
-        ? `/appointments?view=week&date=${range.fromKey}`
-        : undefined;
-
   const tiles: TileData[] = [
     {
       figure: "opd-visits",
@@ -116,16 +105,6 @@ export function ActivitySection(d: ActivityData) {
       value: d.registrations,
       previous: d.prevRegistrations,
       href: reports,
-    },
-    {
-      figure: "appointments",
-      label: "Appointments",
-      icon: CalendarDays,
-      value: d.appts.total,
-      previous: d.prevAppts.total,
-      trend: d.trends.appointments,
-      context: `${appt("arrived") + appt("seen")} arrived or seen · ${appt("booked") + appt("confirmed")} still booked${appt("no_show") > 0 ? ` · ${appt("no_show")} no-show` : ""}`,
-      href: apptHref,
     },
     {
       figure: "admissions",
@@ -159,7 +138,6 @@ export function ActivitySection(d: ActivityData) {
   const empty =
     d.opd.total === 0 &&
     d.registrations === 0 &&
-    d.appts.total === 0 &&
     d.census.admissionsInPeriod === 0 &&
     d.census.dischargesInPeriod === 0 &&
     d.surgeriesCompleted === 0 &&

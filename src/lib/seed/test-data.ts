@@ -2,8 +2,8 @@
  * The test-data batch: one fixed set of realistic, fictional records (about 40
  * patients with registration consent, OPD visits with payers, vitals, signed
  * consultation notes in each specialty's template, prescriptions, lab orders
- * with samples and results, imaging with reports, follow-ups and
- * appointments, and four more consultants), written the way the app's own
+ * with samples and results, imaging with reports, follow-ups, and four
+ * more consultants; no appointments since they were retired on 17 Nov 2026), written the way the app's own
  * server actions write them. See README, "Test data".
  *
  * Two callers, one generator:
@@ -26,12 +26,11 @@
  * consents go in one statement each, a visit's prescriptions in one, and an
  * order's lab results in one; a visit is inserted at its final status.
  */
-import { eq, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import type { Db } from "@/lib/db";
 import * as s from "@/lib/db/schema";
 import { formatUhid } from "@/lib/numbering";
 import { REGISTRATION_CONSENT } from "@/lib/consent";
-import { SLOT_TIMES, CANCEL_REASONS } from "@/lib/constants";
 import { getTemplate, templateSections } from "@/lib/templates";
 import { templateFor, refText, deriveFlag, rangeFor, sampleNo, isImaging, type Analyte } from "@/app/(app)/lab/_lib/analytes";
 import { inferModality, defaultTechnique } from "@/app/(app)/radiology/_lib/studies";
@@ -217,10 +216,10 @@ const CASES: Record<Spec, Case[]> = {
 };
 
 /* ── generation plan (indexes into PATIENTS) ───────────────────────────── */
-// 24 completed visits over the last 14 days, 12 visits in today's queue, 4 with appointments only.
+// 24 completed visits over the last 14 days, 12 visits in today's queue, 4 registered only (they had
+// appointments only until appointments were retired on 17 Nov 2026).
 const PAST = [0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13, 16, 17, 18, 19, 20, 21, 26, 27, 28, 29, 30, 31];
 const TODAY = [6, 7, 14, 15, 22, 23, 24, 32, 33, 34, 35, 36];
-const APPT_ONLY = [25, 37, 38, 39];
 const PAST_DAYS = [1, 1, 2, 2, 3, 3, 4, 5, 5, 6, 7, 7, 8, 9, 9, 10, 11, 12, 12, 13, 13, 14, 14, 14];
 const MORNING = ["09:10", "09:35", "10:05", "10:40", "11:15", "11:50", "12:20", "16:10", "16:45", "17:20"];
 
@@ -267,7 +266,6 @@ export async function loadTestData(
   const NOW = opts.now ?? new Date();
   const log = opts.log ?? (() => {});
   const rnd = sequence(20261014);
-  const pick = <T,>(a: readonly T[]) => a[Math.floor(rnd() * a.length)];
   const dayAt = (daysFromToday: number, hhmm: string) => {
     const [h, m] = hhmm.split(":").map(Number);
     return new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() + daysFromToday, h, m, 0, 0);
@@ -389,13 +387,6 @@ export async function loadTestData(
   ).returning({ id: s.patientConsent.id });
   for (const c of consents) note("patient_consent", c.id);
 
-  // Slot bookkeeping (never collide with any held slot).
-  const held = new Set((await tx.execute(sql`select consultant_id, slot_at from appointment where status in ('booked','confirmed','arrived','seen','no_show')`)).rows.map((r: any) => `${r.consultant_id}|${new Date(r.slot_at).getTime()}`));
-  const patientDay = new Set<string>();
-  const dayKeyOf = (i: number, at: Date) => `${i}|${at.getFullYear()}-${at.getMonth()}-${at.getDate()}`;
-  const free = (consultantId: number, at: Date) => !held.has(`${consultantId}|${at.getTime()}`);
-  const hold = (consultantId: number, at: Date) => held.add(`${consultantId}|${at.getTime()}`);
-
   const caseCounter: Record<string, number> = {};
   const nextCase = (spec: Spec) => { const n = (caseCounter[spec] = (caseCounter[spec] ?? -1) + 1); return CASES[spec][n % CASES[spec].length]; };
   const consultantFor = (spec: Spec, k: number) => { const list = consultantsBySpec[spec]; return list[k % list.length]; };
@@ -490,24 +481,10 @@ export async function loadTestData(
   const pastVisits: { i: number; enc: number; start: Date; consultantId: number; cse: Case }[] = [];
   for (const [k, i] of PAST.entries()) {
     const spec = PATIENTS[i].spec, cse = nextCase(spec), consultant = consultantFor(spec, k);
-    const fromAppointment = k % 3 === 0;
-    let start: Date;
-    if (fromAppointment) {
-      // Booked earlier, arrived a few minutes before the slot, then seen.
-      let slot = dayAt(-PAST_DAYS[k], SLOT_TIMES[(k * 5) % SLOT_TIMES.length]);
-      for (let t = 0; !free(consultant.id, slot) && t < SLOT_TIMES.length; t++) slot = dayAt(-PAST_DAYS[k], SLOT_TIMES[(k * 5 + t + 1) % SLOT_TIMES.length]);
-      if (!free(consultant.id, slot)) throw new Error("no free past slot");
-      hold(consultant.id, slot);
-      start = addMin(slot, -6);
-      const enc = await visit(i, start, "consulted", consultant, cse, k);
-      const [a] = await tx.insert(s.appointment).values({ patientId: pid[i], consultantId: consultant.id, department: PATIENTS[i].spec, slotAt: slot, status: "seen", reason: cse.fields(PATIENTS[i], start).chief_complaint.replace(/\.$/, ""), statusAt: addMin(start, 25), encounterId: enc, createdAt: addMin(slot, -(2 + (k % 3)) * 24 * 60 - 90) }).returning({ id: s.appointment.id });
-      note("appointment", a.id);
-      pastVisits.push({ i, enc, start, consultantId: consultant.id, cse });
-    } else {
-      start = dayAt(-PAST_DAYS[k], MORNING[k % MORNING.length]);
-      const enc = await visit(i, start, "consulted", consultant, cse, k);
-      pastVisits.push({ i, enc, start, consultantId: consultant.id, cse });
-    }
+    // A walk-in at the desk (patient appointments were retired on 17 Nov 2026).
+    const start = dayAt(-PAST_DAYS[k], MORNING[k % MORNING.length]);
+    const enc = await visit(i, start, "consulted", consultant, cse, k);
+    pastVisits.push({ i, enc, start, consultantId: consultant.id, cse });
   }
 
   // ── today's OPD queue (arrivals between 08:00 and now − 5 min) ──
@@ -535,85 +512,17 @@ export async function loadTestData(
 
   // ── follow-ups on past visits ──
   const fu = [0, 2, 4, 6, 9, 11, 13, 15, 18, 21].map((x) => pastVisits[x]).filter(Boolean);
-  let booked = 0;
   for (const [j, pv] of fu.entries()) {
     const days = j % 3 === 2 ? 14 : 7;
     const dueOn = localMidnight(new Date(pv.start.getTime() + days * 86_400_000));
     const createdAt = addMin(pv.start, 27);
     const [f] = await tx.insert(s.followUp).values({ patientId: pid[pv.i], encounterId: pv.enc, consultantId: pv.consultantId, dueOn, instructions: pv.cse.followUp ?? "Review in the clinic with the reports of this visit.", status: "recommended", createdBy: (doctorLoginOf(pv.consultantId) ?? doctor).id, createdAt }).returning({ id: s.followUp.id });
     note("follow_up", f.id);
-    // Book two of the ones still ahead into real appointments.
-    if (booked < 2 && dueOn > NOW && dueOn.getDay() !== 0) {
-      for (const hhmm of SLOT_TIMES) {
-        const slot = new Date(dueOn.getFullYear(), dueOn.getMonth(), dueOn.getDate(), Number(hhmm.slice(0, 2)), Number(hhmm.slice(3)));
-        if (!free(pv.consultantId, slot)) continue;
-        hold(pv.consultantId, slot);
-        patientDay.add(dayKeyOf(pv.i, slot));
-        const bookedAt = addMin(NOW, -(60 + 30 * booked));
-        const [a] = await tx.insert(s.appointment).values({ patientId: pid[pv.i], consultantId: pv.consultantId, department: PATIENTS[pv.i].spec, slotAt: slot, status: "booked", reason: "Follow-up review", createdAt: bookedAt }).returning({ id: s.appointment.id });
-        note("appointment", a.id);
-        await tx.update(s.followUp).set({ status: "booked", appointmentId: a.id, statusAt: bookedAt }).where(eq(s.followUp.id, f.id));
-        booked++;
-        break;
-      }
-    }
-  }
-
-  // ── appointments: upcoming week, plus a few past no-shows and cancellations ──
-  const REASONS: Record<Spec, string[]> = {
-    "General Medicine": ["Diabetes review", "Blood pressure check", "Fever", "Routine health check-up", "Thyroid review"],
-    Orthopaedics: ["Knee pain", "Back pain review", "Fracture follow-up", "Shoulder pain"],
-    "Obstetrics & Gynaecology": ["Antenatal check-up", "Irregular periods", "Postnatal review", "Scan review"],
-    Paediatrics: ["Immunisation review", "Fever", "Growth check", "Cough and cold"],
-  };
-  const apptPatients = [...APPT_ONLY, ...PAST];
-  let made = 0;
-  for (let d = 0; d <= 7 && made < 30; d++) {
-    const day = dayAt(d, "00:00");
-    if (day.getDay() === 0) continue; // no Sunday clinic
-    const perDay = d === 0 ? 3 : 5;
-    for (let n = 0; n < perDay && made < 30; n++) {
-      const i = apptPatients[(made * 7) % apptPatients.length];
-      const spec = PATIENTS[i].spec, consultant = consultantFor(spec, made);
-      let slot: Date | null = null;
-      for (let t = 0; t < SLOT_TIMES.length; t++) {
-        const hhmm = SLOT_TIMES[(made * 5 + t) % SLOT_TIMES.length];
-        const cand = dayAt(d, hhmm);
-        if (cand.getTime() <= NOW.getTime() + 30 * 60_000) continue;
-        if (free(consultant.id, cand)) { slot = cand; break; }
-      }
-      if (!slot || patientDay.has(dayKeyOf(i, slot))) continue;
-      hold(consultant.id, slot);
-      patientDay.add(dayKeyOf(i, slot));
-      const createdAt = addMin(NOW, -(60 * (1 + (made % 72))));
-      const confirmed = made % 3 === 0;
-      const [a] = await tx.insert(s.appointment).values({ patientId: pid[i], consultantId: consultant.id, department: spec, slotAt: slot, status: confirmed ? "confirmed" : "booked", reason: pick(REASONS[spec]), statusAt: confirmed ? addMin(createdAt, 120) : null, createdAt }).returning({ id: s.appointment.id });
-      note("appointment", a.id);
-      made++;
-    }
-  }
-  for (let m = 0; m < 6; m++) {
-    const i = APPT_ONLY[m % APPT_ONLY.length], spec = PATIENTS[i].spec, consultant = consultantFor(spec, m + 1);
-    const daysAgo = 2 + m * 2;
-    let slot = dayAt(-daysAgo, SLOT_TIMES[(m * 3 + 2) % SLOT_TIMES.length]);
-    for (let t = 0; !free(consultant.id, slot) && t < SLOT_TIMES.length; t++) slot = dayAt(-daysAgo, SLOT_TIMES[(m * 3 + 3 + t) % SLOT_TIMES.length]);
-    const createdAt = addMin(slot, -3 * 24 * 60);
-    if (m < 3) {
-      if (!free(consultant.id, slot)) continue;
-      hold(consultant.id, slot);
-      const [a] = await tx.insert(s.appointment).values({ patientId: pid[i], consultantId: consultant.id, department: spec, slotAt: slot, status: "no_show", reason: pick(REASONS[spec]), statusAt: addMin(slot, 150), createdAt }).returning({ id: s.appointment.id });
-      note("appointment", a.id);
-    } else {
-      // A cancelled booking does not hold its slot.
-      const [a] = await tx.insert(s.appointment).values({ patientId: pid[i], consultantId: consultant.id, department: spec, slotAt: slot, status: "cancelled", reason: pick(REASONS[spec]), cancelReason: CANCEL_REASONS[m % CANCEL_REASONS.length], statusAt: addMin(createdAt, 24 * 60), createdAt }).returning({ id: s.appointment.id });
-      note("appointment", a.id);
-    }
   }
 
   // ── post-insert checks inside the transaction ──
   const check = async (label: string, q: any) => { const r = await one(q); if (Number(r.n) !== 0) throw new Error(`check failed: ${label} (${r.n})`); };
   await check("encounter without payer", sql`select count(*)::int n from encounter e where e.id in (${idList(manifest.encounter)}) and not exists (select 1 from encounter_payer p where p.encounter_id = e.id)`);
-  await check("duplicate held slot", sql`select count(*)::int n from (select consultant_id, slot_at from appointment where status in ('booked','confirmed','arrived','seen','no_show') group by 1,2 having count(*) > 1) x`);
   await check("vitals_done without vitals", sql`select count(*)::int n from encounter e where e.id in (${idList(manifest.encounter)}) and e.status = 'vitals_done' and not exists (select 1 from vitals v where v.encounter_id = e.id)`);
   await check("consulted without one signed note", sql`select count(*)::int n from encounter e where e.status = 'consulted' and e.id in (${idList(manifest.encounter)}) and (select count(*) from clinical_note n where n.encounter_id = e.id and n.signed) <> 1`);
   await check("anything in the future", sql`select count(*)::int n from encounter where id in (${idList(manifest.encounter)}) and started_at > now()`);
@@ -622,8 +531,6 @@ export async function loadTestData(
   log(`inserted: ${JSON.stringify(summary)}`);
   const byStatus = (await tx.execute(sql`select status, count(*)::int n from encounter where id in (${idList(manifest.encounter)}) group by 1 order by 1`)).rows;
   log(`new encounters by status: ${JSON.stringify(byStatus)}`);
-  const apptBy = (await tx.execute(sql`select status, count(*)::int n from appointment where id in (${idList(manifest.appointment)}) group by 1 order by 1`)).rows;
-  log(`new appointments by status: ${JSON.stringify(apptBy)}`);
   const flags = (await tx.execute(sql`select flag, count(*)::int n from lab_result where id in (${idList(manifest.lab_result)}) group by 1 order by 1`)).rows;
 
   return manifest;

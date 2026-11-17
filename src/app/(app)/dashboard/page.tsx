@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { and, asc, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { Building2, CalendarDays, ChartColumn, Clock, UserPlus } from "lucide-react";
-import { db, appointment, consultant, encounter, patient } from "@/lib/db";
+import { db, encounter } from "@/lib/db";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { getCurrentUser, requirePageAccess } from "@/lib/auth";
 import { getHospitalBrand } from "@/lib/hospital";
@@ -20,7 +20,7 @@ import { codingBacklog } from "../mrd/_lib/data";
 import { countSurgeries, getSurgeryCounts, getTodaysSurgeries } from "../surgeries/_lib/queries";
 import { todaysOpdVisits } from "../opd/_lib/queue";
 import { casualtyBoard } from "../emergency/_lib/board";
-import { attentionRows, getAlertFacts, getAppointmentCounts, getTrends } from "./_lib/insights";
+import { attentionRows, getAlertFacts, getTrends } from "./_lib/insights";
 import { dashboardPresets, dashboardRange, datesText, reportsHref } from "./_lib/period";
 import { AttentionPanel } from "./_components/attention";
 import { NowStrip } from "./_components/now-strip";
@@ -85,8 +85,6 @@ export default async function DashboardPage({
     prevOpd,
     registrations,
     prevRegistrations,
-    appts,
-    prevAppts,
     revenue,
     surgeryRange,
     surgeryPrev,
@@ -94,7 +92,6 @@ export default async function DashboardPage({
     surgeryCounts,
     theatreList,
     opdVisits,
-    upcoming,
     admissionRequestRows,
     board,
     facts,
@@ -116,8 +113,6 @@ export default async function DashboardPage({
     getOpdActivity(prev),
     getNewRegistrations(range),
     getNewRegistrations(prev),
-    getAppointmentCounts(range),
-    getAppointmentCounts(prev),
     getRevenue(range),
     surgeriesInRange,
     countSurgeries({ from: prev.from, to: prev.to }),
@@ -127,29 +122,6 @@ export default async function DashboardPage({
     getTodaysSurgeries(now, 8),
     // The OPD queue screen's own read of today's bookings.
     todaysOpdVisits(now),
-    // Still to arrive: the rest of today and all of tomorrow.
-    db
-      .select({
-        id: appointment.id,
-        slotAt: appointment.slotAt,
-        department: appointment.department,
-        reason: appointment.reason,
-        patientName: patient.name,
-        uhid: patient.uhid,
-        consultantName: consultant.name,
-      })
-      .from(appointment)
-      .innerJoin(patient, eq(patient.id, appointment.patientId))
-      .innerJoin(consultant, eq(consultant.id, appointment.consultantId))
-      .where(
-        and(
-          inArray(appointment.status, ["booked", "confirmed"]),
-          gte(appointment.slotAt, now),
-          lt(appointment.slotAt, addDays(today, 2))
-        )
-      )
-      .orderBy(asc(appointment.slotAt))
-      .limit(6),
     db.select({ n: sql<number>`count(*)::int` }).from(encounter).where(eq(encounter.status, "admission_advised")),
     // The bed board's own read, once: Right now, Bed availability, full wards and the specialty tally.
     loadBedBoard(),
@@ -236,8 +208,6 @@ export default async function DashboardPage({
         prevOpd={prevOpd}
         registrations={registrations}
         prevRegistrations={prevRegistrations}
-        appts={appts}
-        prevAppts={prevAppts}
         census={census}
         prevCensus={prevCensus}
         surgeriesCompleted={surgeryRange.completed}
@@ -254,7 +224,7 @@ export default async function DashboardPage({
           over Critical results, and Bed availability over Theatre today. */}
       <div className="grid grid-cols-1 items-start gap-stack @dash-lg/dash:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] @dash-3xl/dash:grid-cols-[minmax(0,5fr)_minmax(0,8fr)]">
         <div className="flex min-w-0 flex-col gap-stack">
-          <OpdToday visits={opdVisits} upcoming={upcoming} now={now} tomorrowStart={tomorrow} />
+          <OpdToday visits={opdVisits} now={now} />
         </div>
         <div className="grid min-w-0 grid-cols-1 items-start gap-stack @dash-3xl/dash:grid-cols-2">
           <div className="flex min-w-0 flex-col gap-stack">

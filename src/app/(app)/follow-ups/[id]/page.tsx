@@ -6,7 +6,7 @@ import { db, first, patient } from "@/lib/db";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { canAct } from "@/lib/action-roles";
 import { auditEntries } from "@/lib/audit";
-import { followUpBookHref, followUpById, followUpFlags } from "@/lib/follow-up";
+import { followUpById, followUpFlags, followUpVisitHref } from "@/lib/follow-up";
 import { cn, fmtDate } from "@/lib/utils";
 import { DateDotUnits, DateTimeUnits, HeldName } from "@/components/nowrap-units";
 import { AuditTrail } from "@/components/audit-trail";
@@ -35,9 +35,11 @@ function Attention({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * One follow-up: what the consultant asked for and when, the appointment that
- * holds it, and the two moves still open while it is recommended or booked:
- * book it (front desk) or cancel it with a reason (consultant or front desk).
+ * One follow-up: what the consultant asked for and when, and whether a later
+ * visit with the consultant has attended it (counted by itself since 17 Nov
+ * 2026, when patient appointments were retired; @/lib/follow-up). While it
+ * awaits the patient: Book OPD Visit when the patient is at the desk (front
+ * desk), or cancel it with a reason (consultant or front desk).
  *
  * No page breadcrumb: the app header's is the one trail (#21), and Back to
  * Follow-ups in the page header is the way back, as on the booking screens. The summary is
@@ -59,9 +61,9 @@ export default async function FollowUpPage({ params }: { params: Promise<{ id: s
   const flags = followUpFlags(f, now);
   const history = await auditEntries({ entity: "follow_up", entityId: f.id });
 
-  const canBook = canAct(user.role, "bookAppointment") && canAccess(user.role, "/appointments/new");
+  const visitHref = followUpVisitHref(f);
+  const canBook = canAct(user.role, "bookOpdVisit") && canAccess(user.role, visitHref.split("?")[0]);
   const canCancel = canAct(user.role, "cancelFollowUp");
-  const canOpenAppointments = canAccess(user.role, "/appointments/0");
   const canOpenConsult = canAccess(user.role, `/doctor/consult/${f.encounterId}`);
   // The administrator opens the consultation read-only: "View visit" (UI-11).
   const consultWrites = canAct(user.role, "saveConsultationNote");
@@ -78,10 +80,11 @@ export default async function FollowUpPage({ params }: { params: Promise<{ id: s
             {canAccess(user.role, "/follow-ups") && (
               <BackLink href="/follow-ups">Back to Follow-ups</BackLink>
             )}
-            {flags.needsBooking && canBook && (
-              <Link href={followUpBookHref(f, now)} className={buttonVariants({ size: "md" })}>
+            {/* When the patient is at the desk: a visit with the same consultant, which attends this follow-up. */}
+            {flags.awaitingVisit && canBook && (
+              <Link href={visitHref} className={buttonVariants({ size: "md" })}>
                 <CalendarPlus size={14} strokeWidth={2} aria-hidden />
-                {flags.lapsed ? "Book Again" : "Book Appointment"}
+                Book OPD Visit
               </Link>
             )}
           </>
@@ -145,7 +148,7 @@ export default async function FollowUpPage({ params }: { params: Promise<{ id: s
 
           {flags.open && canCancel && (
             <Panel title="Cancel Follow-up" bodyClassName="px-gutter py-[16px]">
-              <CancelFollowUpForm followUpId={f.id} returnTo={here} booked={f.status === "booked" && !flags.lapsed} />
+              <CancelFollowUpForm followUpId={f.id} returnTo={here} />
             </Panel>
           )}
 
@@ -153,7 +156,7 @@ export default async function FollowUpPage({ params }: { params: Promise<{ id: s
             <AuditTrail
               entries={history}
               showEntity={false}
-              empty="No changes recorded. A follow-up booked again after a cancelled or missed appointment appears here."
+              empty="No changes recorded."
             />
           </Panel>
         </div>
@@ -161,13 +164,18 @@ export default async function FollowUpPage({ params }: { params: Promise<{ id: s
         <div className="col-span-12 xl:col-span-4">
           <Panel title="Outcome" bodyClassName="px-gutter py-[16px]">
             <p className="text-body">
-              <FollowUpOutcome f={f} canOpenAppointments={canOpenAppointments} />
+              <FollowUpOutcome f={f} />
             </p>
-            {flags.overdue && <Attention>Past its due day and not booked. Contact the patient to arrange the review.</Attention>}
-            {flags.late && <Attention>Booked for a day after the due day of {fmtDate(f.dueOn)}.</Attention>}
-            {flags.lapsed && <Attention>The appointment did not take place. Book again to keep the review.</Attention>}
-            {flags.needsBooking && !canBook && (
-              <p className="mt-[12px] text-label text-ink-3">The front desk books the appointment.</p>
+            {flags.overdue && (
+              <Attention>Past its due day and the patient has not visited {f.consultantName} since. Contact the patient to come in for the review.</Attention>
+            )}
+            {flags.late && <Attention>Attended after the due day of {fmtDate(f.dueOn)}.</Attention>}
+            {flags.lapsed && <Attention>The earlier appointment did not take place. The review is still awaited.</Attention>}
+            {flags.awaitingVisit && (
+              <p className="mt-[12px] text-label text-ink-3">
+                Counts as attended when the patient has an OPD visit with {f.consultantName}. Patients come in person and join
+                the queue; nothing is booked ahead.
+              </p>
             )}
           </Panel>
         </div>

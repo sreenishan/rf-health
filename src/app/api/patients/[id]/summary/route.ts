@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { and, asc, desc, eq, gte, inArray } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { appointment, consultant, db, encounter, first, patient } from "@/lib/db";
 import { canAccess, getCurrentUser } from "@/lib/auth";
 import { canSeeClinicalFlags } from "@/lib/access";
@@ -11,7 +11,9 @@ export const dynamic = "force-dynamic";
 
 /**
  * The patient quick-view drawer's data: identity, clinical flags, where the
- * patient is now, the last few visits and the next appointments. Signed-in
+ * patient is now, the last few visits and the latest appointments on record
+ * (read only: patient appointments were retired on 17 Nov 2026; the rows
+ * already on file stay readable here and on the record). Signed-in
  * staff whose role may open a patient record only; nothing is cached. The
  * clinical flags (allergies, blood group) are left out for the billing desk.
  */
@@ -44,7 +46,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     .orderBy(desc(encounter.startedAt))
     .limit(4);
 
-  const upcoming = await db
+  const appointments = await db
     .select({
       id: appointment.id,
       slotAt: appointment.slotAt,
@@ -54,14 +56,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     })
     .from(appointment)
     .innerJoin(consultant, eq(consultant.id, appointment.consultantId))
-    .where(
-      and(
-        eq(appointment.patientId, id),
-        inArray(appointment.status, ["booked", "confirmed"]),
-        gte(appointment.slotAt, new Date())
-      )
-    )
-    .orderBy(asc(appointment.slotAt))
+    .where(eq(appointment.patientId, id))
+    .orderBy(desc(appointment.slotAt), desc(appointment.id))
     .limit(3);
 
   // Allergies and blood group to every role but the billing desk (owner, 13 Nov 2026; CLINICAL_FLAG_ROLES):
@@ -84,7 +80,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       ...(flags ? { allergyList: await allergySummaryOf(p) } : {}),
       location: await currentLocation(id),
       visits,
-      upcoming,
+      appointments,
     },
     { headers: { "Cache-Control": "no-store" } }
   );

@@ -1,16 +1,15 @@
-import { and, asc, eq, inArray, isNull, like, ne } from "drizzle-orm";
+import { asc, eq, inArray, isNull, like, ne } from "drizzle-orm";
 import type { Db } from "./index";
 import * as s from "@/lib/db/schema";
 import {
   ARRIVAL_MODES,
   ENCOUNTER_STATUS_ORDER,
-  SLOT_TIMES,
   type EncounterStatus,
 } from "@/lib/constants";
 import { formatClaimNo, formatPreauthNo } from "@/lib/numbering";
 import { splitShare } from "@/lib/money";
 import { getBillSummary } from "@/lib/billing";
-import { dayAt, addMinutes, addHours, addDays, between, expiryEndOfMonth } from "./clock";
+import { dayAt, addMinutes, addHours, addDays, between, expiryEndOfMonth, startOfDay } from "./clock";
 import { PANELS, CLINICAL_PROFILES, resultsFor } from "./lab-panels";
 import { IMAGING_TESTS, isImaging } from "@/app/(app)/lab/_lib/analytes";
 import { first, one } from "@/lib/db";
@@ -73,7 +72,7 @@ export async function seedHmisModules(db: Db, rawNow: Date): Promise<void> {
   const insUser = userByRole("insurance");
   const mrdUser = userByRole("mrd");
 
-  await seedAppointmentsAndArrivals(db, now, consultants, patients, payers, cashPayer);
+  await seedCalendarEvents(db, now, consultants, users);
   await seedCasualty(db, now, consultants, patients, cashPayer);
   await seedLaboratory(db, now, labUser);
   await seedRadiology(db, now, rateByName, consultants, radUser);
@@ -85,147 +84,134 @@ export async function seedHmisModules(db: Db, rawNow: Date): Promise<void> {
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
- * 1. APPOINTMENTS
- * A week-long book across all eight consultants. Roughly a third of today's
- * slots are booked and a handful carry an arrival — linked to an OPD encounter
- * that already exists rather than minting a new one, so the "12 patients
- * already in today's queue" the front desk sees are the same patients an
- * appointment book would show as having turned up.
+ * 1. CALENDAR
+ * Patient appointments were retired on 17 Nov 2026 (hospital feedback step
+ * 2): patients come in person and join the OPD queue, so the demo seeds no
+ * appointment. Instead each of the first demo doctors has NON-patient events
+ * on their calendar, placed relative to `now` so the demo always shows a
+ * status on Book OPD Visit and the OPD Queue: one doctor in a meeting with
+ * the CEO, one on leave today, one in a surgery block, one on ward rounds,
+ * and a few events ahead (a HOD meeting, conference leave, a cancelled
+ * meeting with its reason). Each is created by the doctor's own login when
+ * there is one, else by the administrator, as the app would.
  * ══════════════════════════════════════════════════════════════════════════ */
 
-async function seedAppointmentsAndArrivals(
+async function seedCalendarEvents(
   db: Db,
   now: Date,
   consultants: (typeof s.consultant.$inferSelect)[],
-  patients: (typeof s.patient.$inferSelect)[],
-  payers: (typeof s.payer.$inferSelect)[],
-  cashPayer: typeof s.payer.$inferSelect
+  users: (typeof s.appUser.$inferSelect)[]
 ): Promise<void> {
-  // Link a subset of today's already-seeded OPD encounters to a booked slot,
-  // so the appointment book and the OPD queue agree about who turned up.
-  const todaysOpd = (await db
-      .select()
-      .from(s.encounter)
-      .where(and(eq(s.encounter.type, "opd")))
-      .orderBy(asc(s.encounter.startedAt)))
-    .filter((e) => sameDay(e.startedAt, now));
+  if (consultants.length === 0) return;
+  const admin = users.find((u) => u.role === "admin") ?? users[0];
+  if (!admin) return;
+  const loginOf = (c: typeof s.consultant.$inferSelect) =>
+    (users.find((u) => u.role === "doctor" && u.consultantId === c.id) ?? admin).id;
+  const doctor = (i: number) => consultants[i % consultants.length];
+  // On the quarter hour after `at`, so a meeting ends on a time people say.
+  const quarterAfter = (at: Date, mins: number) => {
+    const t = addMinutes(at, mins);
+    const q = 15 * 60_000;
+    return new Date(Math.ceil(t.getTime() / q) * q);
+  };
+  const quarterBefore = (at: Date, mins: number) => {
+    const t = addMinutes(at, -mins);
+    const q = 15 * 60_000;
+    return new Date(Math.floor(t.getTime() / q) * q);
+  };
+  const today = startOfDay(now);
+  const at = (daysAhead: number, h: number, m = 0) =>
+    new Date(today.getFullYear(), today.getMonth(), today.getDate() + daysAhead, h, m);
+  const createdAt = addHours(now, -26);
 
-  let apptIdx = 0;
-  for (const enc of todaysOpd) {
-    // Every third encounter gets a matching appointment row — enough to show
-    // the arrived/seen states without claiming every walk-in was pre-booked.
-    if (apptIdx % 3 !== 0) {
-      apptIdx += 1;
-      continue;
-    }
-    const slot = pick(SLOT_TIMES, apptIdx);
-    const seen = enc.status === "consulted" || enc.status === "admission_advised";
-    await db.insert(s.appointment)
-            .values({
-              patientId: enc.patientId,
-              consultantId: enc.consultantId,
-              department: enc.department,
-              slotAt: snapToSlot(enc.startedAt, slot),
-              status: seen ? "seen" : "arrived",
-              reason: null,
-              encounterId: enc.id,
-              createdAt: addMinutes(enc.startedAt, -20),
-            });
-    apptIdx += 1;
+  type Ev = {
+    c: typeof s.consultant.$inferSelect;
+    title: string;
+    type: "meeting" | "surgery_block" | "leave" | "rounds" | "other";
+    startsAt: Date;
+    endsAt: Date;
+    allDay?: boolean;
+    location?: string;
+    notes?: string;
+    cancel?: string;
+  };
+  const events: Ev[] = [
+    // Covering now: the statuses the desk sees.
+    {
+      c: doctor(0),
+      title: "Monthly clinical review with the CEO",
+      type: "meeting",
+      startsAt: quarterBefore(now, 30),
+      endsAt: quarterAfter(now, 60),
+      location: "Board Room, 3rd floor",
+      notes: "Department figures for October and the new OPD timings.",
+    },
+    { c: doctor(1), title: "Casual leave", type: "leave", startsAt: today, endsAt: addDays(today, 1), allDay: true },
+    {
+      c: doctor(2),
+      title: "Elective surgery list",
+      type: "surgery_block",
+      startsAt: quarterBefore(now, 60),
+      endsAt: quarterAfter(now, 120),
+      location: "Main Operation Theatre, OT 2",
+    },
+    {
+      c: doctor(3),
+      title: "Ward rounds",
+      type: "rounds",
+      startsAt: quarterBefore(now, 15),
+      endsAt: quarterAfter(now, 45),
+      location: "General Ward and ICU",
+    },
+    // Ahead.
+    { c: doctor(0), title: "Morning ward rounds", type: "rounds", startsAt: at(1, 8), endsAt: at(1, 9), location: "General Ward" },
+    {
+      c: doctor(4),
+      title: "Department meeting with the HOD",
+      type: "meeting",
+      startsAt: at(1, 14),
+      endsAt: at(1, 15),
+      location: "Seminar Hall",
+    },
+    {
+      c: doctor(5),
+      title: "Conference leave: state medical conference, Chennai",
+      type: "leave",
+      startsAt: at(2, 0),
+      endsAt: at(4, 0),
+      allDay: true,
+    },
+    {
+      c: doctor(2),
+      title: "Theatre committee meeting",
+      type: "meeting",
+      startsAt: at(1, 16),
+      endsAt: at(1, 17),
+      location: "Medical Superintendent's office",
+      cancel: "Postponed by the Medical Superintendent's office",
+    },
+    { c: doctor(3), title: "CME session: antibiotic stewardship", type: "other", startsAt: at(3, 13), endsAt: at(3, 14, 30), location: "Seminar Hall" },
+  ];
+
+  for (const e of events) {
+    if (e.endsAt.getTime() <= e.startsAt.getTime()) continue;
+    const by = loginOf(e.c);
+    await db.insert(s.calendarEvent).values({
+      consultantId: e.c.id,
+      title: e.title,
+      type: e.type,
+      startsAt: e.startsAt,
+      endsAt: e.endsAt,
+      allDay: e.allDay ?? false,
+      location: e.location ?? null,
+      notes: e.notes ?? null,
+      createdBy: by,
+      createdAt,
+      cancelledAt: e.cancel ? addHours(now, -3) : null,
+      cancelledBy: e.cancel ? by : null,
+      cancelReason: e.cancel ?? null,
+    });
   }
-
-  // Purely booked slots — today (later in the day), tomorrow and the day
-  // after — cycling through the roster so every consultant's day has both
-  // filled and free cells.
-  const REASONS = [
-    "Follow-up review",
-    "Routine check-up",
-    "Reports review",
-    "Post-operative follow-up",
-    "New complaint",
-    "Antenatal check-up",
-    "Vaccination visit",
-    "Chronic disease review",
-  ] as const;
-
-  const CANCEL_REASONS = [
-    "Patient requested cancellation",
-    "Consultant unavailable",
-    "Patient unwell or admitted elsewhere",
-  ] as const;
-
-  let n = 0;
-  for (let dayOffset = 0; dayOffset <= 6; dayOffset += 1) {
-    for (const [ci, c] of consultants.entries()) {
-      // A handful of slots per consultant per day — a full grid would leave
-      // nothing free to book live on stage.
-      // The book thins out further ahead, as a real one does.
-      const slotsForDay =
-        dayOffset === 0
-          ? [14, 15, 16, 17, 20, 21]
-          : dayOffset <= 2
-            ? [3, 6, 9, 12, 15, 18, 21]
-            : [4, 10, 17].slice(0, 1 + ((ci + dayOffset) % 3));
-      for (const si of slotsForDay) {
-        const hhmm = SLOT_TIMES[si];
-        const at = dayAt(now, -dayOffset, ...timeParts(hhmm));
-        // Today's slots already behind us: every other one is a no-show (the
-        // desk's record of who never came); the rest are left free rather than
-        // inventing arrivals with no encounter behind them.
-        const past = dayOffset === 0 && at.getTime() < now.getTime() - 30 * 60_000;
-        if (past && (n + ci) % 4 !== 0) {
-          n += 1;
-          continue;
-        }
-
-        // Ahead of today: some confirmed after a reminder call, a few cancelled.
-        const status = past
-          ? "no_show"
-          : dayOffset > 0 && (n + ci) % 9 === 4
-            ? "cancelled"
-            : dayOffset > 0 && (n + ci) % 3 === 0
-              ? "confirmed"
-              : "booked";
-
-        const patient = pick(patients, n * 7 + ci * 3);
-        const payer = pick(payers, n + ci) ?? cashPayer;
-        await db.insert(s.appointment)
-                    .values({
-                      patientId: patient.id,
-                      consultantId: c.id,
-                      department: c.department,
-                      slotAt: at,
-                      status,
-                      reason: pick(REASONS, n + ci),
-                      cancelReason: status === "cancelled" ? pick(CANCEL_REASONS, n) : null,
-                      statusAt: status === "booked" ? null : status === "no_show" ? addMinutes(at, 30) : addHours(now, -(n % 20)),
-                      encounterId: null,
-                      // Anchored to `now`, never to the slot itself — a slot two days
-                      // out is legitimately in the future (that is the whole point of
-                      // booking ahead), but the booking record of when the clerk made
-                      // it never is.
-                      createdAt: addHours(now, -(1 + (n % 72))),
-                    });
-        n += 1;
-      }
-    }
-  }
-  void payers;
-}
-
-function sameDay(a: Date, b: Date): boolean {
-  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
-}
-
-function timeParts(hhmm: string): [number, number] {
-  const [h, m] = hhmm.split(":").map(Number);
-  return [h, m];
-}
-
-/** The real encounter time, rounded to the nearest slot label for display. */
-function snapToSlot(at: Date, hhmm: string): Date {
-  const [h, m] = timeParts(hhmm);
-  return new Date(at.getFullYear(), at.getMonth(), at.getDate(), h, m, 0, 0);
 }
 
 /* ══════════════════════════════════════════════════════════════════════════

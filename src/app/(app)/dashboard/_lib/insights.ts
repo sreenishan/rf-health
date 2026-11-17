@@ -1,7 +1,6 @@
-import { and, eq, gte, inArray, isNull, lt, ne, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import {
   admission,
-  appointment,
   bed,
   bedOccupancy,
   db,
@@ -11,7 +10,7 @@ import {
   ward,
 } from "@/lib/db";
 import { canAccess, landingFor } from "@/lib/access";
-import { addDays, dayKey, type DateRange } from "../../reports/_lib/range";
+import { addDays, dayKey } from "../../reports/_lib/range";
 import { beganAsOpdVisit } from "../../reports/_lib/report-data";
 import {
   CRITICAL_WINDOW_HOURS,
@@ -28,14 +27,14 @@ import { casualtyBoard, type CasualtyRow } from "../../emergency/_lib/board";
 import { age, ago, duration } from "./format";
 
 /**
- * The dashboard's trend lines, appointment counts and alerts. Trends are
+ * The dashboard's trend lines and alerts. Trends are
  * counted per calendar day in hospital time (the server runs on IST), bucketed
  * with the same `dayKey` the Reports screens use, so for a one-day period a
  * sparkline's last point equals the tile's figure, and for a longer period
  * its points add up to it.
  */
 
-export type Trends = { opd: number[]; appointments: number[]; admissions: number[]; discharges: number[] };
+export type Trends = { opd: number[]; admissions: number[]; discharges: number[] };
 
 /** One count per day for `days` days from local midnight `from`, read in one round of queries. */
 export async function getTrends(from: Date, days: number): Promise<Trends> {
@@ -47,15 +46,11 @@ export async function getTrends(from: Date, days: number): Promise<Trends> {
     return keys.map((k) => counts.get(k)!);
   };
 
-  const [opd, appts, admits, discharges] = await Promise.all([
+  const [opd, admits, discharges] = await Promise.all([
     db
       .select({ at: encounter.startedAt })
       .from(encounter)
       .where(and(beganAsOpdVisit(), gte(encounter.startedAt, from), lt(encounter.startedAt, end))),
-    db
-      .select({ at: appointment.slotAt })
-      .from(appointment)
-      .where(and(ne(appointment.status, "cancelled"), gte(appointment.slotAt, from), lt(appointment.slotAt, end))),
     db
       .select({ at: admission.admittedAt })
       .from(admission)
@@ -68,31 +63,9 @@ export async function getTrends(from: Date, days: number): Promise<Trends> {
 
   return {
     opd: bucket(opd.map((r) => r.at)),
-    appointments: bucket(appts.map((r) => r.at)),
     admissions: bucket(admits.map((r) => r.at)),
     discharges: bucket(discharges.map((r) => r.at)),
   };
-}
-
-export type AppointmentCounts = {
-  /** Every booking in the period except cancelled ones: the Appointments "Booked" figure. */
-  total: number;
-  /** Bookings per status (cancelled included). */
-  byStatus: Record<string, number>;
-};
-
-/** Clinic bookings whose slot falls in the period, by status. */
-export async function getAppointmentCounts(range: DateRange): Promise<AppointmentCounts> {
-  const rows = await db
-    .select({ status: appointment.status, n: sql<number>`count(*)::int` })
-    .from(appointment)
-    .where(and(gte(appointment.slotAt, range.from), lt(appointment.slotAt, range.end)))
-    .groupBy(appointment.status);
-  const byStatus: Record<string, number> = {};
-  for (const r of rows) byStatus[r.status] = r.n;
-  // A cancelled booking no longer counts as one of the period's appointments.
-  const total = rows.reduce((n, r) => n + r.n, 0) - (byStatus.cancelled ?? 0);
-  return { total, byStatus };
 }
 
 export type Alert = {
