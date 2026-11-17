@@ -49,8 +49,7 @@ test("the doctor's menu: OPD Queue and Inpatients, same addresses, icons and ord
     "/doctor/inpatients",
     "/emergency",
     "/surgeries",
-    // Appointments became the Calendar (hospital feedback step 2, owner 17 Nov 2026): same place in the menu.
-    "/calendar",
+    "/appointments",
     "/follow-ups",
     "/patients",
     "/beds",

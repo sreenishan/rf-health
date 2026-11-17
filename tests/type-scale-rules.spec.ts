@@ -70,7 +70,7 @@ const SMALL_TEXT_FILES = new Set([
   "src/app/(app)/admissions/[encounterId]/admit/page.tsx",
   "src/app/(app)/appointments/_components/week-grid.tsx",
   "src/app/(app)/appointments/_lib/list-view.tsx",
-  "src/components/scheduling-ui.tsx",
+  "src/app/(app)/appointments/_lib/scheduling-ui.tsx",
   "src/app/(app)/appointments/new/page.tsx",
   "src/app/(app)/beds/board-ui.tsx",
   "src/app/(app)/beds/page.tsx",

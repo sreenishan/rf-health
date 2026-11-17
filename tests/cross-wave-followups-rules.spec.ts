@@ -33,7 +33,7 @@ const read = (rel: string) => fs.readFileSync(path.join(REPO, rel), "utf8").repl
 const APP = "src/app/(app)";
 const ARRIVAL = `${APP}/emergency/new/page.tsx`;
 const INTAKE_UI = `${APP}/emergency/_components/intake-ui.tsx`;
-const SCHEDULING_UI = "src/components/scheduling-ui.tsx";
+const SCHEDULING_UI = `${APP}/appointments/_lib/scheduling-ui.tsx`;
 
 /** Every .ts and .tsx file under src/, as [path, source]. */
 function sources(dir = "src"): [string, string][] {
@@ -46,7 +46,7 @@ function sources(dir = "src"): [string, string][] {
 
 test("Casualty Arrival ends on the shared FormFooter; the scheduling layer keeps no dead pieces", () => {
   const arrival = read(ARRIVAL);
-  expect(arrival).toContain('import { FormFooter, PatientPicker } from "@/components/scheduling-ui";');
+  expect(arrival).toContain('import { FormFooter, PatientPicker } from "../../appointments/_lib/scheduling-ui";');
   expect(arrival).toMatch(/<FormFooter\s+action=\{\s*<SubmitButton size="lg" className="w-full sm:w-auto">/);
   expect(arrival).not.toContain("ArrivalFooter");
   expect(read(INTAKE_UI), "the intake's own footer copy is gone").not.toMatch(/function ArrivalFooter\b/);

@@ -37,7 +37,7 @@ const read = (p: string) => fs.readFileSync(path.join(REPO, p), "utf8");
 const APPOINTMENT = "src/app/(app)/appointments/[id]/page.tsx";
 const NEW = "src/app/(app)/appointments/new/page.tsx";
 const BOOK_OPD = "src/app/(app)/patients/[id]/book-opd/page.tsx";
-const SCHEDULING_UI = "src/components/scheduling-ui.tsx";
+const SCHEDULING_UI = "src/app/(app)/appointments/_lib/scheduling-ui.tsx";
 
 /** The JSX of the one `<form action={markArrived}>` in a source file, up to its closing tag. */
 function arrivalForms(src: string): string[] {
