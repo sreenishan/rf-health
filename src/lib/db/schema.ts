@@ -1496,3 +1496,114 @@ export type PatientAllergyRevision = typeof patientAllergyRevision.$inferSelect;
 export type MedicationHistory = typeof medicationHistory.$inferSelect;
 export type MedicationHistoryRevision = typeof medicationHistoryRevision.$inferSelect;
 export type ReportDeliveryConsent = typeof reportDeliveryConsent.$inferSelect;
+
+/* ── Discharge summary (migration 0023; hospital feedback step 3, owner approved 17 Nov 2026) ── */
+
+/**
+ * The discharge summary of one stay: one row per admission, written as a
+ * draft by a doctor at any time during the stay, then signed (locked), then
+ * printed. Draft -> signed -> printed, forward only (a CHECK holds the status
+ * to those three). A draft is updated in place by its doctors (each save
+ * audited); a signed summary never changes again: a correction is a
+ * `discharge_summary_addendum`. `dischargePatient` refuses a stay whose
+ * summary is not signed. `first_printed_*` record the first time the signed
+ * summary's print page was opened by a role that prints it (one write).
+ *
+ * The fields are columns, not a template payload: the structure is the
+ * schema, so a summary has no template version. `dischargeType` is one of
+ * DISCHARGE_TYPE_CODES in @/lib/discharge; a death needs its date and time
+ * and both causes, and any other type none of them (CHECK). Stays discharged
+ * before 0023 keep their summary as a `clinical_note` (legacy) and have no row.
+ */
+export const dischargeSummary = pgTable("discharge_summary", {
+  id: serial("id").primaryKey(),
+  admissionId: integer("admission_id")
+    .notNull()
+    .unique()
+    .references(() => admission.id),
+  /** draft | signed | printed */
+  status: text("status", { enum: ["draft", "signed", "printed"] }).notNull().default("draft"),
+  finalDiagnosis: text("final_diagnosis"),
+  treatmentGiven: text("treatment_given"),
+  courseInHospital: text("course_in_hospital"),
+  procedures: text("procedures"),
+  conditionAtDischarge: text("condition_at_discharge"),
+  investigationsSummary: text("investigations_summary"),
+  advice: text("advice"),
+  diet: text("diet"),
+  /** "Return immediately if…" */
+  redFlags: text("red_flags"),
+  followUpDate: date("follow_up_date", { mode: "string" }),
+  followUpConsultantId: integer("follow_up_consultant_id").references(() => consultant.id),
+  /** normal | on_request | lama | referred | absconded | death; null until chosen on a draft. */
+  dischargeType: text("discharge_type", {
+    enum: ["normal", "on_request", "lama", "referred", "absconded", "death"],
+  }),
+  deathAt: ts("death_at"),
+  deathImmediateCause: text("death_immediate_cause"),
+  deathUnderlyingCause: text("death_underlying_cause"),
+  signedBy: integer("signed_by").references(() => appUser.id),
+  signedAt: ts("signed_at"),
+  firstPrintedBy: integer("first_printed_by").references(() => appUser.id),
+  firstPrintedAt: ts("first_printed_at"),
+  createdBy: integer("created_by")
+    .notNull()
+    .references(() => appUser.id),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  updatedBy: integer("updated_by")
+    .notNull()
+    .references(() => appUser.id),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
+/**
+ * One take-home medicine on a discharge summary, shaped as a prescription
+ * line (drug as printed, the drug-master item when the name is one, dose,
+ * frequency and duration from the pad's lists, route or notes). Replaced as a
+ * set when a draft is saved; never changed once the summary is signed.
+ */
+export const dischargeMedication = pgTable("discharge_medication", {
+  id: serial("id").primaryKey(),
+  dischargeSummaryId: integer("discharge_summary_id").notNull(),
+  drugName: text("drug_name").notNull(),
+  drugId: integer("drug_id").references(() => drug.id),
+  dose: text("dose").notNull(),
+  frequency: text("frequency").notNull(),
+  duration: text("duration").notNull(),
+  notes: text("notes"),
+  sortOrder: integer("sort_order").notNull(),
+}, (t) => [
+  // Named here: drizzle-kit's own name for it is 65 characters, past the 63 Postgres keeps.
+  foreignKey({
+    name: "discharge_medication_summary_fk",
+    columns: [t.dischargeSummaryId],
+    foreignColumns: [dischargeSummary.id],
+  }),
+]);
+
+/**
+ * A signed correction to a signed discharge summary (the summary itself never
+ * changes): its text, the reason (ADDENDUM_REASONS in @/lib/discharge), the
+ * doctor's login and when. Only ever inserted, audited in its transaction.
+ */
+export const dischargeSummaryAddendum = pgTable("discharge_summary_addendum", {
+  id: serial("id").primaryKey(),
+  dischargeSummaryId: integer("discharge_summary_id").notNull(),
+  text: text("text").notNull(),
+  reason: text("reason").notNull(),
+  authoredBy: integer("authored_by")
+    .notNull()
+    .references(() => appUser.id),
+  createdAt: ts("created_at").notNull(),
+}, (t) => [
+  // Named here: drizzle-kit's own name for it is 71 characters, past the 63 Postgres keeps.
+  foreignKey({
+    name: "discharge_summary_addendum_summary_fk",
+    columns: [t.dischargeSummaryId],
+    foreignColumns: [dischargeSummary.id],
+  }),
+]);
+
+export type DischargeSummary = typeof dischargeSummary.$inferSelect;
+export type DischargeMedication = typeof dischargeMedication.$inferSelect;
+export type DischargeSummaryAddendum = typeof dischargeSummaryAddendum.$inferSelect;
