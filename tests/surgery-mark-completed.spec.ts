@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { panel } from "./support/ui";
+import { panel, pickProfile } from "./support/ui";
 
 /**
  * CD-6 (go-ahead G-10): "Mark Completed" is disabled until the surgery's
@@ -34,7 +34,8 @@ function slot(days: number, fromHour: number, toHour: number): string {
 
 async function asDoctor(page: Page) {
   await page.goto("/login");
-  await page.getByRole("button", { name: /Dr\. Ramesh Varma, Doctor/ }).click();
+  // Demo logins sit under the role chips since the login redesign (#39).
+  await pickProfile(page, /Dr\. Ramesh Varma, Doctor/);
   // A doctor lands on the doctor's dashboard (owner approval, 15 Nov 2026).
   await page.waitForURL(/\/doctor\/dashboard$/);
 }
