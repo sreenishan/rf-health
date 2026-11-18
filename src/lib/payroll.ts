@@ -379,6 +379,45 @@ export function daysNote(l: { daysNotEmployed: number; lwpDays: number }): strin
   return parts.length ? parts.join(", ") : null;
 }
 
+/* ── In words (the payslip) ──────────────────────────────────────────────── */
+
+const ONES = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"];
+const TENS = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
+
+/** 0 to 99 in words ("" for 0). */
+function belowHundred(n: number): string {
+  if (n < 20) return ONES[n];
+  return TENS[Math.floor(n / 10)] + (n % 10 ? ` ${ONES[n % 10]}` : "");
+}
+
+/** 0 to 999 in words ("" for 0). */
+function belowThousand(n: number): string {
+  const h = Math.floor(n / 100);
+  const rest = belowHundred(n % 100);
+  return [h ? `${ONES[h]} Hundred` : "", rest].filter(Boolean).join(" ");
+}
+
+/**
+ * Whole rupees in words, the Indian way: "Rupees Twenty Three Thousand Four
+ * Hundred Only" (crore, lakh, thousand, hundred). "Rupees Zero Only" for 0.
+ */
+export function rupeesInWords(amount: number): string {
+  let n = Math.max(0, Math.round(amount));
+  if (n === 0) return "Rupees Zero Only";
+  const parts: string[] = [];
+  const crore = Math.floor(n / 10_000_000);
+  n %= 10_000_000;
+  const lakh = Math.floor(n / 100_000);
+  n %= 100_000;
+  const thousand = Math.floor(n / 1000);
+  n %= 1000;
+  if (crore) parts.push(`${crore >= 1000 ? belowThousand(Math.floor(crore / 1000)) + " Thousand " : ""}${belowThousand(crore % 1000)} Crore`.replace(/\s+/g, " ").trim());
+  if (lakh) parts.push(`${belowHundred(lakh)} Lakh`);
+  if (thousand) parts.push(`${belowHundred(thousand)} Thousand`);
+  if (n) parts.push(belowThousand(n));
+  return `Rupees ${parts.join(" ")} Only`;
+}
+
 /* ── Dates on a structure ────────────────────────────────────────────────── */
 
 /**
