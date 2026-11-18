@@ -49,10 +49,10 @@ const ADMIN_GROUPS: { label: string; hrefs: string[] }[] = [
   { label: "Clinical Services", hrefs: ["/surgeries", "/lab", "/radiology", "/pharmacy", "/pharmacy/indents"] },
   // The consents dashboard sits with the records (Phase 8, B6).
   { label: "Finance & Records", hrefs: ["/billing", "/insurance", "/mrd", "/consents"] },
-  // Staff and Module Access (step 5a), Assets (step 5b), Inventory Overview (step 5c) and Staff Leave (step 5d) sit with Masters.
-  { label: "Administration", hrefs: ["/masters", "/staff", "/module-access", "/assets", "/inventory-overview", "/staff-leave", "/audit"] },
-  // The administrator's own self-service screens (step 5d), as every login has them.
-  { label: "Personal", hrefs: ["/leave"] },
+  // Staff and Module Access (step 5a), Assets (step 5b), Inventory Overview (step 5c), Staff Leave (step 5d) and All Requests (step 5e) sit with Masters.
+  { label: "Administration", hrefs: ["/masters", "/staff", "/module-access", "/assets", "/inventory-overview", "/staff-leave", "/staff-requests", "/audit"] },
+  // The administrator's own self-service screens (steps 5d and 5e), as every login has them.
+  { label: "Personal", hrefs: ["/leave", "/requests"] },
 ];
 
 function groupsFor(items: NavItem[], role: string, roleLabel: string) {

@@ -40,7 +40,7 @@ export const ADMIN_MODULE_HINT: Record<AdminModule, string> = {
   inventory_overview: "Read-only overview of pharmacy stock, expiry and reorder levels.",
   payroll: "Salary structures, the monthly salary register and payslips. Never a clinical role.",
   leave: "Every staff member's leave: apply on behalf of staff, approve, balances.",
-  requests: "Every staff request and its approvals.",
+  requests: "Every staff request and its approval steps (to read; the managers and the administrator decide).",
 };
 
 /** The clinical roles (owner, 18 Nov 2026): never granted Payroll. */

@@ -228,6 +228,18 @@ export const ACTION_ROLES = {
   decideLeave: ANY_LOGIN,
   cancelLeave: ANY_LOGIN,
   setLeaveBalance: ANY_LOGIN,
+  // requests.ts (hospital feedback step 5e, owner approval 18 Nov 2026). An
+  // employee raises, edits when returned, resubmits and withdraws their own
+  // request, and a manager decides what comes up their reporting line,
+  // whatever the role: the role check lets every login through and the
+  // action then checks the login's staff record, that the request waits for
+  // this login (or that it is the administrator), refusing as a role check
+  // would. Approval limits are the administrator's only.
+  raiseRequest: ANY_LOGIN,
+  resubmitRequest: ANY_LOGIN,
+  withdrawRequest: ANY_LOGIN,
+  decideRequest: ANY_LOGIN,
+  setApprovalLimit: ["admin"],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type ActionName = keyof typeof ACTION_ROLES;

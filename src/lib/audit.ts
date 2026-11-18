@@ -56,7 +56,11 @@ export type AuditEntity =
   // request (applied, approved, rejected, cancelled).
   | "leave_type"
   | "leave_balance"
-  | "leave_request";
+  | "leave_request"
+  // Approval requests (0028): a request (raised, resubmitted, approved,
+  // rejected, returned, withdrawn). An approval limit is written on the
+  // manager's staff record ("staff", limit_changed).
+  | "approval_request";
 
 /** What was done. */
 export type AuditAction =
@@ -108,7 +112,14 @@ export type AuditAction =
   // Leave management (0027): a request applied for, and a balance set or
   // adjusted (approved, rejected and cancelled are above).
   | "applied"
-  | "adjusted";
+  | "adjusted"
+  // Approval requests (0028): a request raised, resubmitted after being
+  // returned, withdrawn by its raiser, and a manager's approval limit set,
+  // changed or removed (approved, rejected and returned are above).
+  | "raised"
+  | "resubmitted"
+  | "withdrawn"
+  | "limit_changed";
 
 export async function recordAudit(entry: {
   entity: AuditEntity;
@@ -178,6 +189,7 @@ export const ENTITY_LABEL: Record<string, string> = {
   leave_type: "Leave type",
   leave_balance: "Leave balance",
   leave_request: "Leave request",
+  approval_request: "Approval request",
 };
 
 export const ACTION_LABEL: Record<string, string> = {
@@ -226,6 +238,10 @@ export const ACTION_LABEL: Record<string, string> = {
   received: "Received",
   applied: "Applied",
   adjusted: "Balance adjusted",
+  raised: "Raised",
+  resubmitted: "Resubmitted",
+  withdrawn: "Withdrawn",
+  limit_changed: "Approval limit changed",
 };
 
 export type AuditEntry = {
