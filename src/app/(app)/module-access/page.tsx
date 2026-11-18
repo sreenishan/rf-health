@@ -225,7 +225,7 @@ export default async function ModuleAccessPage() {
                 </li>
               ))}
             </ul>
-            <p className={NOTE}>Assets is open now and appears in the menu of each login granted it. The other modules are built in later releases; grants made now apply when each one opens.</p>
+            <p className={NOTE}>Assets, Inventory Overview and Leave approvals are open now and appear in the menu of each login granted them (Leave approvals as Staff Leave). The other modules are built in later releases; grants made now apply when each one opens.</p>
           </Panel>
         </div>
       </div>

@@ -42,6 +42,9 @@ const ACTION_TONE: Record<string, Tone> = {
   approved: "done",
   rejected: "warn",
   received: "done",
+  // Leave management (0027).
+  applied: "info",
+  adjusted: "info",
 };
 
 /**

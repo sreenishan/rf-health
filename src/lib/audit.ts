@@ -50,7 +50,13 @@ export type AuditEntity =
   // Assets (0026): an asset (created, edited, condition changed, disposed) and
   // an asset transfer (requested, approved, rejected, received).
   | "asset"
-  | "asset_transfer";
+  | "asset_transfer"
+  // Leave management (0027): a leave type (Masters; created, edited), a
+  // staff member's balance of one type for one year (adjusted), and a leave
+  // request (applied, approved, rejected, cancelled).
+  | "leave_type"
+  | "leave_balance"
+  | "leave_request";
 
 /** What was done. */
 export type AuditAction =
@@ -98,7 +104,11 @@ export type AuditAction =
   | "disposed"
   | "approved"
   | "rejected"
-  | "received";
+  | "received"
+  // Leave management (0027): a request applied for, and a balance set or
+  // adjusted (approved, rejected and cancelled are above).
+  | "applied"
+  | "adjusted";
 
 export async function recordAudit(entry: {
   entity: AuditEntity;
@@ -165,6 +175,9 @@ export const ENTITY_LABEL: Record<string, string> = {
   module_access: "Module access",
   asset: "Asset",
   asset_transfer: "Asset transfer",
+  leave_type: "Leave type",
+  leave_balance: "Leave balance",
+  leave_request: "Leave request",
 };
 
 export const ACTION_LABEL: Record<string, string> = {
@@ -211,6 +224,8 @@ export const ACTION_LABEL: Record<string, string> = {
   approved: "Approved",
   rejected: "Rejected",
   received: "Received",
+  applied: "Applied",
+  adjusted: "Balance adjusted",
 };
 
 export type AuditEntry = {
