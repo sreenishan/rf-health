@@ -59,17 +59,21 @@ export function clearPrintReturn() {
  * The print toolbar's back link. The noted screen is used only when the
  * signed-in role may open it (`canAccess`, as every other link is gated), so
  * a screen noted for an earlier login in this tab never leads to No access.
+ * `modules`: the administration modules the login holds (step 5), so a
+ * Payroll login's payslip leads back to the register it was opened from.
  */
-export function PrintBackLink({ role }: { role: string }) {
+export function PrintBackLink({ role, modules = [] }: { role: string; modules?: readonly string[] }) {
   const [href, setHref] = useState("/");
+  const held = modules.join(",");
   useEffect(() => {
     let noted: string | null = null;
     try {
       noted = sessionStorage.getItem(KEY);
     } catch {}
     const path = inAppReturnPath(noted);
-    setHref(path && canAccess(role, new URL(path, window.location.origin).pathname) ? path : "/");
-  }, [role]);
+    const mods = held ? held.split(",") : [];
+    setHref(path && canAccess(role, new URL(path, window.location.origin).pathname, mods) ? path : "/");
+  }, [role, held]);
   return (
     <Link
       href={href}

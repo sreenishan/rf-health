@@ -85,6 +85,9 @@ type SearchParams = { view?: string; user?: string; entity?: string; type?: stri
 
 /**
  * The Audit Log, administrator only (enforced by the shell's access rules).
+ * Payroll's rows (PAYROLL_ENTITIES: structures with their amounts, the
+ * register, payslips) are read only for a viewer who may open Payroll
+ * (hasModule), should the log ever open to anyone else.
  * Two views, filters as GET parameters:
  *
  * - Record corrections: every correction made anywhere in the hospital, newest
