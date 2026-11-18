@@ -139,6 +139,16 @@ export const WIPE_ORDER = [
   // Points at both the patient and the user who recorded it, so it clears
   // before either (a restore inserts in the reverse order, users first).
   s.patientConsent,
+  // Approval requests (0028): a step points at its request, the logins that
+  // acted and were routed to and the staff records of the actor and the next
+  // manager; a request at its raiser's staff record and login, the manager
+  // and login it waits for, the closing login, its asset, two departments
+  // and the asset transfer its approval opened. Steps first, then requests,
+  // both before asset_transfer, asset, staff, department and app_user (a
+  // restore inserts in the reverse order: logins, departments, staff,
+  // assets, transfers, requests, steps).
+  s.approvalRequestStep,
+  s.approvalRequest,
   // Assets (0026): a transfer points at its asset, two departments and the
   // logins that requested, decided and received it; a condition change at
   // its asset and its recorder; an asset at its department and the logins

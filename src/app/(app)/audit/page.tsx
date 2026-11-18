@@ -67,6 +67,11 @@ const ACTION_TONE: Record<string, Tone> = {
   // Leave management (0027).
   applied: "info",
   adjusted: "info",
+  // Approval requests (0028).
+  raised: "info",
+  resubmitted: "info",
+  withdrawn: "neutral",
+  limit_changed: "info",
 };
 
 type SearchParams = { view?: string; user?: string; entity?: string; type?: string; page?: string };

@@ -1781,6 +1781,13 @@ export const staff = pgTable("staff", {
   createdBy: integer("created_by").references(() => appUser.id),
   createdAt: ts("created_at").notNull().defaultNow(),
   updatedAt: ts("updated_at").notNull().defaultNow(),
+  /**
+   * Approval requests (step 5e, 0028): the most, in whole rupees, this
+   * manager may finally approve. Null: no authority to finalise (an approval
+   * passes the request up). Set by the administrator only (audited); at
+   * least ₹1 when set (a CHECK in SQL).
+   */
+  approvalLimit: integer("approval_limit"),
 });
 
 /** The administration modules the administrator grants (step 5 note, section 0). */
@@ -2017,3 +2024,102 @@ export const leaveRequest = pgTable("leave_request", {
 export type LeaveType = typeof leaveType.$inferSelect;
 export type LeaveBalance = typeof leaveBalance.$inferSelect;
 export type LeaveRequest = typeof leaveRequest.$inferSelect;
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * APPROVAL REQUESTS (hospital feedback step 5e, owner approval 18 Nov 2026;
+ * step 5 design note section 5; migration 0028). A staff member's request
+ * (a purchase, an asset transfer or anything else) goes up the reporting
+ * line: each manager approves (it moves to the next manager up), rejects or
+ * returns it for changes. It is finally approved by the administrator, or by
+ * a manager whose approval limit (staff.approval_limit) covers its amount.
+ * Every step is kept in approval_request_step. Nothing here is deleted.
+ * CHECKs and indexes in SQL only.
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/** A request's type. Leave stays in leave management (0027). */
+export const APPROVAL_REQUEST_TYPES = ["purchase", "asset_transfer", "other"] as const;
+/**
+ * A request's states. Pending (with a manager, or with the administrator)
+ * and returned (with the raiser, for changes) are open; approved, rejected
+ * and withdrawn are closed.
+ */
+export const APPROVAL_REQUEST_STATUSES = ["pending", "returned", "approved", "rejected", "withdrawn"] as const;
+/** What one step of a request did. */
+export const APPROVAL_STEP_ACTIONS = ["raised", "resubmitted", "approved", "rejected", "returned", "withdrawn"] as const;
+/** In what capacity the step's login acted: the raiser, a manager in the line, or the administrator. */
+export const APPROVAL_STEP_ROLES = ["raiser", "manager", "admin"] as const;
+
+/**
+ * One request. Raised by a login with an active staff record
+ * (`raisedByStaffId`, `raisedBy`). A purchase has an estimated `amount`
+ * (whole rupees, at least 1); an other request may have one; an asset
+ * transfer has none, and names the asset, the department it is in
+ * (`fromDepartmentId`) and the one it goes to. While pending,
+ * `currentStaffId` and `currentApproverId` are the manager (staff record and
+ * login) whose decision it waits for, or both null when it waits for the
+ * administrator; `level` counts the approvals since it was last submitted
+ * (the raiser may withdraw it only before the first). A final decision
+ * (approved or rejected) or a withdrawal sets `closedBy`, `closedAt` and
+ * `closingComment` (a rejection must give one). An approved asset transfer
+ * opens the 5b transfer, already approved, in the same transaction
+ * (`assetTransferId`).
+ */
+export const approvalRequest = pgTable("approval_request", {
+  id: serial("id").primaryKey(),
+  type: text("type", { enum: APPROVAL_REQUEST_TYPES }).notNull(),
+  title: text("title").notNull(),
+  details: text("details").notNull(),
+  amount: integer("amount"),
+  assetId: integer("asset_id").references(() => asset.id),
+  fromDepartmentId: integer("from_department_id").references(() => department.id),
+  toDepartmentId: integer("to_department_id").references(() => department.id),
+  raisedByStaffId: integer("raised_by_staff_id")
+    .notNull()
+    .references(() => staff.id),
+  raisedBy: integer("raised_by")
+    .notNull()
+    .references(() => appUser.id),
+  raisedAt: ts("raised_at").notNull(),
+  submittedAt: ts("submitted_at").notNull(),
+  status: text("status", { enum: APPROVAL_REQUEST_STATUSES }).notNull().default("pending"),
+  currentStaffId: integer("current_staff_id").references(() => staff.id),
+  currentApproverId: integer("current_approver_id").references(() => appUser.id),
+  level: integer("level").notNull().default(0),
+  closedBy: integer("closed_by").references(() => appUser.id),
+  closedAt: ts("closed_at"),
+  closingComment: text("closing_comment"),
+  assetTransferId: integer("asset_transfer_id").references(() => assetTransfer.id),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
+/**
+ * One step of a request, only ever inserted: raised, resubmitted, approved
+ * (`final` when that approval closed it), rejected, returned or withdrawn,
+ * by whom (`actedBy`; as the raiser, a manager in the line with their staff
+ * record, or the administrator), when, with the comment (required to reject
+ * or return). A step that sent the request on names where it went
+ * (`routedTo`: a manager, `nextStaffId` and `nextApproverId`, or the
+ * administrator) and, in `routingNote`, any manager skipped on the way.
+ */
+export const approvalRequestStep = pgTable("approval_request_step", {
+  id: serial("id").primaryKey(),
+  requestId: integer("request_id")
+    .notNull()
+    .references(() => approvalRequest.id),
+  action: text("action", { enum: APPROVAL_STEP_ACTIONS }).notNull(),
+  actedBy: integer("acted_by")
+    .notNull()
+    .references(() => appUser.id),
+  actedAs: text("acted_as", { enum: APPROVAL_STEP_ROLES }).notNull(),
+  actorStaffId: integer("actor_staff_id").references(() => staff.id),
+  actedAt: ts("acted_at").notNull(),
+  comment: text("comment"),
+  final: boolean("final").notNull().default(false),
+  routedTo: text("routed_to", { enum: ["manager", "admin"] }),
+  nextStaffId: integer("next_staff_id").references(() => staff.id),
+  nextApproverId: integer("next_approver_id").references(() => appUser.id),
+  routingNote: text("routing_note"),
+});
+
+export type ApprovalRequest = typeof approvalRequest.$inferSelect;
+export type ApprovalRequestStep = typeof approvalRequestStep.$inferSelect;

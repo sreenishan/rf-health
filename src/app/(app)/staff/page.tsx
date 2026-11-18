@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { GitBranch, IdCard, UserPlus } from "lucide-react";
+import { BadgeIndianRupee, GitBranch, IdCard, UserPlus } from "lucide-react";
 import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { Table, THead, TBody, TR, TH } from "@/components/ui/table";
 import { STACK_652, stackCell } from "@/components/ui/stacked-table";
@@ -51,6 +51,10 @@ export default async function StaffPage({
             <Link href="/staff/reporting" className={buttonVariants({ variant: "secondary" })}>
               <GitBranch size={14} strokeWidth={2} aria-hidden />
               Reporting Lines
+            </Link>
+            <Link href="/staff/approval-limits" className={buttonVariants({ variant: "secondary" })}>
+              <BadgeIndianRupee size={14} strokeWidth={2} aria-hidden />
+              Approval Limits
             </Link>
             <Link href="/staff/new" className={buttonVariants({ variant: "primary" })}>
               <UserPlus size={15} strokeWidth={2} aria-hidden />

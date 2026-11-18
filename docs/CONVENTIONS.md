@@ -229,6 +229,31 @@ workstreams produce one coherent application rather than seven dialects.
   and cancels that event, which the Calendar does not correct or cancel on its
   own. Applied, approved, rejected, cancelled, balance adjusted and leave type
   changed are each audited in their transaction.
+- **Approval requests** (hospital feedback step 5e, owner approval 18 Nov
+  2026, "up the chain with limits"; migration 0028, rules in
+  `@/lib/requests`, reads in `@/lib/request-data`, actions in
+  `src/app/actions/requests.ts`). My Requests (`/requests`, with Awaiting My
+  Approval and each request's page under it) is a self-service screen
+  (`SELF_SERVICE_NAV`); All Requests (`/staff-requests`) is the Requests
+  module's (`MODULE_NAV`; it reads, it does not decide); Approval Limits
+  (`/staff/approval-limits`, `staff.approval_limit`, whole rupees, null = no
+  authority to finalise) is the administrator's. A login with an active
+  staff record raises a Purchase (amount at least ₹1), an Asset transfer
+  (asset, receiving department, reason) or Other (optional amount). It goes
+  up `staff.reports_to`, skipping a manager who has left, has no login or
+  whose login is disabled, to the administrator when the line runs out. A
+  manager approves (final when their limit covers the amount; a request with
+  no amount is final only with the administrator), rejects or returns it
+  (comment required); the administrator decides at any step and is always
+  final; nobody decides their own. A returned request is edited and
+  resubmitted from the first manager; the raiser withdraws while returned or
+  before the first approval. Every step is an `approval_request_step` row and
+  an audit row, in the transition's transaction, guarded on status, the
+  manager waited for and the approvals so far. A finally approved Asset
+  transfer opens the 5b transfer already approved (5b's rules re-checked
+  under the asset's lock) and links it. A request page opens only for the
+  raiser, the manager it waits for, anyone who acted on it, the
+  administrator and Requests-granted logins.
 - **Former follow-up exception (retired 17 Nov 2026).** Until appointments
   were retired, one move was made by the front desk's booking and audited in
   the same transaction: a follow-up marked
@@ -480,10 +505,10 @@ Hand-written SQL stays the norm. `npm run db:generate` (drizzle-kit) is used
 only to draft: it writes the SQL file, its journal entry (dated now, after
 every earlier one; the migrator skips an entry dated before the newest one
 applied) and its snapshot together. The latest snapshot,
-`drizzle/meta/0027_snapshot.json`, describes the schema after 0027, so
+`drizzle/meta/0028_snapshot.json`, describes the schema after 0028, so
 generate on an unchanged `schema.ts` finds no changes (G-11; 0017 itself was
 written by hand under OD-17 and its snapshot generated afterwards; 0018 to
-0027 were started from generate).
+0028 were started from generate).
 
 - **Start every migration with generate**, never by writing a journal entry or
   a snapshot by hand, and never edit a snapshot afterwards.
@@ -497,7 +522,7 @@ written by hand under OD-17 and its snapshot generated afterwards; 0018 to
     did not change. Then write the SQL.
 - **Review everything generate drafts.** It knows only what `schema.ts`
   declares: tables, columns, primary and foreign keys and plain unique
-  constraints. The CHECKs (100 as of 0017, 103 as of 0018, 116 as of 0021, 120 as of 0022, 127 as of 0023, 136 as of 0024, 145 as of 0025, 158 as of 0026, 171 as of 0027), the indexes (94 as of 0017 and 0018, 98 as of 0021, 99 as of 0022, 101 as of 0023, 107 as of 0024, 111 as of 0025, 116 as of 0026, 119 as of 0027,
+  constraints. The CHECKs (100 as of 0017, 103 as of 0018, 116 as of 0021, 120 as of 0022, 127 as of 0023, 136 as of 0024, 145 as of 0025, 158 as of 0026, 171 as of 0027, 192 as of 0028), the indexes (94 as of 0017 and 0018, 98 as of 0021, 99 as of 0022, 101 as of 0023, 107 as of 0024, 111 as of 0025, 116 as of 0026, 119 as of 0027, 125 as of 0028,
   partial, unique and expression ones among them), RLS and the REVOKEs live
   only in the SQL files (tooling report TL-I1), so generate never writes
   them, nor IF NOT EXISTS, nor a `DO $$` guard around an `ADD CONSTRAINT`.
@@ -543,7 +568,9 @@ written by hand under OD-17 and its snapshot generated afterwards; 0018 to
   medicine requests' three (0024 `medicine_request`, `ward_stock`, `ward_stock_use`) and the
   administration foundation's three (0025 `department`, `staff`, `module_access_grant`) and the
   assets' three (0026 `asset`, `asset_condition_change`, `asset_transfer`) and the
-  leave management's three (0027 `leave_type`, `leave_balance`, `leave_request`).
+  leave management's three (0027 `leave_type`, `leave_balance`, `leave_request`) and the
+  approval requests' two (0028 `approval_request`, `approval_request_step`; 0028
+  also adds the nullable `staff.approval_limit` with its CHECK, in its `ADD COLUMN`).
 - **A migration creates only tables (`CREATE TABLE name (...)`) and
   indexes.** Every other kind of object is refused by the check until it is
   extended to cover that kind: `CREATE TABLE ... AS`, `SELECT ... INTO`,

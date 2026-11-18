@@ -160,6 +160,11 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
     // only through a grant of Leave (MODULE_NAV below). The administrator's
     // own My Leave joins the menu from SELF_SERVICE_NAV, as for every login.
     { href: "/staff-leave", label: "Staff Leave", icon: "CalendarRange" },
+    // All Requests (step 5e): every staff request and its approval steps.
+    // Another login reaches it only through a grant of Requests (MODULE_NAV
+    // below). The administrator's own My Requests joins the menu from
+    // SELF_SERVICE_NAV, as for every login.
+    { href: "/staff-requests", label: "All Requests", icon: "ListChecks" },
     { href: "/audit", label: "Audit Log", icon: "History" },
     // Consents dashboard (Phase 8, B6): read and filter; each row action checks its own roles.
     { href: "/consents", label: "Consents", icon: "FileSignature" },
@@ -182,6 +187,7 @@ export const MODULE_NAV: Record<string, { href: string; label: string; icon: str
   assets: [{ href: "/assets", label: "Assets", icon: "Warehouse" }],
   inventory_overview: [{ href: "/inventory-overview", label: "Inventory Overview", icon: "Boxes" }],
   leave: [{ href: "/staff-leave", label: "Staff Leave", icon: "CalendarRange" }],
+  requests: [{ href: "/staff-requests", label: "All Requests", icon: "ListChecks" }],
 };
 
 /**
@@ -197,6 +203,10 @@ export const MODULE_NAV: Record<string, { href: string; label: string; icon: str
  */
 export const SELF_SERVICE_NAV: { href: string; label: string; icon: string }[] = [
   { href: "/leave", label: "My Leave", icon: "CalendarOff" },
+  // My Requests (step 5e, approval requests), with Awaiting My Approval and
+  // each request's page under it: raised by a login with a staff record,
+  // decided by the managers up its reporting line.
+  { href: "/requests", label: "My Requests", icon: "Send" },
 ];
 
 /** Is this path a self-service screen (its own entry or anything under it)? */
@@ -563,8 +573,9 @@ export function canAccess(role: string, pathname: string, modules: readonly stri
   // caller passes none, so a role alone never opens one).
   const module = moduleOfPath(pathname);
   if (module) return role === "admin" || modules.includes(module);
-  // A self-service screen (step 5d, My Leave): every signed-in role. What it
-  // shows is decided by the page from the login's own staff record.
+  // A self-service screen (step 5d, My Leave; step 5e, My Requests): every
+  // signed-in role. What it shows is decided by the page from the login's own
+  // staff record.
   if (isSelfServicePath(pathname)) return true;
   if (role === "admin") return true;
   const narrower = NARROWER.find((n) => n.pattern.test(pathname));
