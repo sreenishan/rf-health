@@ -60,7 +60,21 @@ export type AuditEntity =
   // Approval requests (0028): a request (raised, resubmitted, approved,
   // rejected, returned, withdrawn). An approval limit is written on the
   // manager's staff record ("staff", limit_changed).
-  | "approval_request";
+  | "approval_request"
+  // Payroll (0029): a salary structure (created, corrected, with every
+  // amount), a month of the register (generated, regenerated, finalised,
+  // exported) and a line (adjusted, payslip printed). PAYROLL_ENTITIES: shown
+  // only to a viewer who may open Payroll.
+  | "salary_structure"
+  | "payroll_month"
+  | "payroll_line";
+
+/**
+ * The audit entities that carry salary data (step 5f). The Audit Log shows
+ * them only to a viewer who may open Payroll (hasModule), and no other
+ * history panel reads them (they name no patient).
+ */
+export const PAYROLL_ENTITIES: readonly AuditEntity[] = ["salary_structure", "payroll_month", "payroll_line"];
 
 /** What was done. */
 export type AuditAction =
@@ -119,7 +133,15 @@ export type AuditAction =
   | "raised"
   | "resubmitted"
   | "withdrawn"
-  | "limit_changed";
+  | "limit_changed"
+  // Payroll (0029): a month generated, generated again while a draft,
+  // finalised and exported as CSV, and an adjustment added to a line
+  // (created and updated are a structure's; printed a payslip's).
+  | "generated"
+  | "regenerated"
+  | "finalised"
+  | "exported"
+  | "adjustment_added";
 
 export async function recordAudit(entry: {
   entity: AuditEntity;
@@ -190,6 +212,9 @@ export const ENTITY_LABEL: Record<string, string> = {
   leave_balance: "Leave balance",
   leave_request: "Leave request",
   approval_request: "Approval request",
+  salary_structure: "Salary structure",
+  payroll_month: "Salary register",
+  payroll_line: "Payroll line",
 };
 
 export const ACTION_LABEL: Record<string, string> = {
@@ -242,6 +267,11 @@ export const ACTION_LABEL: Record<string, string> = {
   resubmitted: "Resubmitted",
   withdrawn: "Withdrawn",
   limit_changed: "Approval limit changed",
+  generated: "Generated",
+  regenerated: "Generated again",
+  finalised: "Finalised",
+  exported: "Exported",
+  adjustment_added: "Adjustment added",
 };
 
 export type AuditEntry = {

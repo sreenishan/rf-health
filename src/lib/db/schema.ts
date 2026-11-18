@@ -2123,3 +2123,162 @@ export const approvalRequestStep = pgTable("approval_request_step", {
 
 export type ApprovalRequest = typeof approvalRequest.$inferSelect;
 export type ApprovalRequestStep = typeof approvalRequestStep.$inferSelect;
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * PAYROLL (hospital feedback step 5f, owner approval 18 Nov 2026; step 5
+ * design note section 3; migration 0029). Each staff member's salary
+ * structure (a raise is a new row from its effective date, so the old one is
+ * history), the monthly salary register (generated once per month, a line
+ * per staff member working in it with the structure's figures copied onto
+ * it, adjusted, then finalised, which locks it) and each line's adjustments.
+ * Deductions are amounts Accounts enters: nothing here calculates PF, ESI,
+ * professional tax or TDS. All amounts are whole rupees. The administrator
+ * and logins granted Payroll only (never a clinical role). CHECKs and
+ * indexes in SQL only.
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/** A month of the register: a draft (generated, adjustable, may be regenerated without adjustments) or finalised (locked). */
+export const PAYROLL_MONTH_STATUSES = ["draft", "finalised"] as const;
+/** What an adjustment to a line does: arrears and a bonus add to the pay, an extra deduction takes from it. */
+export const PAYROLL_ADJUSTMENT_KINDS = ["arrears", "bonus", "extra_deduction"] as const;
+
+/**
+ * One salary structure of one staff member, in force from `effectiveFrom`
+ * until the next one's (one per staff member and date, UNIQUE). Earnings:
+ * basic, HRA, conveyance and other allowance; fixed deductions: PF, ESI,
+ * professional tax, TDS and other, as entered by Accounts. Each at least 0
+ * (a CHECK), and the earnings together at least ₹1. Corrected in place
+ * (`updatedBy`, `updatedAt`, audited) only until a finalised month has paid
+ * from it; after that a change is a new structure from a later date.
+ */
+export const salaryStructure = pgTable(
+  "salary_structure",
+  {
+    id: serial("id").primaryKey(),
+    staffId: integer("staff_id")
+      .notNull()
+      .references(() => staff.id),
+    effectiveFrom: date("effective_from", { mode: "string" }).notNull(),
+    basic: integer("basic").notNull().default(0),
+    hra: integer("hra").notNull().default(0),
+    conveyance: integer("conveyance").notNull().default(0),
+    otherAllowance: integer("other_allowance").notNull().default(0),
+    pf: integer("pf").notNull().default(0),
+    esi: integer("esi").notNull().default(0),
+    professionalTax: integer("professional_tax").notNull().default(0),
+    tds: integer("tds").notNull().default(0),
+    otherDeduction: integer("other_deduction").notNull().default(0),
+    note: text("note"),
+    createdBy: integer("created_by")
+      .notNull()
+      .references(() => appUser.id),
+    createdAt: ts("created_at").notNull(),
+    updatedBy: integer("updated_by").references(() => appUser.id),
+    updatedAt: ts("updated_at"),
+  },
+  (t) => [unique("salary_structure_staff_effective_unique").on(t.staffId, t.effectiveFrom)]
+);
+
+/**
+ * One month of the salary register (`month` is its first day; one row per
+ * month, UNIQUE, so a month is generated once). Generated as a draft;
+ * finalised once (`finalisedBy`, `finalisedAt`), after which nothing on it
+ * changes: a correction is an adjustment in a later month.
+ */
+export const payrollMonth = pgTable("payroll_month", {
+  id: serial("id").primaryKey(),
+  month: date("month", { mode: "string" }).notNull().unique(),
+  daysInMonth: integer("days_in_month").notNull(),
+  status: text("status", { enum: PAYROLL_MONTH_STATUSES }).notNull().default("draft"),
+  generatedBy: integer("generated_by")
+    .notNull()
+    .references(() => appUser.id),
+  generatedAt: ts("generated_at").notNull(),
+  finalisedBy: integer("finalised_by").references(() => appUser.id),
+  finalisedAt: ts("finalised_at"),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
+/**
+ * One staff member's line in one month (UNIQUE per month and staff member).
+ * The person (name, employee number, department, designation) and the
+ * structure's figures are copied onto the line when the month is generated,
+ * so a later edit to either never changes a generated month. `structureId`
+ * null: no structure was in force ("structure not set"), every amount is
+ * nought and nothing is paid.
+ *
+ * Days: `daysPayable` is the days in the month, less the days before joining
+ * or after leaving (`daysNotEmployed`) and the approved leave without pay
+ * that falls in the month on days employed (`lwpDays`, half days as 0.5).
+ * The earnings are paid pro rata (`earned*`, `grossEarned`); the fixed
+ * deductions are not. `additions` (arrears and bonus) and `extraDeductions`
+ * are the sums of the line's adjustments. `netPay` is never below nought:
+ * what the deductions could not take from the pay is `unrecovered` (shown,
+ * for Accounts to recover in a later month).
+ */
+export const payrollLine = pgTable(
+  "payroll_line",
+  {
+    id: serial("id").primaryKey(),
+    payrollMonthId: integer("payroll_month_id")
+      .notNull()
+      .references(() => payrollMonth.id),
+    staffId: integer("staff_id")
+      .notNull()
+      .references(() => staff.id),
+    structureId: integer("structure_id").references(() => salaryStructure.id),
+    employeeNo: text("employee_no").notNull(),
+    staffName: text("staff_name").notNull(),
+    departmentName: text("department_name").notNull(),
+    designation: text("designation").notNull(),
+    daysInMonth: integer("days_in_month").notNull(),
+    daysNotEmployed: integer("days_not_employed").notNull().default(0),
+    lwpDays: numeric("lwp_days", { precision: 4, scale: 1, mode: "number" }).notNull().default(0),
+    daysPayable: numeric("days_payable", { precision: 4, scale: 1, mode: "number" }).notNull(),
+    basic: integer("basic").notNull().default(0),
+    hra: integer("hra").notNull().default(0),
+    conveyance: integer("conveyance").notNull().default(0),
+    otherAllowance: integer("other_allowance").notNull().default(0),
+    earnedBasic: integer("earned_basic").notNull().default(0),
+    earnedHra: integer("earned_hra").notNull().default(0),
+    earnedConveyance: integer("earned_conveyance").notNull().default(0),
+    earnedOtherAllowance: integer("earned_other_allowance").notNull().default(0),
+    grossEarned: integer("gross_earned").notNull().default(0),
+    pf: integer("pf").notNull().default(0),
+    esi: integer("esi").notNull().default(0),
+    professionalTax: integer("professional_tax").notNull().default(0),
+    tds: integer("tds").notNull().default(0),
+    otherDeduction: integer("other_deduction").notNull().default(0),
+    deductionsTotal: integer("deductions_total").notNull().default(0),
+    additions: integer("additions").notNull().default(0),
+    extraDeductions: integer("extra_deductions").notNull().default(0),
+    netPay: integer("net_pay").notNull().default(0),
+    unrecovered: integer("unrecovered").notNull().default(0),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [unique("payroll_line_month_staff_unique").on(t.payrollMonthId, t.staffId)]
+);
+
+/**
+ * An adjustment to one line of a draft month, only ever inserted: arrears,
+ * a bonus or an extra deduction, an amount of at least ₹1 and a reason. The
+ * line's totals and net pay are recomputed in the same transaction.
+ */
+export const payrollAdjustment = pgTable("payroll_adjustment", {
+  id: serial("id").primaryKey(),
+  payrollLineId: integer("payroll_line_id")
+    .notNull()
+    .references(() => payrollLine.id),
+  kind: text("kind", { enum: PAYROLL_ADJUSTMENT_KINDS }).notNull(),
+  amount: integer("amount").notNull(),
+  reason: text("reason").notNull(),
+  createdBy: integer("created_by")
+    .notNull()
+    .references(() => appUser.id),
+  createdAt: ts("created_at").notNull(),
+});
+
+export type SalaryStructure = typeof salaryStructure.$inferSelect;
+export type PayrollMonth = typeof payrollMonth.$inferSelect;
+export type PayrollLine = typeof payrollLine.$inferSelect;
+export type PayrollAdjustment = typeof payrollAdjustment.$inferSelect;

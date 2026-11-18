@@ -42,6 +42,7 @@ import {
   TestTube,
   UserPlus,
   Users,
+  Wallet,
   Warehouse,
   type LucideIcon,
 } from "lucide-react";
@@ -94,6 +95,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   TestTube,
   UserPlus,
   Users,
+  Wallet,
   Warehouse,
 };
 

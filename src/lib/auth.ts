@@ -7,7 +7,7 @@ import { db, appUser, hospitalProfile, session, type AppUser, type Session, firs
 import { flash } from "@/lib/flash";
 import { secureCookies } from "@/lib/deployment";
 import { recordActionRefused, recordPageRefused, recordSecurityEvent, type SecurityEventInput } from "@/lib/security-log";
-import { NAV_BY_ROLE, canAccess, landingFor, moduleOfPath, type Role } from "@/lib/access";
+import { NAV_BY_ROLE, canAccess, landingFor, moduleOfPath, moduleOfPrintPath, type Role } from "@/lib/access";
 import { modulesOf } from "@/lib/modules";
 import { ADMIN_REFUSED, type ActionName } from "@/lib/action-roles";
 
@@ -142,7 +142,9 @@ export async function endSession(): Promise<void> {
  * for a screen): the bill, which only BILL_PRINT_ROLES print (D-10); the
  * consent, valuables and report delivery forms (OD-14, B5); and, since stage
  * 2 (hospital feedback round 1, 1.3), the prescription, discharge summary,
- * lab and imaging reports, which CLINICAL_PRINT_ROLES print (not billing).
+ * lab and imaging reports, which CLINICAL_PRINT_ROLES print (not billing);
+ * and the payslip (step 5f), which only the administrator and a login holding
+ * Payroll print (MODULE_PRINTS).
  */
 export async function requirePageAccess(): Promise<AppUser> {
   const signedIn = await getSignedIn();
@@ -151,9 +153,10 @@ export async function requirePageAccess(): Promise<AppUser> {
   const path = (await headers()).get("x-pathname");
   // A password someone else chose is replaced before any other screen opens.
   if (signedIn.passwordChangeRequired && path !== "/account") redirect("/account");
-  // An administration module's screen (step 5) opens for a login holding the
-  // module: read only for such a path, so no other page pays for the query.
-  const modules = path && moduleOfPath(path) ? await modulesOf(signedIn.user) : [];
+  // An administration module's screen or printed document (step 5) opens for
+  // a login holding the module: read only for such a path, so no other page
+  // pays for the query.
+  const modules = path && (moduleOfPath(path) || moduleOfPrintPath(path)) ? await modulesOf(signedIn.user) : [];
   if (!path || !canAccess(signedIn.user.role, path, modules)) {
     // A security event (GAP-090), at most one per login and screen a minute.
     const { id, name, role } = signedIn.user;

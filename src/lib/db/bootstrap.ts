@@ -139,6 +139,18 @@ export const WIPE_ORDER = [
   // Points at both the patient and the user who recorded it, so it clears
   // before either (a restore inserts in the reverse order, users first).
   s.patientConsent,
+  // Payroll (0029): an adjustment points at its line and the login that
+  // made it; a line at its month, its staff record and the salary structure
+  // it was paid from; a month at the logins that generated and finalised it;
+  // a structure at its staff record and the logins that created and
+  // corrected it. Adjustments, then lines, then months, then structures, all
+  // before staff, department and app_user (a restore inserts in the reverse
+  // order: logins, departments, staff, structures, months, lines,
+  // adjustments).
+  s.payrollAdjustment,
+  s.payrollLine,
+  s.payrollMonth,
+  s.salaryStructure,
   // Approval requests (0028): a step points at its request, the logins that
   // acted and were routed to and the staff records of the actor and the next
   // manager; a request at its raiser's staff record and login, the manager

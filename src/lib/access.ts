@@ -165,6 +165,10 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
     // below). The administrator's own My Requests joins the menu from
     // SELF_SERVICE_NAV, as for every login.
     { href: "/staff-requests", label: "All Requests", icon: "ListChecks" },
+    // Payroll (step 5f): salary structures, the monthly salary register and
+    // payslips. Another login reaches it only through a grant of Payroll
+    // (MODULE_NAV below), which a clinical role never holds (hasModule).
+    { href: "/payroll", label: "Payroll", icon: "Wallet" },
     { href: "/audit", label: "Audit Log", icon: "History" },
     // Consents dashboard (Phase 8, B6): read and filter; each row action checks its own roles.
     { href: "/consents", label: "Consents", icon: "FileSignature" },
@@ -188,7 +192,22 @@ export const MODULE_NAV: Record<string, { href: string; label: string; icon: str
   inventory_overview: [{ href: "/inventory-overview", label: "Inventory Overview", icon: "Boxes" }],
   leave: [{ href: "/staff-leave", label: "Staff Leave", icon: "CalendarRange" }],
   requests: [{ href: "/staff-requests", label: "All Requests", icon: "ListChecks" }],
+  // Payroll (step 5f): never a clinical role's (grantRefusal and hasModule in
+  // @/lib/modules), so it never joins a clinical role's menu.
+  payroll: [{ href: "/payroll", label: "Payroll", icon: "Wallet" }],
 };
+
+/**
+ * Printed documents that belong to an administration module (step 5f: the
+ * payslip). Printed by the administrator and a login holding the module, as
+ * the module's screens open, never by a role alone.
+ */
+export const MODULE_PRINTS: readonly { pattern: RegExp; module: string }[] = [{ pattern: /^\/print\/payslip\/[^/]+$/, module: "payroll" }];
+
+/** The module whose printed document this path is, or null. */
+export function moduleOfPrintPath(pathname: string): string | null {
+  return MODULE_PRINTS.find((p) => p.pattern.test(pathname))?.module ?? null;
+}
 
 /**
  * Self-service screens (hospital feedback step 5d, leave management): what
@@ -553,7 +572,8 @@ const PRINTED = /^\/print\//;
  * VALUABLES_PRINT_ROLES (B5), a report delivery consent for
  * REPORT_DELIVERY_PRINT_ROLES (B5, Phase 7), a prescription, discharge
  * summary, lab or imaging report for CLINICAL_PRINT_ROLES (stage 2: not the
- * billing desk), any other for every signed-in role. An administration
+ * billing desk), a payslip (MODULE_PRINTS) for the administrator and a login
+ * holding Payroll, any other for every signed-in role. An administration
  * module's screen (MODULE_NAV) opens for the administrator and for a login
  * whose `modules` include it; a self-service screen (SELF_SERVICE_NAV) for
  * every signed-in role.
@@ -565,6 +585,9 @@ export function canAccess(role: string, pathname: string, modules: readonly stri
   if (VALUABLES_PRINT.test(pathname)) return (VALUABLES_PRINT_ROLES as readonly string[]).includes(role);
   if (REPORT_DELIVERY_PRINT.test(pathname)) return (REPORT_DELIVERY_PRINT_ROLES as readonly string[]).includes(role);
   if (CLINICAL_PRINT.test(pathname)) return (CLINICAL_PRINT_ROLES as readonly string[]).includes(role);
+  // A module's printed document (step 5f, the payslip): opened as its screens are.
+  const printModule = moduleOfPrintPath(pathname);
+  if (printModule) return role === "admin" || modules.includes(printModule);
   if (PRINTED.test(pathname)) return true;
   const actionScreen = ACTION_SCREENS.find((s) => s.pattern.test(pathname));
   if (actionScreen) return canAct(role, actionScreen.action);

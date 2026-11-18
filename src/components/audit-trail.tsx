@@ -50,6 +50,12 @@ const ACTION_TONE: Record<string, Tone> = {
   resubmitted: "info",
   withdrawn: "neutral",
   limit_changed: "info",
+  // Payroll (0029).
+  generated: "info",
+  regenerated: "info",
+  finalised: "done",
+  exported: "neutral",
+  adjustment_added: "info",
 };
 
 /**
