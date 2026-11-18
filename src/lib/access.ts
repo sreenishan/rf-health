@@ -155,6 +155,11 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
     // Inventory Overview (step 5c): read-only pharmacy and ward stock for
     // management; another login reaches it only through a grant (MODULE_NAV).
     { href: "/inventory-overview", label: "Inventory Overview", icon: "Boxes" },
+    // Staff Leave (step 5d): every staff member's leave, applications on
+    // behalf of staff without a login, and balances. Another login reaches it
+    // only through a grant of Leave (MODULE_NAV below). The administrator's
+    // own My Leave joins the menu from SELF_SERVICE_NAV, as for every login.
+    { href: "/staff-leave", label: "Staff Leave", icon: "CalendarRange" },
     { href: "/audit", label: "Audit Log", icon: "History" },
     // Consents dashboard (Phase 8, B6): read and filter; each row action checks its own roles.
     { href: "/consents", label: "Consents", icon: "FileSignature" },
@@ -176,7 +181,28 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
 export const MODULE_NAV: Record<string, { href: string; label: string; icon: string }[]> = {
   assets: [{ href: "/assets", label: "Assets", icon: "Warehouse" }],
   inventory_overview: [{ href: "/inventory-overview", label: "Inventory Overview", icon: "Boxes" }],
+  leave: [{ href: "/staff-leave", label: "Staff Leave", icon: "CalendarRange" }],
 };
+
+/**
+ * Self-service screens (hospital feedback step 5d, leave management): what
+ * a login does for itself as an employee, whatever its role or modules. My
+ * Leave (/leave, with Awaiting My Approval and the Team Calendar under it)
+ * is the first. Not a module (nothing is granted) and not in NAV_BY_ROLE
+ * (it would be one more line in each of eleven menus): navFor adds these to
+ * every login's menu, last, and canAccess opens them to every signed-in
+ * role. The page decides what the login sees from its own staff record (no
+ * record: an empty state saying so), and every action checks it again on the
+ * server; nobody else's leave is shown beyond what the page's rules allow.
+ */
+export const SELF_SERVICE_NAV: { href: string; label: string; icon: string }[] = [
+  { href: "/leave", label: "My Leave", icon: "CalendarOff" },
+];
+
+/** Is this path a self-service screen (its own entry or anything under it)? */
+export function isSelfServicePath(pathname: string): boolean {
+  return SELF_SERVICE_NAV.some((i) => pathname === i.href || pathname.startsWith(i.href + "/"));
+}
 
 /** The module whose screens hold this path (its own entry or anything under it), or null. */
 export function moduleOfPath(pathname: string): string | null {
@@ -189,12 +215,15 @@ export function moduleOfPath(pathname: string): string | null {
 /**
  * A login's menu: its role's (NAV_BY_ROLE), then the screens of each
  * administration module it holds (`modules`, from modulesOf) that the menu
- * does not already have. The administrator's menu lists them already.
+ * does not already have (the administrator's menu lists them already), then
+ * the self-service screens every login has (SELF_SERVICE_NAV).
  */
 export function navFor(role: string, modules: readonly string[] = []): { href: string; label: string; icon: string }[] {
   const own = NAV_BY_ROLE[role] ?? [];
   const have = new Set(own.map((i) => i.href));
-  const extra = modules.flatMap((m) => MODULE_NAV[m] ?? []).filter((i) => !have.has(i.href) && have.add(i.href));
+  const extra = [...modules.flatMap((m) => MODULE_NAV[m] ?? []), ...SELF_SERVICE_NAV].filter(
+    (i) => !have.has(i.href) && have.add(i.href)
+  );
   return [...own, ...extra];
 }
 
@@ -516,7 +545,8 @@ const PRINTED = /^\/print\//;
  * summary, lab or imaging report for CLINICAL_PRINT_ROLES (stage 2: not the
  * billing desk), any other for every signed-in role. An administration
  * module's screen (MODULE_NAV) opens for the administrator and for a login
- * whose `modules` include it.
+ * whose `modules` include it; a self-service screen (SELF_SERVICE_NAV) for
+ * every signed-in role.
  */
 export function canAccess(role: string, pathname: string, modules: readonly string[] = []): boolean {
   if (BILL_PRINT.test(pathname)) return (BILL_PRINT_ROLES as readonly string[]).includes(role);
@@ -533,6 +563,9 @@ export function canAccess(role: string, pathname: string, modules: readonly stri
   // caller passes none, so a role alone never opens one).
   const module = moduleOfPath(pathname);
   if (module) return role === "admin" || modules.includes(module);
+  // A self-service screen (step 5d, My Leave): every signed-in role. What it
+  // shows is decided by the page from the login's own staff record.
+  if (isSelfServicePath(pathname)) return true;
   if (role === "admin") return true;
   const narrower = NARROWER.find((n) => n.pattern.test(pathname));
   if (narrower) return narrower.roles.includes(role);
