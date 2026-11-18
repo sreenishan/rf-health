@@ -1,0 +1,34 @@
+-- Rollback for drizzle/0027_leave.sql. RUN BY HAND ONLY (psql or the
+-- Supabase SQL editor), after a backup, and only together with a deploy of
+-- code that predates 0027: the leave screens (/leave, /staff-leave,
+-- /masters/leave-types), their actions (src/app/actions/leave.ts), the
+-- Calendar's guard on leave events (src/app/actions/calendar.ts) and Reset
+-- Demo (WIPE_ORDER) read or write these tables, so code from 0027 on fails
+-- against a database without them. The migrator never runs this file (it
+-- reads only the migrations listed in drizzle/meta/_journal.json).
+--
+-- DATA LOSS:
+--   * leave_request: every leave application, with who applied, decided and
+--     cancelled it, when and why, and its link to a Calendar event.
+--   * leave_balance: every staff member's leave balances, every year.
+--   * leave_type: the leave types and their annual entitlements.
+--   The Calendar's Leave events written by approvals stay (calendar_event is
+--   not touched; cancel them on the Calendar if they should go). The
+--   audit_log rows (entities 'leave_type', 'leave_balance', 'leave_request')
+--   stay. Departments, staff and logins are untouched.
+-- Take `npm run db:backup` (or db:backup:prod) first.
+--
+-- It drops only the three tables (with their CHECKs, indexes, keys and
+-- sequences), children first. No other table or row is touched.
+--
+-- The history row (drizzle.__drizzle_migrations, created_at = 0027's "when"
+-- in drizzle/meta/_journal.json):
+--   * If 0027 is the newest applied migration, delete that row:
+--       DELETE FROM drizzle.__drizzle_migrations WHERE created_at = <that "when">;
+--     `npm run db:migrate` then applies 0027 again with a later deploy.
+--   * If any later migration is applied, deleting the row does NOT bring 0027
+--     back: the migrator applies only migrations newer than the newest history
+--     row. Roll back the later migrations first.
+DROP TABLE IF EXISTS "leave_request";
+DROP TABLE IF EXISTS "leave_balance";
+DROP TABLE IF EXISTS "leave_type";
