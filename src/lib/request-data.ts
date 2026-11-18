@@ -54,7 +54,9 @@ const REQUEST = {
   currentName: sql<string | null>`(select m.name from staff m where m.id = ${approvalRequest.currentStaffId})`,
   currentDesignation: sql<string | null>`(select m.designation from staff m where m.id = ${approvalRequest.currentStaffId})`,
   currentApprovalLimit: sql<number | null>`(select m.approval_limit from staff m where m.id = ${approvalRequest.currentStaffId})`,
-  currentCanAct: sql<boolean | null>`(select m.status = 'active' and u.active from staff m join app_user u on u.id = m.user_id where m.id = ${approvalRequest.currentStaffId})`,
+  // False when the manager it waits for has left, lost or changed their login,
+  // or had it disabled since it was routed to them (the administrator decides it then).
+  currentCanAct: sql<boolean | null>`(select m.status = 'active' and m.user_id is not distinct from ${approvalRequest.currentApproverId} and coalesce(u.active, false) from staff m left join app_user u on u.id = m.user_id where m.id = ${approvalRequest.currentStaffId})`,
   closedBy: approvalRequest.closedBy,
   closedByName: closer.name,
   closedAt: approvalRequest.closedAt,

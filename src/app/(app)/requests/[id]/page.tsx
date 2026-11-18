@@ -65,7 +65,8 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
   if (!mayView(me, viewer.allRequests, r, acted)) notFound();
 
   const own = r.raisedBy === me.id;
-  const decides = mayDecide(me, r);
+  // A manager who can no longer act (left since it reached them) leaves it to the administrator.
+  const decides = mayDecide(me, r) && (me.role === "admin" || r.currentCanAct !== false);
   const resubmits = mayResubmit(me, r);
   const withdrawBlock = own ? withdrawRefusal(r) : "not yours";
   const [steps, people, seesAssets] = await Promise.all([requestSteps(r.id), decides ? chainPeople() : Promise.resolve(null), hasModule(me, "assets")]);
@@ -143,7 +144,7 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
       )}
       {r.status === "pending" && r.currentApproverId !== null && r.currentCanAct === false && (
         <Notice tone="info" title="The manager it waits for can no longer decide" className="mb-[20px]">
-          {r.currentName ?? "The manager"} has left or their login is disabled. The administrator decides it.
+          {r.currentName ?? "The manager"} has left, or their login was unlinked or disabled, since it reached them. The administrator decides it.
         </Notice>
       )}
       {r.assetTransferId !== null && (

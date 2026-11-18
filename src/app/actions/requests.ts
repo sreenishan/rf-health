@@ -562,6 +562,9 @@ export async function decideRequest(fd: FormData): Promise<void> {
         // one in force (setApprovalLimit takes the same lock).
         const manager = !asAdmin && r.currentStaffId !== null ? await lockStaff(tx, r.currentStaffId) : null;
         if (!asAdmin && (!manager || manager.userId !== me.id)) throw new Refused(decideRefusal(me, r));
+        if (manager && manager.status !== "active") {
+          throw new Refused("Your staff record is marked as left, so the administrator decides this request now. Nothing was changed.");
+        }
         const mine = asAdmin ? await tx.select({ id: staff.id }).from(staff).where(eq(staff.userId, me.id)).then(first) : undefined;
         const actorStaffId = manager?.id ?? mine?.id ?? null;
         const now = new Date();
