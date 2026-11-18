@@ -193,6 +193,13 @@ export const ACTION_ROLES = {
   rescheduleSurgery: ["doctor"],
   completeSurgery: ["doctor"],
   cancelSurgery: ["doctor"],
+  // administration.ts (hospital feedback step 5a, owner approval 18 Nov
+  // 2026): the department master, staff records and module access grants.
+  // The administrator's only; not clinical, so none is in ADMIN_REFUSED.
+  saveDepartment: ["admin"],
+  saveStaff: ["admin"],
+  grantModuleAccess: ["admin"],
+  revokeModuleAccess: ["admin"],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type ActionName = keyof typeof ACTION_ROLES;

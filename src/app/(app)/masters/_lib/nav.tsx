@@ -15,6 +15,8 @@ export const TABS = [
   { href: "/masters/beds", label: "Beds", icon: "BedDouble" },
   { href: "/masters/specialties", label: "Specialties", icon: "Layers" },
   { href: "/masters/consultants", label: "Consultants", icon: "Stethoscope" },
+  // Where staff work (hospital feedback step 5a): Staff and Module Access read it.
+  { href: "/masters/departments", label: "Departments", icon: "Network" },
   { href: "/masters/drugs", label: "Drug Formulary", icon: "Pill" },
   { href: "/masters/payers", label: "Payers", icon: "Landmark" },
   { href: "/masters/icd", label: "ICD-10 Codes", icon: "FileCode2" },
@@ -27,7 +29,7 @@ export const TABS = [
  * compact and without icons. They wrap onto further rows (`wrap`, as the
  * patient record's tabs do below 1280) rather than hide sections behind a
  * sideways scroll, so every section is in view and reachable on a tablet and a
- * phone. On a phone the eleven sections take several rows, so they sit in one
+ * phone. On a phone the twelve sections take several rows, so they sit in one
  * bordered tray as segments (`trayOnPhone`, the current one raised) and read
  * as one set rather than unruled rows of links. The pressed tab shows a
  * spinner while its section loads. The current section is kept in view by the

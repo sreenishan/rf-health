@@ -41,7 +41,12 @@ export type AuditEntity =
   // A ward's stock item (0024): added to the ward or its minimum changed.
   | "ward_stock"
   // A dose given to a patient from ward stock (0024): charged to the patient.
-  | "ward_stock_use";
+  | "ward_stock_use"
+  // The administration foundation (0025): a department (Masters), a staff
+  // record, and a module access grant (granted, revoked).
+  | "department"
+  | "staff"
+  | "module_access";
 
 /** What was done. */
 export type AuditAction =
@@ -80,7 +85,9 @@ export type AuditAction =
   | "ready"
   | "issued"
   | "not_available"
-  | "given";
+  | "given"
+  // A module access grant (0025): granted (revoked is above).
+  | "granted";
 
 export async function recordAudit(entry: {
   entity: AuditEntity;
@@ -142,6 +149,9 @@ export const ENTITY_LABEL: Record<string, string> = {
   medicine_request: "Medicine request",
   ward_stock: "Ward stock",
   ward_stock_use: "Ward stock given",
+  department: "Department",
+  staff: "Staff record",
+  module_access: "Module access",
 };
 
 export const ACTION_LABEL: Record<string, string> = {
@@ -182,6 +192,7 @@ export const ACTION_LABEL: Record<string, string> = {
   issued: "Issued",
   not_available: "Not available",
   given: "Given",
+  granted: "Granted",
 };
 
 export type AuditEntry = {

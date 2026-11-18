@@ -129,6 +129,14 @@ export const WIPE_ORDER = [
   // Points at both the patient and the user who recorded it, so it clears
   // before either (a restore inserts in the reverse order, users first).
   s.patientConsent,
+  // The administration foundation (0025): a module grant points at its login
+  // and the logins that granted and revoked it; a staff record at its
+  // department, its login, its creator and another staff record (its
+  // manager). Grants and staff first, then the department, all before app_user
+  // (a restore inserts in the reverse order: logins, departments, staff, grants).
+  s.moduleAccessGrant,
+  s.staff,
+  s.department,
   s.appUser,
   s.patient,
   s.ward,
