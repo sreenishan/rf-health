@@ -30,7 +30,7 @@ export function sectionTitle(section: MastersSection): string {
 
 /**
  * The section's page header (UI-38): the section's own name as the page's one
- * h1, so each of the eleven sections says where you are; the area itself is
+ * h1, so each of the twelve sections says where you are; the area itself is
  * named by the header's breadcrumb and the Masters sections nav.
  */
 export function MastersHeader({
