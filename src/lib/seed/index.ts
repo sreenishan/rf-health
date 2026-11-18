@@ -226,6 +226,12 @@ export async function runSeed(db: Db): Promise<void> {
   const { seedMedicineRequests } = await import("./medicine-requests");
   await seedMedicineRequests(db, new Date());
 
+  // The administration foundation (hospital feedback step 5a): six
+  // departments, about 30 staff with reporting lines (the desks' logins
+  // linked), and three module grants to non-clinical logins.
+  const { seedAdminFoundation } = await import("./admin-foundation");
+  await seedAdminFoundation(db, new Date());
+
   await seedBedStates(db);
 }
 
