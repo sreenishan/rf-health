@@ -232,6 +232,12 @@ export async function runSeed(db: Db): Promise<void> {
   const { seedAdminFoundation } = await import("./admin-foundation");
   await seedAdminFoundation(db, new Date());
 
+  // Assets (hospital feedback step 5b): 26 assets across the six departments
+  // (warranty and AMC ending soon, one needing repair, one disposed), one
+  // completed and one pending transfer, and Assets granted to two logins.
+  const { seedAssets } = await import("./assets");
+  await seedAssets(db, new Date());
+
   await seedBedStates(db);
 }
 
