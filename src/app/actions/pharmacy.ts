@@ -5,8 +5,6 @@ import { revalidatePath } from "next/cache";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import {
   auditLog,
-  billLine,
-  billPosting,
   db,
   dispense,
   drug,
@@ -16,7 +14,8 @@ import {
   wardIndent,
   first,
 } from "@/lib/db";
-import { computeLineShares, getBillingContext, lockChargeableEncounter, STATUS_BILLED } from "@/lib/billing";
+import { getBillingContext, lockChargeableEncounter, STATUS_BILLED } from "@/lib/billing";
+import { BatchMoved, issueFromBatch, pharmacyShares } from "@/lib/pharmacy-issue";
 import { CLOSED_VISIT_NO_CHARGES, isClosedVisit } from "@/lib/visit-closure";
 import { authorize, getCurrentUser } from "@/lib/auth";
 import {
@@ -28,7 +27,6 @@ import {
   identityChanged,
   INDENT_ISSUED,
   INDENT_REQUESTED,
-  PHARMACY,
   pickBatch,
   type RefusalCode,
 } from "@/app/(app)/pharmacy/_lib/data";
@@ -56,9 +54,6 @@ import { allergySourceOf } from "@/lib/patient-allergies";
  * comes from `computeLineShares` in @/lib/billing, exactly as the billing desk
  * computes it for every other line on the bill.
  */
-
-/** Thrown inside a transaction to roll it back when the shelf moved under us. */
-class BatchMoved extends Error {}
 
 /** Thrown inside a transaction to roll it back, carrying the sentence to show. */
 class DispenseRefused extends Error {}
@@ -193,7 +188,7 @@ export async function dispenseLine(formData: FormData): Promise<void> {
 
   const user = await getCurrentUser();
   const rate = d.unitRate;
-  const shares = computeLineShares(PHARMACY, qty, rate, ctx.payer);
+  const shares = pharmacyShares(qty, rate, ctx.payer);
 
   try {
     await sentOnce(back, () => db.transaction(async (tx) => {
@@ -267,54 +262,19 @@ export async function dispenseLine(formData: FormData): Promise<void> {
               );
             }
 
-            // Optimistic decrement: the WHERE pins the quantity we validated against,
-            // so a batch drawn down elsewhere in the meantime changes nothing.
-            const moved = await tx
-                    .update(drugBatch)
-                    .set({ qtyOnHand: batch.qtyOnHand - qty })
-                    .where(and(eq(drugBatch.id, batch.id), eq(drugBatch.qtyOnHand, batch.qtyOnHand)));
-            if (moved.rowCount !== 1) throw new BatchMoved();
-
-            const [issued] = await tx
-                    .insert(dispense)
-                    .values({
-                      encounterId,
-                      prescriptionId,
-                      drugId: d.id,
-                      batchId: batch.id,
-                      qty,
-                      rate,
-                      amount: shares.amount,
-                      dispensedAt: now,
-                      dispensedBy: user?.id ?? null,
-                    })
-                    .returning({ id: dispense.id });
-
-            // The issue is the charge. A Pharmacy line lands on the bill the moment
-            // the medicine leaves the counter, split by the payer's co-pay exactly as
-            // the billing desk splits a consultation or a bed-day.
-            const [line] = await tx
-                    .insert(billLine)
-                    .values({
-                      encounterId,
-                      category: PHARMACY,
-                      description: `${drugLabel(item)} · Batch ${batch.batchNo}`,
-                      qty,
-                      rate,
-                      amount: shares.amount,
-                      payerShare: shares.payerShare,
-                      patientShare: shares.patientShare,
-                      createdAt: now,
-                    })
-                    .returning({ id: billLine.id });
-
-            await tx.insert(billPosting)
-                      .values({
-                        encounterId,
-                        sourceKind: "dispense",
-                        sourceId: String(issued.id),
-                        billLineId: line.id,
-                      });
+            // The decrement, the dispense and its Pharmacy bill line, written
+            // together (@/lib/pharmacy-issue, shared with the medicine requests).
+            await issueFromBatch(tx, {
+              encounterId,
+              prescriptionId,
+              item,
+              batch,
+              qty,
+              rate,
+              shares,
+              now,
+              userId: user?.id ?? null,
+            });
           }));
   } catch (e) {
     if (e instanceof BatchMoved) {
