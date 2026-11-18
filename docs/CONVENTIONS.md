@@ -208,6 +208,27 @@ workstreams produce one coherent application rather than seven dialects.
   inpatients first; nurses print them from the ward chart and the record.
   `/print/ipd-summary/<admission>` is a live inpatient summary assembled from
   the chart when printed (released results only; nothing stored or signed).
+- **Leave management** (hospital feedback step 5d, owner approval 18 Nov
+  2026; migration 0027, rules in `@/lib/leave`, actions in
+  `src/app/actions/leave.ts`). My Leave (`/leave`, with Awaiting My Approval
+  and the Team Calendar under it) is a **self-service screen**:
+  `SELF_SERVICE_NAV` in `@/lib/access` puts it in every login's menu
+  (`navFor`) and `canAccess` opens it to every role; what it shows comes from
+  the login's own staff record, and a request's page opens only for the staff
+  member, the applicant, their reporting manager and the approvers. Staff
+  Leave (`/staff-leave`, every request and the balances) is the Leave module's
+  (`MODULE_NAV`). Leave types are a Masters list (administrator). Days are
+  calendar days inclusive (a half day is 0.5, single day only), within one
+  calendar year; overlapping pending or approved leave is refused; a type with
+  a balance is refused beyond it (Leave without pay has none). The reporting
+  manager's enabled login decides, else the administrator; the administrator
+  and a Leave-granted login may decide any; nobody decides their own.
+  Approving deducts the balance (never below nought, a CHECK) and, for a
+  doctor, writes a Leave event on their Calendar in the same transaction;
+  cancelling (pending, or approved before its first day) restores the balance
+  and cancels that event, which the Calendar does not correct or cancel on its
+  own. Applied, approved, rejected, cancelled, balance adjusted and leave type
+  changed are each audited in their transaction.
 - **Former follow-up exception (retired 17 Nov 2026).** Until appointments
   were retired, one move was made by the front desk's booking and audited in
   the same transaction: a follow-up marked
