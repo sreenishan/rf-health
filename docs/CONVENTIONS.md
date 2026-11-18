@@ -254,6 +254,37 @@ workstreams produce one coherent application rather than seven dialects.
   under the asset's lock) and links it. A request page opens only for the
   raiser, the manager it waits for, anyone who acted on it, the
   administrator and Requests-granted logins.
+- **Staff and payroll** (hospital feedback step 5f, owner approval 18 Nov
+  2026; migration 0029, rules in `@/lib/payroll`, the register's lines in
+  `@/lib/payroll-register` (shared with the seed), reads in
+  `@/lib/payroll-data`, actions in `src/app/actions/payroll.ts`). Payroll
+  (`/payroll`, `MODULE_NAV`) is the administrator's and a Payroll-granted
+  login's, never a clinical role's (`hasModule`; the actions' role check
+  already leaves the clinical roles out). The payslip print
+  (`/print/payslip/<line>`) opens as the module's screens do
+  (`MODULE_PRINTS`); the register's CSV (`/payroll/<month>/csv`, a route
+  handler, hand-written CSV) checks `hasModule` itself, is never cached and
+  audits each export. Deductions are amounts Accounts enters: nothing
+  calculates PF, ESI, professional tax or TDS. A `salary_structure` runs from
+  its effective date (a raise is a new row; one is corrected in place only
+  until a finalised month paid from it). A month is generated once
+  (`payroll_month_month_unique`), never before it begins: a `payroll_line`
+  per staff member working in it, the person and the structure in force on
+  the month's first day copied on (a new joiner: the first structure within
+  the month; none: "structure not set", every amount nought, not paid). Days
+  payable = days in the month less days not employed less approved leave
+  without pay (a leave type with no balance) on the days employed; earnings
+  pro rata, rounded to the rupee (half up) and shared by largest remainder;
+  fixed deductions in full; net pay never below nought (the rest is
+  `unrecovered`, shown). A draft is generated again only while no line has
+  an adjustment; `payroll_adjustment` (arrears, bonus, extra deduction, with
+  a reason; an extra deduction at most the net pay) recomputes its line;
+  finalising (guarded on status = 'draft') locks the month, and a later
+  correction is an adjustment in a later month. Structure created and
+  corrected (every amount), month generated, generated again and finalised,
+  adjustment added, payslip printed and CSV exported are each audited in
+  their transaction; the Audit Log shows payroll rows (`PAYROLL_ENTITIES`)
+  only to a viewer who may open Payroll.
 - **Former follow-up exception (retired 17 Nov 2026).** Until appointments
   were retired, one move was made by the front desk's booking and audited in
   the same transaction: a follow-up marked
@@ -505,10 +536,10 @@ Hand-written SQL stays the norm. `npm run db:generate` (drizzle-kit) is used
 only to draft: it writes the SQL file, its journal entry (dated now, after
 every earlier one; the migrator skips an entry dated before the newest one
 applied) and its snapshot together. The latest snapshot,
-`drizzle/meta/0028_snapshot.json`, describes the schema after 0028, so
+`drizzle/meta/0029_snapshot.json`, describes the schema after 0029, so
 generate on an unchanged `schema.ts` finds no changes (G-11; 0017 itself was
 written by hand under OD-17 and its snapshot generated afterwards; 0018 to
-0028 were started from generate).
+0029 were started from generate).
 
 - **Start every migration with generate**, never by writing a journal entry or
   a snapshot by hand, and never edit a snapshot afterwards.
@@ -522,7 +553,7 @@ written by hand under OD-17 and its snapshot generated afterwards; 0018 to
     did not change. Then write the SQL.
 - **Review everything generate drafts.** It knows only what `schema.ts`
   declares: tables, columns, primary and foreign keys and plain unique
-  constraints. The CHECKs (100 as of 0017, 103 as of 0018, 116 as of 0021, 120 as of 0022, 127 as of 0023, 136 as of 0024, 145 as of 0025, 158 as of 0026, 171 as of 0027, 192 as of 0028), the indexes (94 as of 0017 and 0018, 98 as of 0021, 99 as of 0022, 101 as of 0023, 107 as of 0024, 111 as of 0025, 116 as of 0026, 119 as of 0027, 125 as of 0028,
+  constraints. The CHECKs (100 as of 0017, 103 as of 0018, 116 as of 0021, 120 as of 0022, 127 as of 0023, 136 as of 0024, 145 as of 0025, 158 as of 0026, 171 as of 0027, 192 as of 0028, 210 as of 0029), the indexes (94 as of 0017 and 0018, 98 as of 0021, 99 as of 0022, 101 as of 0023, 107 as of 0024, 111 as of 0025, 116 as of 0026, 119 as of 0027, 125 as of 0028, 128 as of 0029,
   partial, unique and expression ones among them), RLS and the REVOKEs live
   only in the SQL files (tooling report TL-I1), so generate never writes
   them, nor IF NOT EXISTS, nor a `DO $$` guard around an `ADD CONSTRAINT`.
@@ -570,7 +601,8 @@ written by hand under OD-17 and its snapshot generated afterwards; 0018 to
   assets' three (0026 `asset`, `asset_condition_change`, `asset_transfer`) and the
   leave management's three (0027 `leave_type`, `leave_balance`, `leave_request`) and the
   approval requests' two (0028 `approval_request`, `approval_request_step`; 0028
-  also adds the nullable `staff.approval_limit` with its CHECK, in its `ADD COLUMN`).
+  also adds the nullable `staff.approval_limit` with its CHECK, in its `ADD COLUMN`) and
+  payroll's four (0029 `salary_structure`, `payroll_month`, `payroll_line`, `payroll_adjustment`).
 - **A migration creates only tables (`CREATE TABLE name (...)`) and
   indexes.** Every other kind of object is refused by the check until it is
   extended to cover that kind: `CREATE TABLE ... AS`, `SELECT ... INTO`,
