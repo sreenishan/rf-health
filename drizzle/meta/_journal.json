@@ -169,6 +169,13 @@
       "when": 1794911891279,
       "tag": "0023_discharge_summary",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1794976610349,
+      "tag": "0024_medicine_request",
+      "breakpoints": true
     }
   ]
 }

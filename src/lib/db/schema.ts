@@ -1607,3 +1607,124 @@ export const dischargeSummaryAddendum = pgTable("discharge_summary_addendum", {
 export type DischargeSummary = typeof dischargeSummary.$inferSelect;
 export type DischargeMedication = typeof dischargeMedication.$inferSelect;
 export type DischargeSummaryAddendum = typeof dischargeSummaryAddendum.$inferSelect;
+
+/* ── Medicine requests and ward stock (migration 0024; hospital feedback step 4, owner decisions 18 Nov 2026) ── */
+
+/**
+ * A medicine request from the ward or Casualty to Pharmacy, raised for one
+ * patient on a doctor's order (it replaces the nurse's slip the family took
+ * to the counter). requested -> ready -> issued, or requested/ready ->
+ * not_available (with the reason, which closes it: nothing is charged and the
+ * nurse raises a new request if one is still needed). Forward only.
+ *
+ * `encounterId` is the visit the medicine is charged to: the inpatient stay's
+ * encounter (`source` ward, `admissionId` set, `wardId` the ward the patient
+ * was in when it was raised, null when not in a bed) or the casualty visit
+ * (`source` casualty, no admission, no ward). The drug is a drug-master item
+ * (its form and strength are the item's). No partial issue (owner, 18 Nov
+ * 2026): Pharmacy issues exactly `qty` from one in-date batch, which writes a
+ * `dispense` row (no prescription) and its Pharmacy bill line exactly as the
+ * counter does, or marks the request not available. `dispenseId` is that
+ * issue. CHECKs and indexes in SQL only (0024).
+ */
+export const medicineRequest = pgTable("medicine_request", {
+  id: serial("id").primaryKey(),
+  encounterId: integer("encounter_id")
+    .notNull()
+    .references(() => encounter.id),
+  admissionId: integer("admission_id").references(() => admission.id),
+  wardId: integer("ward_id").references(() => ward.id),
+  /** ward | casualty */
+  source: text("source", { enum: ["ward", "casualty"] }).notNull(),
+  drugId: integer("drug_id")
+    .notNull()
+    .references(() => drug.id),
+  qty: integer("qty").notNull(),
+  /** routine | urgent | stat */
+  urgency: text("urgency", { enum: ["routine", "urgent", "stat"] }).notNull(),
+  /** The doctor whose order this follows (a doctor raising it orders it). */
+  orderingConsultantId: integer("ordering_consultant_id")
+    .notNull()
+    .references(() => consultant.id),
+  notes: text("notes"),
+  /** requested | ready | issued | not_available */
+  status: text("status", { enum: ["requested", "ready", "issued", "not_available"] })
+    .notNull()
+    .default("requested"),
+  requestedBy: integer("requested_by")
+    .notNull()
+    .references(() => appUser.id),
+  requestedAt: ts("requested_at").notNull(),
+  readyBy: integer("ready_by").references(() => appUser.id),
+  readyAt: ts("ready_at"),
+  issuedBy: integer("issued_by").references(() => appUser.id),
+  issuedAt: ts("issued_at"),
+  /** The pharmacy issue that billed it (set exactly when issued). */
+  dispenseId: integer("dispense_id").references(() => dispense.id),
+  notAvailableReason: text("not_available_reason"),
+  notAvailableBy: integer("not_available_by").references(() => appUser.id),
+  notAvailableAt: ts("not_available_at"),
+});
+
+/**
+ * The set stock a ward keeps of a common item: one row per ward and drug,
+ * set up by Pharmacy or the administrator with its minimum level. The level
+ * rises when a top-up indent for that ward and drug is issued and falls when a
+ * nurse gives a dose to a patient from it (`ward_stock_use`, charged to the
+ * patient). Below `minLevel` the ward raises a top-up indent. CHECKs in SQL
+ * only (0024): both figures are never negative.
+ */
+export const wardStock = pgTable(
+  "ward_stock",
+  {
+    id: serial("id").primaryKey(),
+    wardId: integer("ward_id")
+      .notNull()
+      .references(() => ward.id),
+    drugId: integer("drug_id")
+      .notNull()
+      .references(() => drug.id),
+    qtyOnHand: integer("qty_on_hand").notNull().default(0),
+    minLevel: integer("min_level").notNull().default(0),
+    updatedBy: integer("updated_by").references(() => appUser.id),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [unique("ward_stock_ward_drug_unique").on(t.wardId, t.drugId)]
+);
+
+/**
+ * A dose given to a patient from the ward's stock (owner decision 1, 18 Nov
+ * 2026: charged to the patient). Written with the ward stock decrement and a
+ * Pharmacy bill line at the drug's unit rate, in one transaction, exactly as a
+ * pharmacy issue is billed (`billLineId`, and a `bill_posting` of kind
+ * 'ward_stock_use'). Only ever inserted. CHECKs and indexes in SQL only (0024).
+ */
+export const wardStockUse = pgTable("ward_stock_use", {
+  id: serial("id").primaryKey(),
+  wardId: integer("ward_id")
+    .notNull()
+    .references(() => ward.id),
+  drugId: integer("drug_id")
+    .notNull()
+    .references(() => drug.id),
+  encounterId: integer("encounter_id")
+    .notNull()
+    .references(() => encounter.id),
+  admissionId: integer("admission_id")
+    .notNull()
+    .references(() => admission.id),
+  qty: integer("qty").notNull(),
+  rate: integer("rate").notNull(),
+  amount: integer("amount").notNull(),
+  givenBy: integer("given_by")
+    .notNull()
+    .references(() => appUser.id),
+  givenAt: ts("given_at").notNull(),
+  billLineId: integer("bill_line_id")
+    .notNull()
+    .references(() => billLine.id),
+});
+
+export type MedicineRequest = typeof medicineRequest.$inferSelect;
+export type WardStock = typeof wardStock.$inferSelect;
+export type WardStockUse = typeof wardStockUse.$inferSelect;
