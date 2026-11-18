@@ -152,6 +152,9 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
     // Assets and transfers (step 5b): the administrator has every module.
     // Another login reaches them only through a grant (MODULE_NAV below).
     { href: "/assets", label: "Assets", icon: "Warehouse" },
+    // Inventory Overview (step 5c): read-only pharmacy and ward stock for
+    // management; another login reaches it only through a grant (MODULE_NAV).
+    { href: "/inventory-overview", label: "Inventory Overview", icon: "Boxes" },
     { href: "/audit", label: "Audit Log", icon: "History" },
     // Consents dashboard (Phase 8, B6): read and filter; each row action checks its own roles.
     { href: "/consents", label: "Consents", icon: "FileSignature" },
@@ -172,6 +175,7 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
  */
 export const MODULE_NAV: Record<string, { href: string; label: string; icon: string }[]> = {
   assets: [{ href: "/assets", label: "Assets", icon: "Warehouse" }],
+  inventory_overview: [{ href: "/inventory-overview", label: "Inventory Overview", icon: "Boxes" }],
 };
 
 /** The module whose screens hold this path (its own entry or anything under it), or null. */
