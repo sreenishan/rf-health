@@ -357,3 +357,13 @@ export async function routeForManager(reportsTo: number | null): Promise<LeaveRo
     .then(first);
   return routeOf(m ? { staffId: m.id, name: m.name, status: m.status, userId: m.userId, userActive: m.userActive } : null);
 }
+
+/** How many requests await a decision, hospital-wide. */
+export async function pendingCount(): Promise<number> {
+  const row = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(leaveRequest)
+    .where(eq(leaveRequest.status, "pending"))
+    .then(first);
+  return row?.n ?? 0;
+}
