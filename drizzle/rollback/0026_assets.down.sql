@@ -1,0 +1,31 @@
+-- Rollback for drizzle/0026_assets.sql. RUN BY HAND ONLY (psql or the
+-- Supabase SQL editor), after a backup, and only together with a deploy of
+-- code that predates 0026: the Assets screens (/assets, /assets/transfers),
+-- their actions (src/app/actions/assets.ts) and Reset Demo (WIPE_ORDER) read
+-- or write these tables, so code from 0026 on fails against a database
+-- without them. The migrator never runs this file (it reads only the
+-- migrations listed in drizzle/meta/_journal.json).
+--
+-- DATA LOSS:
+--   * asset_transfer: every asset transfer, with who requested, decided and
+--     received it, and when.
+--   * asset_condition_change: every condition change of every asset.
+--   * asset: every asset record, disposed ones included.
+--   The audit_log rows (entities 'asset', 'asset_transfer') stay. Departments,
+--   staff and logins are untouched.
+-- Take `npm run db:backup` (or db:backup:prod) first.
+--
+-- It drops only the three tables (with their CHECKs, indexes, keys and
+-- sequences), children first. No other table or row is touched.
+--
+-- The history row (drizzle.__drizzle_migrations, created_at = 0026's "when"
+-- in drizzle/meta/_journal.json):
+--   * If 0026 is the newest applied migration, delete that row:
+--       DELETE FROM drizzle.__drizzle_migrations WHERE created_at = <that "when">;
+--     `npm run db:migrate` then applies 0026 again with a later deploy.
+--   * If any later migration is applied, deleting the row does NOT bring 0026
+--     back: the migrator applies only migrations newer than the newest history
+--     row. Roll back the later migrations first.
+DROP TABLE IF EXISTS "asset_transfer";
+DROP TABLE IF EXISTS "asset_condition_change";
+DROP TABLE IF EXISTS "asset";

@@ -183,6 +183,13 @@
       "when": 1794979014171,
       "tag": "0025_admin_foundation",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1794985459175,
+      "tag": "0026_assets",
+      "breakpoints": true
     }
   ]
 }
