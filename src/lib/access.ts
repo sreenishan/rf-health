@@ -48,6 +48,11 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
     // Discharge summaries (hospital feedback step 3, 17 Nov 2026): a doctor
     // drafts, signs and corrects them here (the actions check their own roles).
     { href: "/summaries", label: "Summaries", icon: "ClipboardCheck" },
+    // Medicine requests to Pharmacy and ward stock (hospital feedback step 4,
+    // 18 Nov 2026): a doctor raises a request (as the ordering doctor) and may
+    // give a dose from ward stock; the actions check their own roles.
+    { href: "/medicine-requests", label: "Medicine Requests", icon: "Pill" },
+    { href: "/ward-stock", label: "Ward Stock", icon: "Layers" },
     // Read only: the board, never the intake (NARROWER below; HMIS-004).
     { href: "/emergency", label: "Casualty", icon: "Siren" },
     { href: "/surgeries", label: "Surgeries", icon: "Scissors" },
@@ -65,6 +70,9 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
     { href: "/nurse/inpatients", label: "Ward Patients", icon: "BedDouble" },
     { href: "/surgeries", label: "Surgeries", icon: "Scissors" },
     { href: "/emergency", label: "Casualty", icon: "Siren" },
+    // Medicine requests to Pharmacy and the ward's stock (step 4, 18 Nov 2026).
+    { href: "/medicine-requests", label: "Medicine Requests", icon: "Pill" },
+    { href: "/ward-stock", label: "Ward Stock", icon: "Layers" },
     { href: "/pharmacy/indents", label: "Ward Indents", icon: "PackageCheck" },
     { href: "/beds", label: "Bed Board", icon: "LayoutGrid" },
     // Consents dashboard (Phase 8, B6): read and filter; each row action checks its own roles.
@@ -81,8 +89,12 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
   ],
   pharmacy: [
     { href: "/pharmacy", label: "Dispensing", icon: "Pill" },
+    // The ward and casualty medicine requests (step 4): ready, issue or not available.
+    { href: "/pharmacy/requests", label: "Medicine Requests", icon: "ClipboardList" },
     { href: "/pharmacy/stock", label: "Stock", icon: "Boxes" },
     { href: "/pharmacy/indents", label: "Ward Indents", icon: "PackageCheck" },
+    // Each ward's stock list and minimum levels (step 4: set up by Pharmacy and the administrator).
+    { href: "/ward-stock", label: "Ward Stock", icon: "Layers" },
   ],
   insurance: [
     { href: "/insurance", label: "Pre-Authorisation", icon: "ShieldCheck" },
@@ -121,6 +133,8 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
     { href: "/radiology", label: "Radiology", icon: "ScanLine" },
     { href: "/pharmacy", label: "Pharmacy", icon: "Pill" },
     { href: "/pharmacy/indents", label: "Ward Indents", icon: "PackageCheck" },
+    // Step 4: each ward's stock list and minimums (requests and doses are ADMIN_REFUSED; read only).
+    { href: "/ward-stock", label: "Ward Stock", icon: "Layers" },
     { href: "/insurance", label: "Insurance", icon: "ShieldCheck" },
     { href: "/mrd", label: "Medical Records", icon: "FileSearch" },
     // Discharge summaries (step 3): read and print only (drafting and signing are ADMIN_REFUSED).

@@ -58,6 +58,12 @@ export const WIPE_ORDER = [
   // References bill_line twice (the line reversed and its reversal entry).
   s.billLineReversal,
   s.billPosting,
+  // Medicine requests and ward stock (0024): a request points at the dispense
+  // that issued it, a ward stock use at its bill line, so both clear before
+  // dispense and bill_line; ward_stock points at its ward, drug and login.
+  s.medicineRequest,
+  s.wardStockUse,
+  s.wardStock,
   s.dispense,
   s.billLine,
   s.encounterDiagnosis,

@@ -1,7 +1,7 @@
 import { asc, desc, eq } from "drizzle-orm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { BedDouble, CheckCircle2, FileSignature, FlaskConical, Hourglass, Lock, Printer } from "lucide-react";
+import { BedDouble, CheckCircle2, FileSignature, FlaskConical, Hourglass, Lock, Pill, Printer } from "lucide-react";
 import {
   db,
   admission,
@@ -214,6 +214,11 @@ export default async function InpatientChartPage({
             <Link href={`/print/ipd-summary/${adm.id}`} className={buttonVariants({ variant: "secondary", size: "md" })}>
               <Printer size={14} />
               Print Inpatient Summary
+            </Link>
+            {/* Medicine requests to Pharmacy (hospital feedback step 4): this stay's, and the request form. */}
+            <Link href={`/medicine-requests/${enc.id}`} className={buttonVariants({ variant: "secondary", size: "md" })}>
+              <Pill size={14} />
+              Medicine Requests
             </Link>
             {discharged && (
               <Link

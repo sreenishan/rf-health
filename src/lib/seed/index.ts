@@ -220,6 +220,12 @@ export async function runSeed(db: Db): Promise<void> {
   const { seedDischargeSummaries } = await import("./discharge-summaries");
   await seedDischargeSummaries(db, new Date());
 
+  // Medicine requests and ward stock (hospital feedback step 4): each ward's
+  // stock list, one dose given from it, and requests in every status on
+  // current inpatients and casualty patients.
+  const { seedMedicineRequests } = await import("./medicine-requests");
+  await seedMedicineRequests(db, new Date());
+
   await seedBedStates(db);
 }
 

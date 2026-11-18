@@ -349,7 +349,8 @@ export default async function WardIndentsPage({
                 </SubmitButton>
                 <p className="text-caption text-ink-3">
                   The ward asks, the store issues. An indent moves requested → issued once and
-                  stops there; ward stock is not billed to a patient.
+                  stops there. An indent is not billed to a patient; an item the ward keeps is added to
+                  its Ward Stock when issued, and a dose given from it there is charged to the patient.
                 </p>
               </form>
             )}

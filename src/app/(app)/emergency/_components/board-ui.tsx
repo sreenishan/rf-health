@@ -1,4 +1,5 @@
 import * as React from "react";
+import Link from "next/link";
 import { CalendarClock, Hourglass, Siren, TriangleAlert } from "lucide-react";
 import { TRIAGE_LEVELS, type VisitClosure } from "@/lib/constants";
 import { cn, fmtDate, fmtElapsed, fmtTime } from "@/lib/utils";
@@ -173,6 +174,7 @@ export function BoardTable({
   justArrivedId,
   offeredFor,
   empty,
+  medicines = false,
 }: {
   rows: CasualtyRow[];
   title: string;
@@ -184,6 +186,8 @@ export function BoardTable({
   offeredFor: (r: CasualtyRow) => VisitClosure[];
   /** The empty state's message and action. */
   empty: { message: string; action: React.ReactNode };
+  /** Offer each row's Medicines link (medicine requests to Pharmacy, hospital feedback step 4). */
+  medicines?: boolean;
 }) {
   return (
     <Card className="@container">
@@ -234,7 +238,13 @@ export function BoardTable({
           </thead>
           <tbody role="rowgroup" className={TBODY}>
             {rows.map((r) => (
-              <BoardRow key={r.id} r={r} justArrived={r.id === justArrivedId} offered={offeredFor(r)} />
+              <BoardRow
+                key={r.id}
+                r={r}
+                justArrived={r.id === justArrivedId}
+                offered={offeredFor(r)}
+                medicines={medicines}
+              />
             ))}
           </tbody>
         </table>
@@ -243,7 +253,17 @@ export function BoardTable({
   );
 }
 
-function BoardRow({ r, justArrived, offered }: { r: CasualtyRow; justArrived: boolean; offered: VisitClosure[] }) {
+function BoardRow({
+  r,
+  justArrived,
+  offered,
+  medicines,
+}: {
+  r: CasualtyRow;
+  justArrived: boolean;
+  offered: VisitClosure[];
+  medicines: boolean;
+}) {
   const meta = acuityMeta(r.level);
   // The one state the board must never let anyone miss.
   const critical = r.level === "red" && r.waiting;
@@ -353,6 +373,15 @@ function BoardRow({ r, justArrived, offered }: { r: CasualtyRow; justArrived: bo
             returnTo="/emergency"
             className={CLOSE_TRIGGER}
           />
+          {medicines && (
+            <Link
+              href={`/medicine-requests/${r.encounterId}`}
+              data-medicine-requests={r.encounterId}
+              className="relative z-[1] text-caption font-medium text-accent hover:underline"
+            >
+              Medicines
+            </Link>
+          )}
         </div>
       </td>
     </tr>

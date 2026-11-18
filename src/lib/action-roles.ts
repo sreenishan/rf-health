@@ -147,6 +147,21 @@ export const ACTION_ROLES = {
   receiveBatch: ["pharmacy"],
   raiseIndent: ["nurse", "pharmacy"],
   issueIndent: ["pharmacy"],
+  // medicine-requests.ts (hospital feedback step 4, owner decisions 18 Nov
+  // 2026): a nurse or a doctor raises a medicine request for a patient (a
+  // nurse names the ordering doctor) and gives a dose from ward stock, which
+  // is charged to the patient; Pharmacy readies, issues (charged) or closes a
+  // request as not available. All five are clinical: the administrator is
+  // refused (CLINICAL_ACTIONS). Pharmacy (and the administrator) set each
+  // ward's stock list and minimums; a nurse (or Pharmacy, as for any indent)
+  // raises a top-up indent from the ward stock screen.
+  raiseMedicineRequest: ["nurse", "doctor"],
+  markMedicineRequestReady: ["pharmacy"],
+  issueMedicineRequest: ["pharmacy"],
+  markMedicineRequestNotAvailable: ["pharmacy"],
+  giveFromWardStock: ["nurse", "doctor"],
+  saveWardStockItem: ["pharmacy"],
+  raiseTopUpIndent: ["nurse", "pharmacy"],
   // calendar.ts (hospital feedback step 2, 17 Nov 2026): a doctor adds,
   // corrects and cancels events on their own calendar; the administrator on
   // anyone's (not clinical, so not in ADMIN_REFUSED). The owner is checked in
@@ -265,6 +280,12 @@ export const CLINICAL_ACTIONS = [
   // pharmacy.ts
   "dispenseLine",
   "mapPrescriptionDrug",
+  // medicine-requests.ts (step 4: requests, their issue or closure, and ward stock given to a patient)
+  "raiseMedicineRequest",
+  "markMedicineRequestReady",
+  "issueMedicineRequest",
+  "markMedicineRequestNotAvailable",
+  "giveFromWardStock",
   // nursing.ts
   "recordOpdVitals",
   "addWardVitals",

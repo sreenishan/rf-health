@@ -1,0 +1,36 @@
+-- Rollback for drizzle/0024_medicine_request.sql. RUN BY HAND ONLY (psql or
+-- the Supabase SQL editor), after a backup, and only together with a deploy of
+-- code that predates 0024: the medicine request screens (/medicine-requests,
+-- /pharmacy/requests), the ward stock screen (/ward-stock), issueIndent (which
+-- adds an issued top-up to ward_stock) and Reset Demo (WIPE_ORDER) read or
+-- write these tables, so code from 0024 on fails against a database without
+-- them. The migrator never runs this file (it reads only the migrations
+-- listed in drizzle/meta/_journal.json).
+--
+-- DATA LOSS:
+--   * medicine_request: every medicine request raised since 0024, open and
+--     closed, with who requested, readied, issued or closed each.
+--   * ward_stock: every ward's stock list, levels and minimums.
+--   * ward_stock_use: the record of every dose given from ward stock.
+--   What was charged stays charged: the dispense rows of issued requests and
+--   the bill_line and bill_posting rows of issues and ward stock use are not
+--   in these tables and are untouched (bill_posting rows of source_kind
+--   'ward_stock_use' then name ids that no longer exist). The audit_log rows
+--   (entities 'medicine_request', 'ward_stock', 'ward_stock_use') stay too.
+--   Pharmacy stock (drug_batch) and ward_indent are untouched.
+-- Take `npm run db:backup` (or db:backup:prod) first.
+--
+-- It drops only the three tables (with their CHECKs, indexes, keys and
+-- sequences). No other table or row is touched.
+--
+-- The history row (drizzle.__drizzle_migrations, created_at = 0024's "when"
+-- in drizzle/meta/_journal.json):
+--   * If 0024 is the newest applied migration, delete that row:
+--       DELETE FROM drizzle.__drizzle_migrations WHERE created_at = <that "when">;
+--     `npm run db:migrate` then applies 0024 again with a later deploy.
+--   * If any later migration is applied, deleting the row does NOT bring 0024
+--     back: the migrator applies only migrations newer than the newest history
+--     row. Roll back the later migrations first.
+DROP TABLE IF EXISTS "ward_stock_use";
+DROP TABLE IF EXISTS "ward_stock";
+DROP TABLE IF EXISTS "medicine_request";
