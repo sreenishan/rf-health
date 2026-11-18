@@ -49,7 +49,8 @@ const ADMIN_GROUPS: { label: string; hrefs: string[] }[] = [
   { label: "Clinical Services", hrefs: ["/surgeries", "/lab", "/radiology", "/pharmacy", "/pharmacy/indents"] },
   // The consents dashboard sits with the records (Phase 8, B6).
   { label: "Finance & Records", hrefs: ["/billing", "/insurance", "/mrd", "/consents"] },
-  { label: "Administration", hrefs: ["/masters", "/audit"] },
+  // Staff and Module Access (step 5a) and Assets (step 5b) sit with Masters.
+  { label: "Administration", hrefs: ["/masters", "/staff", "/module-access", "/assets", "/audit"] },
 ];
 
 function groupsFor(items: NavItem[], role: string, roleLabel: string) {

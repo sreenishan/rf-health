@@ -149,12 +149,50 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
     // login through hasModule (@/lib/modules), not through this menu.
     { href: "/staff", label: "Staff", icon: "IdCard" },
     { href: "/module-access", label: "Module Access", icon: "KeyRound" },
+    // Assets and transfers (step 5b): the administrator has every module.
+    // Another login reaches them only through a grant (MODULE_NAV below).
+    { href: "/assets", label: "Assets", icon: "Warehouse" },
     { href: "/audit", label: "Audit Log", icon: "History" },
     // Consents dashboard (Phase 8, B6): read and filter; each row action checks its own roles.
     { href: "/consents", label: "Consents", icon: "FileSignature" },
   ],
 };
 
+
+/**
+ * The administration modules' screens (hospital feedback step 5, owner
+ * approval 18 Nov 2026, design note section 0), by module. A module is not
+ * a role: the administrator has every one, and any other login has one only
+ * while an administrator's grant of it is active (hasModule, modulesOf in
+ * @/lib/modules, which read the database; this file stays pure). So these
+ * screens sit in no other role's NAV_BY_ROLE entry: the shell adds a module's
+ * entries to a login's menu (navFor) and canAccess opens its screens, both
+ * from the modules the server read for that login. Each page and each action
+ * checks hasModule again on the server.
+ */
+export const MODULE_NAV: Record<string, { href: string; label: string; icon: string }[]> = {
+  assets: [{ href: "/assets", label: "Assets", icon: "Warehouse" }],
+};
+
+/** The module whose screens hold this path (its own entry or anything under it), or null. */
+export function moduleOfPath(pathname: string): string | null {
+  for (const [module, items] of Object.entries(MODULE_NAV)) {
+    if (items.some((i) => pathname === i.href || pathname.startsWith(i.href + "/"))) return module;
+  }
+  return null;
+}
+
+/**
+ * A login's menu: its role's (NAV_BY_ROLE), then the screens of each
+ * administration module it holds (`modules`, from modulesOf) that the menu
+ * does not already have. The administrator's menu lists them already.
+ */
+export function navFor(role: string, modules: readonly string[] = []): { href: string; label: string; icon: string }[] {
+  const own = NAV_BY_ROLE[role] ?? [];
+  const have = new Set(own.map((i) => i.href));
+  const extra = modules.flatMap((m) => MODULE_NAV[m] ?? []).filter((i) => !have.has(i.href) && have.add(i.href));
+  return [...own, ...extra];
+}
 
 /** The first screen each role works on. Roles without one land on the patient register. */
 export const LANDING: Record<string, string> = {
@@ -472,9 +510,11 @@ const PRINTED = /^\/print\//;
  * VALUABLES_PRINT_ROLES (B5), a report delivery consent for
  * REPORT_DELIVERY_PRINT_ROLES (B5, Phase 7), a prescription, discharge
  * summary, lab or imaging report for CLINICAL_PRINT_ROLES (stage 2: not the
- * billing desk), any other for every signed-in role.
+ * billing desk), any other for every signed-in role. An administration
+ * module's screen (MODULE_NAV) opens for the administrator and for a login
+ * whose `modules` include it.
  */
-export function canAccess(role: string, pathname: string): boolean {
+export function canAccess(role: string, pathname: string, modules: readonly string[] = []): boolean {
   if (BILL_PRINT.test(pathname)) return (BILL_PRINT_ROLES as readonly string[]).includes(role);
   if (PROCEDURE_CONSENT_PRINT.test(pathname)) return (PROCEDURE_CONSENT_PRINT_ROLES as readonly string[]).includes(role);
   if (CONSENT_PRINT.test(pathname)) return (CONSENT_PRINT_ROLES as readonly string[]).includes(role);
@@ -484,6 +524,11 @@ export function canAccess(role: string, pathname: string): boolean {
   if (PRINTED.test(pathname)) return true;
   const actionScreen = ACTION_SCREENS.find((s) => s.pattern.test(pathname));
   if (actionScreen) return canAct(role, actionScreen.action);
+  // An administration module's screen (step 5): the administrator, or a login
+  // holding the module (`modules`: what modulesOf read for it; none when the
+  // caller passes none, so a role alone never opens one).
+  const module = moduleOfPath(pathname);
+  if (module) return role === "admin" || modules.includes(module);
   if (role === "admin") return true;
   const narrower = NARROWER.find((n) => n.pattern.test(pathname));
   if (narrower) return narrower.roles.includes(role);
