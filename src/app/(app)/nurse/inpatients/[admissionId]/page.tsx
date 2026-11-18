@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Activity, BedDouble, Hourglass, NotebookPen, PenLine, Printer } from "lucide-react";
+import { Activity, BedDouble, Hourglass, NotebookPen, PenLine, Pill, Printer } from "lucide-react";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import {
   db,
@@ -194,6 +194,13 @@ export default async function WardChartPage({
         actions={
           <>
             <BackLink href="/nurse/inpatients">Back to Ward Patients</BackLink>
+            {/* Medicine requests to Pharmacy and the ward's stock (hospital feedback step 4). */}
+            {canAccess(user.role, `/medicine-requests/${row.enc.id}`) && (
+              <Link href={`/medicine-requests/${row.enc.id}`} className={buttonVariants({ variant: "secondary", size: "md" })}>
+                <Pill size={14} />
+                Medicine Requests
+              </Link>
+            )}
             {/* Hospital feedback step 3: the ward keeps the summaries on the chart (no Summaries menu for nurses). */}
             {canAccess(user.role, ipdHref) && (
               <Link href={ipdHref} className={buttonVariants({ variant: "secondary", size: "md" })}>

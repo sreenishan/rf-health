@@ -124,6 +124,7 @@ export default async function CasualtyPage({
         waiting={waiting.length}
         justArrivedId={justArrivedId}
         offeredFor={offeredFor}
+        medicines={canAccess(user.role, "/medicine-requests")}
         empty={{
           message: canRegister
             ? "Nobody has come through the emergency door since midnight. Register a walk-in or an ambulance arrival and it opens an OPD encounter the same moment it is triaged."
