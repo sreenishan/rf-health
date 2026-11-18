@@ -12,6 +12,7 @@ import {
   encounter,
   prescription,
   wardIndent,
+  wardStock,
   first,
 } from "@/lib/db";
 import { getBillingContext, lockChargeableEncounter, STATUS_BILLED } from "@/lib/billing";
@@ -67,6 +68,7 @@ function refreshStock() {
   revalidatePath("/pharmacy");
   revalidatePath("/pharmacy/stock");
   revalidatePath("/pharmacy/indents");
+  revalidatePath("/ward-stock");
 }
 
 function refreshEncounter(encounterId: number) {
@@ -592,9 +594,12 @@ export async function raiseIndent(formData: FormData): Promise<void> {
  * The batch is chosen here rather than on the screen: a ward indent is picked
  * off the shelf by the storekeeper, first expiry first out, and `ward_indent`
  * has nowhere to record a batch the way a `dispense` row does.
+ *
+ * When the ward keeps the item (`ward_stock`, hospital feedback step 4), the
+ * issued quantity is added to the ward's stock in the same transaction.
  */
 export async function issueIndent(formData: FormData): Promise<void> {
-  await authorize(["pharmacy"]);
+  const storekeeper = await authorize(["pharmacy"]);
   const indentId = Number(formData.get("indentId"));
   const qty = qtyFrom(formData);
   const back = "/pharmacy/indents";
@@ -633,6 +638,14 @@ export async function issueIndent(formData: FormData): Promise<void> {
                     .set({ status: INDENT_ISSUED, qtyIssued: qty, issuedAt: now })
                     .where(and(eq(wardIndent.id, indent.id), eq(wardIndent.status, INDENT_REQUESTED)));
             if (closed.rowCount !== 1) throw new BatchMoved();
+
+            // A top-up for an item the ward keeps (hospital feedback step 4,
+            // 0024): what left the store arrives on the ward's stock in the
+            // same transaction. An item the ward does not keep changes nothing.
+            await tx
+                    .update(wardStock)
+                    .set({ qtyOnHand: sql`${wardStock.qtyOnHand} + ${qty}`, updatedBy: storekeeper.id, updatedAt: now })
+                    .where(and(eq(wardStock.wardId, indent.wardId), eq(wardStock.drugId, indent.drugId)));
           });
   } catch (e) {
     if (e instanceof BatchMoved) {

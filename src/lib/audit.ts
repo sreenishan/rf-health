@@ -35,7 +35,13 @@ export type AuditEntity =
   // A doctor's calendar event (0022): created, corrected, cancelled.
   | "calendar_event"
   // A stay's discharge summary (0023): draft started and saved, signed, first printed, addenda.
-  | "discharge_summary";
+  | "discharge_summary"
+  // A medicine request (0024): raised, readied, issued, closed as not available.
+  | "medicine_request"
+  // A ward's stock item (0024): added to the ward or its minimum changed.
+  | "ward_stock"
+  // A dose given to a patient from ward stock (0024): charged to the patient.
+  | "ward_stock_use";
 
 /** What was done. */
 export type AuditAction =
@@ -68,7 +74,13 @@ export type AuditAction =
   | "specialty_changed"
   | "cancelled"
   // A stay discharged (0023: written by dischargePatient with the discharge).
-  | "discharged";
+  | "discharged"
+  // Medicine requests and ward stock (0024).
+  | "requested"
+  | "ready"
+  | "issued"
+  | "not_available"
+  | "given";
 
 export async function recordAudit(entry: {
   entity: AuditEntity;
@@ -127,6 +139,9 @@ export const ENTITY_LABEL: Record<string, string> = {
   refraction: "Refraction",
   calendar_event: "Calendar event",
   discharge_summary: "Discharge summary",
+  medicine_request: "Medicine request",
+  ward_stock: "Ward stock",
+  ward_stock_use: "Ward stock given",
 };
 
 export const ACTION_LABEL: Record<string, string> = {
@@ -162,6 +177,11 @@ export const ACTION_LABEL: Record<string, string> = {
   // A calendar event cancelled with a reason (0022; never deleted).
   cancelled: "Cancelled",
   discharged: "Discharged",
+  requested: "Requested",
+  ready: "Ready",
+  issued: "Issued",
+  not_available: "Not available",
+  given: "Given",
 };
 
 export type AuditEntry = {
