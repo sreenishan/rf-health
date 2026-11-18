@@ -46,7 +46,11 @@ export type AuditEntity =
   // record, and a module access grant (granted, revoked).
   | "department"
   | "staff"
-  | "module_access";
+  | "module_access"
+  // Assets (0026): an asset (created, edited, condition changed, disposed) and
+  // an asset transfer (requested, approved, rejected, received).
+  | "asset"
+  | "asset_transfer";
 
 /** What was done. */
 export type AuditAction =
@@ -87,7 +91,14 @@ export type AuditAction =
   | "not_available"
   | "given"
   // A module access grant (0025): granted (revoked is above).
-  | "granted";
+  | "granted"
+  // Assets (0026): a condition recorded, an asset disposed, and a transfer's
+  // decision and receipt (requested is above).
+  | "condition_changed"
+  | "disposed"
+  | "approved"
+  | "rejected"
+  | "received";
 
 export async function recordAudit(entry: {
   entity: AuditEntity;
@@ -152,6 +163,8 @@ export const ENTITY_LABEL: Record<string, string> = {
   department: "Department",
   staff: "Staff record",
   module_access: "Module access",
+  asset: "Asset",
+  asset_transfer: "Asset transfer",
 };
 
 export const ACTION_LABEL: Record<string, string> = {
@@ -193,6 +206,11 @@ export const ACTION_LABEL: Record<string, string> = {
   not_available: "Not available",
   given: "Given",
   granted: "Granted",
+  condition_changed: "Condition changed",
+  disposed: "Disposed",
+  approved: "Approved",
+  rejected: "Rejected",
+  received: "Received",
 };
 
 export type AuditEntry = {
