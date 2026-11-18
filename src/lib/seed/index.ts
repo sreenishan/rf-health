@@ -246,6 +246,15 @@ export async function runSeed(db: Db): Promise<void> {
   const { seedLeave } = await import("./leave");
   await seedLeave(db, new Date());
 
+  // Approval requests (hospital feedback step 5e): approval limits for three
+  // heads (the Nursing Superintendent, the Chief Pharmacist, the
+  // Administrative Officer) and requests in every state (pending with a
+  // first manager, passed up a level, an asset transfer pending, approved,
+  // rejected, returned for changes, withdrawn), each routed up its line as
+  // the actions route it.
+  const { seedRequests } = await import("./requests");
+  await seedRequests(db, new Date());
+
   await seedBedStates(db);
 }
 
