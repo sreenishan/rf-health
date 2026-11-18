@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, History, ShieldCheck } from "lucide-react";
-import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, notInArray, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { appUser, auditLog, db, patient, securityEvent, first } from "@/lib/db";
-import { ACTION_LABEL, ENTITY_LABEL, type Change } from "@/lib/audit";
+import { ACTION_LABEL, ENTITY_LABEL, PAYROLL_ENTITIES, type Change } from "@/lib/audit";
+import { hasModule } from "@/lib/modules";
 import {
   MASTER_LABEL,
   SECURITY_ACTIONS,
@@ -72,6 +73,12 @@ const ACTION_TONE: Record<string, Tone> = {
   resubmitted: "info",
   withdrawn: "neutral",
   limit_changed: "info",
+  // Payroll (0029).
+  generated: "info",
+  regenerated: "info",
+  finalised: "done",
+  exported: "neutral",
+  adjustment_added: "info",
 };
 
 type SearchParams = { view?: string; user?: string; entity?: string; type?: string; page?: string };
@@ -100,7 +107,12 @@ type SearchParams = { view?: string; user?: string; entity?: string; type?: stri
  * "Pagination".
  */
 export default async function AuditLogPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  await requirePageAccess();
+  const me = await requirePageAccess();
+  // Salary structures, the register and payslips (step 5f) carry salary
+  // amounts: their rows are read only for a viewer who may open Payroll (the
+  // administrator always may). Anyone else is never sent them, nor offered
+  // them as a record type.
+  const payroll = await hasModule(me, "payroll");
   const sp = await searchParams;
   const view = sp.view === "security" ? "security" : "corrections";
   const users = await db.select({ id: appUser.id, name: appUser.name }).from(appUser).orderBy(asc(appUser.name));
@@ -123,7 +135,7 @@ export default async function AuditLogPage({ searchParams }: { searchParams: Pro
           { href: "/audit?view=security", label: "Security Events", icon: ShieldCheck, current: view === "security" },
         ]}
       />
-      {view === "security" ? <SecurityEvents sp={sp} users={users} /> : <Corrections sp={sp} users={users} />}
+      {view === "security" ? <SecurityEvents sp={sp} users={users} /> : <Corrections sp={sp} users={users} payroll={payroll} />}
     </>
   );
 }
@@ -250,13 +262,16 @@ function When({ at }: { at: Date }) {
 
 /* ── Record corrections ──────────────────────────────────────────────────── */
 
-async function Corrections({ sp, users }: { sp: SearchParams; users: UserOption[] }) {
+async function Corrections({ sp, users, payroll }: { sp: SearchParams; users: UserOption[]; payroll: boolean }) {
   const userId = parseId(sp.user) ?? undefined;
-  const entity = sp.entity && sp.entity in ENTITY_LABEL ? sp.entity : undefined;
+  const hidden: readonly string[] = payroll ? [] : PAYROLL_ENTITIES;
+  const entityLabels = Object.entries(ENTITY_LABEL).filter(([k]) => !hidden.includes(k));
+  const entity = sp.entity && sp.entity in ENTITY_LABEL && !hidden.includes(sp.entity) ? sp.entity : undefined;
 
   const where = and(
     userId ? eq(auditLog.userId, userId) : undefined,
-    entity ? eq(auditLog.entity, entity) : undefined
+    entity ? eq(auditLog.entity, entity) : undefined,
+    hidden.length > 0 ? notInArray(auditLog.entity, [...hidden]) : undefined
   );
   const total = (await db.select({ n: sql<number>`count(*)::int` }).from(auditLog).where(where).then(first))?.n ?? 0;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -301,7 +316,7 @@ async function Corrections({ sp, users }: { sp: SearchParams; users: UserOption[
           <Label htmlFor="audit-entity">Record type</Label>
           <Select id="audit-entity" name="entity" defaultValue={entity ?? ""}>
             <option value="">All records</option>
-            {Object.entries(ENTITY_LABEL).map(([k, v]) => (
+            {entityLabels.map(([k, v]) => (
               <option key={k} value={k}>
                 {v}
               </option>

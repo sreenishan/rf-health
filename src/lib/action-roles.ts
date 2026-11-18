@@ -13,6 +13,8 @@ import type { Role } from "@/lib/access";
  */
 /** Every role: the role check of an action gated by an administration module instead (step 5). */
 const ANY_LOGIN = ["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist"] as const;
+/** Every role that may hold Payroll (step 5f): never a clinical role (CLINICAL_ROLES in @/lib/modules). */
+const PAYROLL_LOGINS = ["admin", "front_desk", "billing", "insurance", "mrd"] as const;
 
 export const ACTION_ROLES = {
   // admission.ts
@@ -240,6 +242,17 @@ export const ACTION_ROLES = {
   withdrawRequest: ANY_LOGIN,
   decideRequest: ANY_LOGIN,
   setApprovalLimit: ["admin"],
+  // payroll.ts (hospital feedback step 5f, owner approval 18 Nov 2026). The
+  // administrator and a login granted Payroll, which a clinical role never
+  // holds: the role check already leaves the clinical roles out
+  // (PAYROLL_LOGINS), and the action then asks hasModule, refusing as a role
+  // check would.
+  saveSalaryStructure: PAYROLL_LOGINS,
+  generatePayrollMonth: PAYROLL_LOGINS,
+  regeneratePayrollMonth: PAYROLL_LOGINS,
+  addPayrollAdjustment: PAYROLL_LOGINS,
+  finalisePayrollMonth: PAYROLL_LOGINS,
+  recordPayslipPrinted: PAYROLL_LOGINS,
 } as const satisfies Record<string, readonly Role[]>;
 
 export type ActionName = keyof typeof ACTION_ROLES;
