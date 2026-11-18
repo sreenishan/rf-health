@@ -1917,3 +1917,103 @@ export const assetTransfer = pgTable("asset_transfer", {
 export type Asset = typeof asset.$inferSelect;
 export type AssetConditionChange = typeof assetConditionChange.$inferSelect;
 export type AssetTransfer = typeof assetTransfer.$inferSelect;
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * LEAVE MANAGEMENT (hospital feedback step 5d, owner approval 18 Nov 2026;
+ * step 5 design note section 4; migration 0027). Leave types (Masters), each
+ * staff member's balance per type per calendar year, and leave requests
+ * (applied, then approved or rejected, or cancelled). Nothing here is
+ * deleted: a request is rejected or cancelled with a reason and keeps its
+ * record. Days are calendar days, inclusive; a half day is 0.5. CHECKs and
+ * indexes in SQL only.
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/** A leave request's states. Pending is open; approved may still be cancelled before it starts. */
+export const LEAVE_REQUEST_STATUSES = ["pending", "approved", "rejected", "cancelled"] as const;
+
+/**
+ * A kind of leave (Casual, Sick, Earned, Leave without pay), kept in Masters.
+ * `tracksBalance` false (Leave without pay) has no entitlement and no
+ * balance; otherwise `annualEntitlement` is the days a year a new balance
+ * opens with (in half-day steps). Never deleted: an inactive type is not
+ * offered for new applications.
+ */
+export const leaveType = pgTable("leave_type", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  tracksBalance: boolean("tracks_balance").notNull().default(true),
+  annualEntitlement: numeric("annual_entitlement", { precision: 4, scale: 1, mode: "number" }),
+  active: boolean("active").notNull().default(true),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+/**
+ * One staff member's balance of one leave type for one calendar year: the
+ * days `allotted` (set or adjusted by the administrator or a Leave-granted
+ * login, audited with a reason) and the days `used` (approved leave; raised
+ * by an approval and lowered by a cancellation, under this row's lock). What
+ * is left is allotted minus used, never below nought (a CHECK).
+ */
+export const leaveBalance = pgTable(
+  "leave_balance",
+  {
+    id: serial("id").primaryKey(),
+    staffId: integer("staff_id")
+      .notNull()
+      .references(() => staff.id),
+    leaveTypeId: integer("leave_type_id")
+      .notNull()
+      .references(() => leaveType.id),
+    year: integer("year").notNull(),
+    allotted: numeric("allotted", { precision: 4, scale: 1, mode: "number" }).notNull(),
+    used: numeric("used", { precision: 4, scale: 1, mode: "number" }).notNull().default(0),
+    updatedBy: integer("updated_by").references(() => appUser.id),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [unique("leave_balance_staff_type_year_unique").on(t.staffId, t.leaveTypeId, t.year)]
+);
+
+/**
+ * A leave request of one staff member: a type, from and to dates (within one
+ * calendar year), a half day (a single day only) and a reason. `days` is the
+ * calendar days from and to inclusive, or 0.5 for a half day (a CHECK).
+ * Applied by the staff member's own login, or on their behalf by the
+ * administrator or a Leave-granted login (`appliedBy`). Decided (approved or
+ * rejected, with a comment; a rejection must give one) by the reporting
+ * manager's login or, failing one, the administrator; never by the staff
+ * member. Cancelled with a reason while pending, or once approved before it
+ * starts. A doctor's approved leave is also a Leave event on their Calendar
+ * (`calendarEventId`, written and cancelled in the same transaction).
+ */
+export const leaveRequest = pgTable("leave_request", {
+  id: serial("id").primaryKey(),
+  staffId: integer("staff_id")
+    .notNull()
+    .references(() => staff.id),
+  leaveTypeId: integer("leave_type_id")
+    .notNull()
+    .references(() => leaveType.id),
+  fromDate: date("from_date", { mode: "string" }).notNull(),
+  toDate: date("to_date", { mode: "string" }).notNull(),
+  halfDay: boolean("half_day").notNull().default(false),
+  days: numeric("days", { precision: 4, scale: 1, mode: "number" }).notNull(),
+  reason: text("reason").notNull(),
+  /** Applied for dates already begun (from date before the day it was applied). */
+  retrospective: boolean("retrospective").notNull().default(false),
+  status: text("status", { enum: LEAVE_REQUEST_STATUSES }).notNull().default("pending"),
+  appliedBy: integer("applied_by")
+    .notNull()
+    .references(() => appUser.id),
+  appliedAt: ts("applied_at").notNull(),
+  decidedBy: integer("decided_by").references(() => appUser.id),
+  decidedAt: ts("decided_at"),
+  decisionComment: text("decision_comment"),
+  cancelledBy: integer("cancelled_by").references(() => appUser.id),
+  cancelledAt: ts("cancelled_at"),
+  cancelReason: text("cancel_reason"),
+  calendarEventId: integer("calendar_event_id").references(() => calendarEvent.id),
+});
+
+export type LeaveType = typeof leaveType.$inferSelect;
+export type LeaveBalance = typeof leaveBalance.$inferSelect;
+export type LeaveRequest = typeof leaveRequest.$inferSelect;

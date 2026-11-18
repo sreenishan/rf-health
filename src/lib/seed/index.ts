@@ -238,6 +238,14 @@ export async function runSeed(db: Db): Promise<void> {
   const { seedAssets } = await import("./assets");
   await seedAssets(db, new Date());
 
+  // Leave management (hospital feedback step 5d): a Medical department with
+  // a staff record for every doctor login (no manager: the administrator
+  // decides their leave), four leave types, this year's balances for every
+  // active staff member, and leave in every state (one doctor's approved
+  // leave from tomorrow is on her Calendar).
+  const { seedLeave } = await import("./leave");
+  await seedLeave(db, new Date());
+
   await seedBedStates(db);
 }
 

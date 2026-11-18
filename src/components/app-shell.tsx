@@ -4,7 +4,7 @@ import { asc, eq } from "drizzle-orm";
 import { db, appUser } from "@/lib/db";
 import { isPublicDemo, manualResetAllowed } from "@/lib/deployment";
 import { canAccess, getSignedIn, landingFor, NAV_BY_ROLE } from "@/lib/auth";
-import { MODULE_NAV, navFor } from "@/lib/access";
+import { MODULE_NAV, SELF_SERVICE_NAV, navFor } from "@/lib/access";
 import { modulesOf } from "@/lib/modules";
 import { NoAccess } from "@/components/no-access";
 import { ROLE_LABEL } from "@/lib/role-labels";
@@ -36,7 +36,7 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
   // Every section in the product, so the breadcrumb can name a screen even when
   // it is not in this role's own menu.
   const allNav = [
-    ...new Map([...Object.values(NAV_BY_ROLE), ...Object.values(MODULE_NAV)].flat().map((i) => [i.href, i])).values(),
+    ...new Map([...Object.values(NAV_BY_ROLE), ...Object.values(MODULE_NAV), SELF_SERVICE_NAV].flat().map((i) => [i.href, i])).values(),
   ];
 
   // Read on the server so the rail renders in the saved mode on first paint:

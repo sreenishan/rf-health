@@ -85,6 +85,16 @@ export const WIPE_ORDER = [
   s.triage,
   s.followUp,
   s.appointment,
+  // Leave management (0027): a leave request points at its staff record, its
+  // leave type, the logins that applied, decided and cancelled it and the
+  // Calendar event its approval wrote (a doctor's leave); a balance at its
+  // staff record, type and the login that set it. Requests first (before
+  // calendar_event), then balances, then the types, all before staff,
+  // department and app_user (a restore inserts in the reverse order: logins,
+  // staff, Calendar events, types, balances, requests).
+  s.leaveRequest,
+  s.leaveBalance,
+  s.leaveType,
   // A calendar event (0022) points at its consultant and the logins that
   // created and cancelled it, so it clears before both.
   s.calendarEvent,

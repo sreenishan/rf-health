@@ -215,6 +215,19 @@ export const ACTION_ROLES = {
   requestAssetTransfer: ANY_LOGIN,
   decideAssetTransfer: ANY_LOGIN,
   receiveAssetTransfer: ANY_LOGIN,
+  // leave.ts (hospital feedback step 5d, owner approval 18 Nov 2026). The
+  // leave types are a Masters list: the administrator's only. The rest are
+  // every role's: an employee applies for and cancels their own leave and a
+  // reporting manager decides their reports' whatever the role, so the role
+  // check lets every login through and the action then checks the login's
+  // staff record, its reporting line, or hasModule("leave") for what is done
+  // on someone else's behalf (applying for staff without a login, deciding
+  // or cancelling anyone's, setting balances), refusing as a role check would.
+  saveLeaveType: ["admin"],
+  applyLeave: ANY_LOGIN,
+  decideLeave: ANY_LOGIN,
+  cancelLeave: ANY_LOGIN,
+  setLeaveBalance: ANY_LOGIN,
 } as const satisfies Record<string, readonly Role[]>;
 
 export type ActionName = keyof typeof ACTION_ROLES;

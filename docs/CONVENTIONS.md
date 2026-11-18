@@ -208,6 +208,27 @@ workstreams produce one coherent application rather than seven dialects.
   inpatients first; nurses print them from the ward chart and the record.
   `/print/ipd-summary/<admission>` is a live inpatient summary assembled from
   the chart when printed (released results only; nothing stored or signed).
+- **Leave management** (hospital feedback step 5d, owner approval 18 Nov
+  2026; migration 0027, rules in `@/lib/leave`, actions in
+  `src/app/actions/leave.ts`). My Leave (`/leave`, with Awaiting My Approval
+  and the Team Calendar under it) is a **self-service screen**:
+  `SELF_SERVICE_NAV` in `@/lib/access` puts it in every login's menu
+  (`navFor`) and `canAccess` opens it to every role; what it shows comes from
+  the login's own staff record, and a request's page opens only for the staff
+  member, the applicant, their reporting manager and the approvers. Staff
+  Leave (`/staff-leave`, every request and the balances) is the Leave module's
+  (`MODULE_NAV`). Leave types are a Masters list (administrator). Days are
+  calendar days inclusive (a half day is 0.5, single day only), within one
+  calendar year; overlapping pending or approved leave is refused; a type with
+  a balance is refused beyond it (Leave without pay has none). The reporting
+  manager's enabled login decides, else the administrator; the administrator
+  and a Leave-granted login may decide any; nobody decides their own.
+  Approving deducts the balance (never below nought, a CHECK) and, for a
+  doctor, writes a Leave event on their Calendar in the same transaction;
+  cancelling (pending, or approved before its first day) restores the balance
+  and cancels that event, which the Calendar does not correct or cancel on its
+  own. Applied, approved, rejected, cancelled, balance adjusted and leave type
+  changed are each audited in their transaction.
 - **Former follow-up exception (retired 17 Nov 2026).** Until appointments
   were retired, one move was made by the front desk's booking and audited in
   the same transaction: a follow-up marked
@@ -459,10 +480,10 @@ Hand-written SQL stays the norm. `npm run db:generate` (drizzle-kit) is used
 only to draft: it writes the SQL file, its journal entry (dated now, after
 every earlier one; the migrator skips an entry dated before the newest one
 applied) and its snapshot together. The latest snapshot,
-`drizzle/meta/0026_snapshot.json`, describes the schema after 0026, so
+`drizzle/meta/0027_snapshot.json`, describes the schema after 0027, so
 generate on an unchanged `schema.ts` finds no changes (G-11; 0017 itself was
 written by hand under OD-17 and its snapshot generated afterwards; 0018 to
-0026 were started from generate).
+0027 were started from generate).
 
 - **Start every migration with generate**, never by writing a journal entry or
   a snapshot by hand, and never edit a snapshot afterwards.
@@ -476,7 +497,7 @@ written by hand under OD-17 and its snapshot generated afterwards; 0018 to
     did not change. Then write the SQL.
 - **Review everything generate drafts.** It knows only what `schema.ts`
   declares: tables, columns, primary and foreign keys and plain unique
-  constraints. The CHECKs (100 as of 0017, 103 as of 0018, 116 as of 0021, 120 as of 0022, 127 as of 0023, 136 as of 0024, 145 as of 0025, 158 as of 0026), the indexes (94 as of 0017 and 0018, 98 as of 0021, 99 as of 0022, 101 as of 0023, 107 as of 0024, 111 as of 0025, 116 as of 0026,
+  constraints. The CHECKs (100 as of 0017, 103 as of 0018, 116 as of 0021, 120 as of 0022, 127 as of 0023, 136 as of 0024, 145 as of 0025, 158 as of 0026, 171 as of 0027), the indexes (94 as of 0017 and 0018, 98 as of 0021, 99 as of 0022, 101 as of 0023, 107 as of 0024, 111 as of 0025, 116 as of 0026, 119 as of 0027,
   partial, unique and expression ones among them), RLS and the REVOKEs live
   only in the SQL files (tooling report TL-I1), so generate never writes
   them, nor IF NOT EXISTS, nor a `DO $$` guard around an `ADD CONSTRAINT`.
@@ -521,7 +542,8 @@ written by hand under OD-17 and its snapshot generated afterwards; 0018 to
   `discharge_summary`, `discharge_medication`, `discharge_summary_addendum`) and the
   medicine requests' three (0024 `medicine_request`, `ward_stock`, `ward_stock_use`) and the
   administration foundation's three (0025 `department`, `staff`, `module_access_grant`) and the
-  assets' three (0026 `asset`, `asset_condition_change`, `asset_transfer`).
+  assets' three (0026 `asset`, `asset_condition_change`, `asset_transfer`) and the
+  leave management's three (0027 `leave_type`, `leave_balance`, `leave_request`).
 - **A migration creates only tables (`CREATE TABLE name (...)`) and
   indexes.** Every other kind of object is refused by the check until it is
   extended to cover that kind: `CREATE TABLE ... AS`, `SELECT ... INTO`,
