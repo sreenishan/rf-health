@@ -4,6 +4,8 @@ import { asc, eq } from "drizzle-orm";
 import { db, appUser } from "@/lib/db";
 import { isPublicDemo, manualResetAllowed } from "@/lib/deployment";
 import { canAccess, getSignedIn, landingFor, NAV_BY_ROLE } from "@/lib/auth";
+import { MODULE_NAV, navFor } from "@/lib/access";
+import { modulesOf } from "@/lib/modules";
 import { NoAccess } from "@/components/no-access";
 import { ROLE_LABEL } from "@/lib/role-labels";
 import { getHospitalBrand } from "@/lib/hospital";
@@ -26,10 +28,16 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
   // screen, and the menu offers nothing else until then (HMIS-018, 150).
   if (signedIn.passwordChangeRequired && pathname !== "/account") redirect("/account");
 
-  const nav = signedIn.passwordChangeRequired ? [] : (NAV_BY_ROLE[user.role] ?? []);
+  // The administration modules this login holds (step 5): the administrator
+  // every one; anyone else those an active grant gives them. Their screens
+  // join the menu (navFor) and open (canAccess below).
+  const modules = signedIn.passwordChangeRequired ? [] : await modulesOf(user);
+  const nav = signedIn.passwordChangeRequired ? [] : navFor(user.role, modules);
   // Every section in the product, so the breadcrumb can name a screen even when
   // it is not in this role's own menu.
-  const allNav = [...new Map(Object.values(NAV_BY_ROLE).flat().map((i) => [i.href, i])).values()];
+  const allNav = [
+    ...new Map([...Object.values(NAV_BY_ROLE), ...Object.values(MODULE_NAV)].flat().map((i) => [i.href, i])).values(),
+  ];
 
   // Read on the server so the rail renders in the saved mode on first paint:
   // "1" collapsed, "0" expanded, null (no saved choice) follows the window (D-38).
@@ -57,7 +65,7 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
   // requirePageAccess() at the top of each page; this is the second layer.
   // Either one refusing a signed-in user is a security event (GAP-090),
   // written once for the two.
-  const allowed = canAccess(user.role, pathname);
+  const allowed = canAccess(user.role, pathname, modules);
   if (!allowed) await recordPageRefused(user.id, user.name, user.role, pathname);
 
   return (

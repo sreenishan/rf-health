@@ -58,6 +58,12 @@ const ACTION_TONE: Record<string, Tone> = {
   printed: "neutral",
   confirmed: "done",
   cancelled: "warn",
+  // Assets (0026).
+  condition_changed: "info",
+  disposed: "warn",
+  approved: "done",
+  rejected: "warn",
+  received: "done",
 };
 
 type SearchParams = { view?: string; user?: string; entity?: string; type?: string; page?: string };

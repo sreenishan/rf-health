@@ -7,7 +7,8 @@ import { db, appUser, hospitalProfile, session, type AppUser, type Session, firs
 import { flash } from "@/lib/flash";
 import { secureCookies } from "@/lib/deployment";
 import { recordActionRefused, recordPageRefused, recordSecurityEvent, type SecurityEventInput } from "@/lib/security-log";
-import { NAV_BY_ROLE, canAccess, landingFor, type Role } from "@/lib/access";
+import { NAV_BY_ROLE, canAccess, landingFor, moduleOfPath, type Role } from "@/lib/access";
+import { modulesOf } from "@/lib/modules";
 import { ADMIN_REFUSED, type ActionName } from "@/lib/action-roles";
 
 export { NAV_BY_ROLE, canAccess, landingFor };
@@ -150,7 +151,10 @@ export async function requirePageAccess(): Promise<AppUser> {
   const path = (await headers()).get("x-pathname");
   // A password someone else chose is replaced before any other screen opens.
   if (signedIn.passwordChangeRequired && path !== "/account") redirect("/account");
-  if (!path || !canAccess(signedIn.user.role, path)) {
+  // An administration module's screen (step 5) opens for a login holding the
+  // module: read only for such a path, so no other page pays for the query.
+  const modules = path && moduleOfPath(path) ? await modulesOf(signedIn.user) : [];
+  if (!path || !canAccess(signedIn.user.role, path, modules)) {
     // A security event (GAP-090), at most one per login and screen a minute.
     const { id, name, role } = signedIn.user;
     await recordPageRefused(id, name, role, path);

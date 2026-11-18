@@ -129,6 +129,15 @@ export const WIPE_ORDER = [
   // Points at both the patient and the user who recorded it, so it clears
   // before either (a restore inserts in the reverse order, users first).
   s.patientConsent,
+  // Assets (0026): a transfer points at its asset, two departments and the
+  // logins that requested, decided and received it; a condition change at
+  // its asset and its recorder; an asset at its department and the logins
+  // that created and disposed of it. Transfers and condition changes first,
+  // then the asset, all before the departments and app_user (a restore
+  // inserts in the reverse order: departments, assets, then their history).
+  s.assetTransfer,
+  s.assetConditionChange,
+  s.asset,
   // The administration foundation (0025): a module grant points at its login
   // and the logins that granted and revoked it; a staff record at its
   // department, its login, its creator and another staff record (its

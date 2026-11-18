@@ -11,6 +11,9 @@ import type { Role } from "@/lib/access";
  * ADMIN_REFUSED below, and `canAct` says the same.
  * Pure data with no server imports, so client components can use it too.
  */
+/** Every role: the role check of an action gated by an administration module instead (step 5). */
+const ANY_LOGIN = ["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist"] as const;
+
 export const ACTION_ROLES = {
   // admission.ts
   admitPatient: ["front_desk"],
@@ -200,6 +203,18 @@ export const ACTION_ROLES = {
   saveStaff: ["admin"],
   grantModuleAccess: ["admin"],
   revokeModuleAccess: ["admin"],
+  // assets.ts (hospital feedback step 5b, owner approval 18 Nov 2026): every
+  // role, because a module is not a role. Any login may be granted Assets, so
+  // the role check lets every login through and the action's next statement
+  // asks hasModule("assets") (@/lib/modules), refusing a login without it as
+  // a role check would. canAct says yes for every role; the Assets screens
+  // are what a login without the module cannot open (canAccess, MODULE_NAV).
+  saveAsset: ANY_LOGIN,
+  changeAssetCondition: ANY_LOGIN,
+  disposeAsset: ANY_LOGIN,
+  requestAssetTransfer: ANY_LOGIN,
+  decideAssetTransfer: ANY_LOGIN,
+  receiveAssetTransfer: ANY_LOGIN,
 } as const satisfies Record<string, readonly Role[]>;
 
 export type ActionName = keyof typeof ACTION_ROLES;

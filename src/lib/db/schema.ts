@@ -1815,3 +1815,105 @@ export const moduleAccessGrant = pgTable("module_access_grant", {
 export type Department = typeof department.$inferSelect;
 export type Staff = typeof staff.$inferSelect;
 export type ModuleAccessGrant = typeof moduleAccessGrant.$inferSelect;
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * ASSETS (hospital feedback step 5b, owner approval 18 Nov 2026; step 5
+ * design note section 1; migration 0026). Equipment and asset records, each
+ * condition change, and transfers between departments (requested, approved
+ * or rejected, received). Nothing here is deleted: an asset is disposed with
+ * a reason and keeps its record and history. CHECKs and indexes in SQL only.
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/** An asset's category (design note section 1). */
+export const ASSET_CATEGORIES = ["medical_equipment", "it", "furniture", "vehicle", "other"] as const;
+/** An asset's physical condition; each change is kept in asset_condition_change. */
+export const ASSET_CONDITIONS = ["good", "needs_repair", "under_repair", "condemned"] as const;
+/**
+ * Where an asset stands: in use, in store, transferred (an approved transfer
+ * is on its way to the receiving department) or disposed (final, with a
+ * reason). Transferred is set and cleared by the transfer steps only.
+ */
+export const ASSET_STATUSES = ["in_use", "in_store", "transferred", "disposed"] as const;
+/** A transfer's steps. Requested and approved are open; rejected and received are closed. */
+export const ASSET_TRANSFER_STATUSES = ["requested", "approved", "rejected", "received"] as const;
+
+/**
+ * One asset. `assetTag` is unique and stored upper case (RFH-EQ-0001).
+ * `cost` is whole rupees. `departmentId` is where it is now: changed by an
+ * edit (a correction, audited) or by a received transfer. Disposal sets
+ * status disposed with who, when and why (all three together, a CHECK);
+ * a disposed asset is never edited, transferred or deleted.
+ */
+export const asset = pgTable("asset", {
+  id: serial("id").primaryKey(),
+  assetTag: text("asset_tag").notNull().unique(),
+  name: text("name").notNull(),
+  category: text("category", { enum: ASSET_CATEGORIES }).notNull(),
+  serialNo: text("serial_no"),
+  departmentId: integer("department_id")
+    .notNull()
+    .references(() => department.id),
+  location: text("location"),
+  purchaseDate: date("purchase_date", { mode: "string" }),
+  cost: integer("cost"),
+  vendor: text("vendor"),
+  warrantyEnd: date("warranty_end", { mode: "string" }),
+  amcEnd: date("amc_end", { mode: "string" }),
+  condition: text("condition", { enum: ASSET_CONDITIONS }).notNull().default("good"),
+  status: text("status", { enum: ASSET_STATUSES }).notNull().default("in_use"),
+  disposedBy: integer("disposed_by").references(() => appUser.id),
+  disposedAt: ts("disposed_at"),
+  disposalReason: text("disposal_reason"),
+  createdBy: integer("created_by").references(() => appUser.id),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
+/** One change of an asset's condition, with who recorded it, when and an optional note. Only ever inserted. */
+export const assetConditionChange = pgTable("asset_condition_change", {
+  id: serial("id").primaryKey(),
+  assetId: integer("asset_id")
+    .notNull()
+    .references(() => asset.id),
+  fromCondition: text("from_condition", { enum: ASSET_CONDITIONS }).notNull(),
+  toCondition: text("to_condition", { enum: ASSET_CONDITIONS }).notNull(),
+  note: text("note"),
+  changedBy: integer("changed_by")
+    .notNull()
+    .references(() => appUser.id),
+  changedAt: ts("changed_at").notNull(),
+});
+
+/**
+ * A transfer of one asset from its department to another: requested (with a
+ * reason), then approved or rejected (with a comment; a rejection must give
+ * one), then received by the receiving department, which moves the asset.
+ * One open transfer (requested or approved) per asset: a partial UNIQUE index.
+ */
+export const assetTransfer = pgTable("asset_transfer", {
+  id: serial("id").primaryKey(),
+  assetId: integer("asset_id")
+    .notNull()
+    .references(() => asset.id),
+  fromDepartmentId: integer("from_department_id")
+    .notNull()
+    .references(() => department.id),
+  toDepartmentId: integer("to_department_id")
+    .notNull()
+    .references(() => department.id),
+  reason: text("reason").notNull(),
+  status: text("status", { enum: ASSET_TRANSFER_STATUSES }).notNull().default("requested"),
+  requestedBy: integer("requested_by")
+    .notNull()
+    .references(() => appUser.id),
+  requestedAt: ts("requested_at").notNull(),
+  decidedBy: integer("decided_by").references(() => appUser.id),
+  decidedAt: ts("decided_at"),
+  decisionComment: text("decision_comment"),
+  receivedBy: integer("received_by").references(() => appUser.id),
+  receivedAt: ts("received_at"),
+});
+
+export type Asset = typeof asset.$inferSelect;
+export type AssetConditionChange = typeof assetConditionChange.$inferSelect;
+export type AssetTransfer = typeof assetTransfer.$inferSelect;
