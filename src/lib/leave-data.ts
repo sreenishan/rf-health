@@ -3,6 +3,7 @@ import { aliasedTable, and, asc, desc, eq, gte, inArray, isNull, lte, sql, type 
 import { appUser, db, department, first, leaveBalance, leaveRequest, leaveType, staff } from "@/lib/db";
 import { auditEntries, type AuditEntry } from "@/lib/audit";
 import { routeOf, type LeaveRoute, type LeaveStatus, type ManagerLink } from "@/lib/leave";
+import { hasModule } from "@/lib/modules";
 
 /**
  * Reads for the leave screens (hospital feedback step 5d). The rules are in
@@ -309,4 +310,50 @@ export async function staffChoices(opts: { withoutLogin?: boolean } = {}) {
 /** Every department, by name (inactive ones too: a filter may name one). */
 export async function leaveDepartments() {
   return await db.select({ id: department.id, name: department.name, active: department.active }).from(department).orderBy(asc(department.name));
+}
+
+export type LeaveViewer = {
+  /** The login's own staff record, if it has one. */
+  staff: Awaited<ReturnType<typeof staffOfLogin>>;
+  /** The administrator, or a login granted Leave: every request, balances, applying on behalf of staff. */
+  allLeave: boolean;
+  /** Someone's reporting manager (a staff record reports to this login's record). */
+  isManager: boolean;
+  /** Pending requests this login may decide (not its own). */
+  awaiting: number;
+};
+
+/**
+ * What the leave screens show this login: its staff record, whether it sees
+ * every request (the administrator or the Leave module), whether it manages
+ * anyone, and how many pending requests wait for its decision.
+ */
+export async function leaveViewer(user: { id: number; role: string; active?: boolean | null }): Promise<LeaveViewer> {
+  const [mine, allLeave] = await Promise.all([staffOfLogin(user.id), hasModule(user, "leave")]);
+  const isManager = mine ? (await reportCount(mine.id)) > 0 : false;
+  let awaiting = 0;
+  if (allLeave) {
+    const row = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(leaveRequest)
+      .innerJoin(staff, eq(staff.id, leaveRequest.staffId))
+      .where(and(eq(leaveRequest.status, "pending"), sql`${staff.userId} is distinct from ${user.id}`))
+      .then(first);
+    awaiting = row?.n ?? 0;
+  } else if (mine && isManager) {
+    awaiting = (await awaitingManager(mine.id)).filter((r) => r.route.kind === "manager" && r.route.userId === user.id).length;
+  }
+  return { staff: mine, allLeave, isManager, awaiting };
+}
+
+/** Who decides the leave of a staff record whose manager is `reportsTo` (null: none). */
+export async function routeForManager(reportsTo: number | null): Promise<LeaveRoute> {
+  if (reportsTo === null) return routeOf(null);
+  const m = await db
+    .select({ id: staff.id, name: staff.name, status: staff.status, userId: staff.userId, userActive: appUser.active })
+    .from(staff)
+    .leftJoin(appUser, eq(appUser.id, staff.userId))
+    .where(eq(staff.id, reportsTo))
+    .then(first);
+  return routeOf(m ? { staffId: m.id, name: m.name, status: m.status, userId: m.userId, userActive: m.userActive } : null);
 }
