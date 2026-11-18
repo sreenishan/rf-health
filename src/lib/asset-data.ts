@@ -3,7 +3,9 @@ import { aliasedTable, and, asc, desc, eq, inArray, or, sql, type SQL } from "dr
 import { appUser, asset, assetConditionChange, assetTransfer, auditLog, db, department, first, staff } from "@/lib/db";
 import type { AuditEntry } from "@/lib/audit";
 import {
+  ENDING_WITHIN_DAYS,
   OPEN_TRANSFER_STATUSES,
+  addIsoDays,
   departmentHeads,
   endsSoon,
   type AssetCategory,
@@ -280,4 +282,34 @@ export async function nextTagNumber(): Promise<string> {
     .from(asset)
     .then(first);
   return String((row?.n ?? 0) + 1).padStart(4, "0");
+}
+
+/**
+ * The Assets list's figures, over the assets still held: how many, how many
+ * need repair, how many have a warranty or AMC ending within 30 days of
+ * `today`; and how many transfers are open.
+ */
+export async function assetSummary(today: string) {
+  const until = addIsoDays(today, ENDING_WITHIN_DAYS);
+  const held = sql`${asset.status} <> 'disposed'`;
+  const ending = (col: typeof asset.warrantyEnd | typeof asset.amcEnd) => sql`(${col} >= ${today}::date and ${col} <= ${until}::date)`;
+  const counts = await db
+    .select({
+      held: sql<number>`(count(*) filter (where ${held}))::int`,
+      needsRepair: sql<number>`(count(*) filter (where ${held} and ${asset.condition} = 'needs_repair'))::int`,
+      endingSoon: sql<number>`(count(*) filter (where ${held} and (${ending(asset.warrantyEnd)} or ${ending(asset.amcEnd)})))::int`,
+    })
+    .from(asset)
+    .then(first);
+  const open = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(assetTransfer)
+    .where(inArray(assetTransfer.status, [...OPEN_TRANSFER_STATUSES]))
+    .then(first);
+  return {
+    held: counts?.held ?? 0,
+    needsRepair: counts?.needsRepair ?? 0,
+    endingSoon: counts?.endingSoon ?? 0,
+    openTransfers: open?.n ?? 0,
+  };
 }

@@ -114,6 +114,11 @@ export function daysUntil(date: string | null | undefined, today: string): numbe
   return Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
 }
 
+/** The YYYY-MM-DD `n` days after `date` (a YYYY-MM-DD). */
+export function addIsoDays(date: string, n: number): string {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+}
+
 /** How far ahead the list flags a warranty or AMC ending (design note: 30 days). */
 export const ENDING_WITHIN_DAYS = 30;
 
