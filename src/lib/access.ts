@@ -141,6 +141,14 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
     { href: "/summaries", label: "Summaries", icon: "ClipboardCheck" },
     { href: "/billing", label: "Billing", icon: "Receipt" },
     { href: "/masters", label: "Masters", icon: "Settings" },
+    // The administration foundation (hospital feedback step 5a, 18 Nov 2026):
+    // staff records and reporting lines, and who is granted which
+    // administration module. The administrator's only: no other role has
+    // these in its menu, so canAccess refuses them to every other role. The
+    // later modules (assets, leave, requests, payroll) will open to a granted
+    // login through hasModule (@/lib/modules), not through this menu.
+    { href: "/staff", label: "Staff", icon: "IdCard" },
+    { href: "/module-access", label: "Module Access", icon: "KeyRound" },
     { href: "/audit", label: "Audit Log", icon: "History" },
     // Consents dashboard (Phase 8, B6): read and filter; each row action checks its own roles.
     { href: "/consents", label: "Consents", icon: "FileSignature" },
