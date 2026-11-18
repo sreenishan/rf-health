@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { and, eq, isNull } from "drizzle-orm";
-import { auditLog, calendarEvent, consultant, db, first, one } from "@/lib/db";
+import { auditLog, calendarEvent, consultant, db, first, leaveRequest, one } from "@/lib/db";
 import { authorize } from "@/lib/auth";
 import { flash } from "@/lib/flash";
 import type { Change } from "@/lib/audit";
@@ -106,6 +106,27 @@ function refreshCalendar(eventId?: number) {
 /** Thrown inside a transaction to roll it back with a refusal to show. */
 class Refused extends Error {}
 
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * A Leave event written by an approved leave request (leave management, step
+ * 5d) follows its request: it is cancelled when the leave is cancelled, so it
+ * is not corrected or cancelled here on its own (the leave and its balance
+ * would disagree with the Calendar). Read under the event's lock.
+ */
+async function refuseLeaveRequestEvent(tx: Tx, eventId: number): Promise<void> {
+  const linked = await tx
+    .select({ id: leaveRequest.id })
+    .from(leaveRequest)
+    .where(and(eq(leaveRequest.calendarEventId, eventId), eq(leaveRequest.status, "approved")))
+    .then(first);
+  if (linked) {
+    throw new Refused(
+      `This Leave event comes from approved leave request ${linked.id}. Cancel the leave on My Leave or Staff Leave; the Calendar follows.`
+    );
+  }
+}
+
 /**
  * Add an event to a doctor's calendar. A doctor adds to their own only; the
  * administrator to any active or inactive consultant's. The same rendered form
@@ -207,6 +228,7 @@ export async function updateCalendarEvent(fd: FormData) {
           throw new Refused("You can change events on your own calendar only.");
         }
         if (before.cancelledAt) throw new Refused("This event was cancelled. A cancelled event is not changed; add a new one.");
+        await refuseLeaveRequestEvent(tx, eventId);
         const changes = changesBetween(described(before), described(v));
         if (changes.length === 0) return { kind: "unchanged" };
         await claimSubmission(tx, sent);
@@ -279,6 +301,7 @@ export async function cancelCalendarEvent(fd: FormData) {
         throw new Refused("You can cancel events on your own calendar only.");
       }
       if (before.cancelledAt) return { kind: "already" };
+      await refuseLeaveRequestEvent(tx, eventId);
       const now = new Date();
       await tx
         .update(calendarEvent)
