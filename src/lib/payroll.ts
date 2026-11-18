@@ -1,4 +1,5 @@
 import { fmtIsoDate, isIsoDate } from "@/lib/staff";
+import { inr } from "@/lib/money";
 import { addIsoDays, calendarDays, monthLabel, monthRange } from "@/lib/leave";
 
 /**
@@ -364,6 +365,43 @@ export function registerTotals(
     t.unrecovered += l.unrecovered;
   }
   return t;
+}
+
+/* ── As the audit trail records them ─────────────────────────────────────── */
+
+/** A month's totals as its audit rows record them (generated, generated again, finalised). */
+export const REGISTER_TOTAL_LABELS = {
+  staff: "Staff",
+  paid: "Paid",
+  notSet: "Structure not set",
+  gross: "Gross earnings",
+  deductions: "Deductions",
+  net: "Net pay",
+};
+export function registerTotalsShown(lines: Parameters<typeof registerTotals>[0]): Record<keyof typeof REGISTER_TOTAL_LABELS, string> {
+  const t = registerTotals(lines);
+  return {
+    staff: String(t.staff),
+    paid: String(t.paid),
+    notSet: String(t.notSet),
+    gross: inr(t.gross),
+    deductions: inr(t.deductions),
+    net: inr(t.net),
+  };
+}
+
+/** A structure's fields as its audit rows record them: every amount (owner: "amounts recorded"). */
+export const STRUCTURE_FIELD_LABELS: Record<string, string> = {
+  effectiveFrom: "Effective from",
+  ...Object.fromEntries([...EARNINGS, ...DEDUCTIONS].map((f) => [f.key, f.label])),
+  note: "Note",
+};
+export function structureShown(r: { effectiveFrom: string; note: string | null } & StructureAmounts): Record<string, string | null> {
+  return {
+    effectiveFrom: fmtIsoDate(r.effectiveFrom),
+    ...Object.fromEntries([...EARNINGS, ...DEDUCTIONS].map((f) => [f.key, inr(r[f.key])])),
+    note: r.note,
+  };
 }
 
 /** "31", "29.5": days as shown. */

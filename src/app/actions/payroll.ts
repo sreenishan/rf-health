@@ -20,6 +20,8 @@ import {
   DEDUCTIONS,
   EARNINGS,
   PAYROLL_TEXT_MAX,
+  REGISTER_TOTAL_LABELS,
+  STRUCTURE_FIELD_LABELS,
   daysIn,
   earningsOf,
   effectiveRefusal,
@@ -32,8 +34,8 @@ import {
   readMonth,
   registerMonthLabel,
   registerTotals,
-  type DeductionKey,
-  type EarningKey,
+  registerTotalsShown,
+  structureShown,
   type LineValues,
   type StructureAmounts,
 } from "@/lib/payroll";
@@ -136,25 +138,7 @@ async function audit(
 
 /** The totals a month's audit rows record, as changes from `before` (none: a new month) to `after`. */
 function totalsChanges(before: LineValues[] | null, after: LineValues[]): Change[] {
-  const shown = (lines: LineValues[]) => {
-    const t = registerTotals(lines);
-    return {
-      staff: String(t.staff),
-      paid: String(t.paid),
-      notSet: String(t.notSet),
-      gross: inr(t.gross),
-      deductions: inr(t.deductions),
-      net: inr(t.net),
-    };
-  };
-  return diffFields(before ? shown(before) : {}, shown(after), {
-    staff: "Staff",
-    paid: "Paid",
-    notSet: "Structure not set",
-    gross: "Gross earnings",
-    deductions: "Deductions",
-    net: "Net pay",
-  });
+  return diffFields(before ? registerTotalsShown(before) : {}, registerTotalsShown(after), REGISTER_TOTAL_LABELS);
 }
 
 /** The month, locked for update; refused when it is not on record. */
@@ -170,14 +154,6 @@ const finalisedRefusal = (month: string) =>
 /* ════════════════════════════════════════════════════════════════════════════
  * SALARY STRUCTURES
  * ════════════════════════════════════════════════════════════════════════════ */
-
-const AMOUNT_KEYS = [...EARNINGS.map((e) => e.key), ...DEDUCTIONS.map((d) => d.key)] as (EarningKey | DeductionKey)[];
-
-const STRUCTURE_LABELS: Record<string, string> = {
-  effectiveFrom: "Effective from",
-  ...Object.fromEntries([...EARNINGS, ...DEDUCTIONS].map((f) => [f.key, f.label])),
-  note: "Note",
-};
 
 /**
  * Add a salary structure for a staff member from an effective date, or
@@ -266,15 +242,11 @@ export async function saveSalaryStructure(fd: FormData): Promise<void> {
         }
 
         const values = { effectiveFrom, ...amounts, note };
-        const shown = (r: { effectiveFrom: string; note: string | null } & StructureAmounts) => ({
-          effectiveFrom: fmtIsoDate(r.effectiveFrom),
-          ...Object.fromEntries(AMOUNT_KEYS.map((k) => [k, inr(r[k])])),
-          note: r.note,
-        });
+        const shown = structureShown;
         const who = `${person.name} (${person.employeeNo})`;
 
         if (before) {
-          const changes = diffFields(shown(before), shown(values), STRUCTURE_LABELS);
+          const changes = diffFields(shown(before), shown(values), STRUCTURE_FIELD_LABELS);
           if (changes.length === 0) return { kind: "unchanged", name: person.name, draftUses };
           await claimSubmission(tx, sent);
           const now = new Date();
@@ -299,7 +271,7 @@ export async function saveSalaryStructure(fd: FormData): Promise<void> {
           entityId: row.id,
           action: "created",
           summary: `Salary structure for ${who} from ${fmtIsoDate(effectiveFrom)}`,
-          changes: diffFields({}, shown(values), STRUCTURE_LABELS),
+          changes: diffFields({}, shown(values), STRUCTURE_FIELD_LABELS),
         });
         return { kind: "saved", name: person.name, draftUses: 0 };
       })

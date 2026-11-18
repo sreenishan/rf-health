@@ -255,6 +255,15 @@ export async function runSeed(db: Db): Promise<void> {
   const { seedRequests } = await import("./requests");
   await seedRequests(db, new Date());
 
+  // Payroll (hospital feedback step 5f): salary structures for the
+  // non-doctor staff (one raise; one housekeeping staff member not yet set),
+  // leave without pay (a ward boy last month, a half day this month), last
+  // month finalised with an arrears adjustment, and this month a draft with
+  // a bonus and a salary advance recovery. Entered by the accountant, who
+  // holds Payroll (5a); finalised by the administrator.
+  const { seedPayroll } = await import("./payroll");
+  await seedPayroll(db, new Date());
+
   await seedBedStates(db);
 }
 
