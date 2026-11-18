@@ -182,13 +182,20 @@ export type NextStop =
   | { kind: "manager"; staffId: number; userId: number; name: string; designation: string; approvalLimit: number | null; skipped: string[] }
   | { kind: "admin"; skipped: string[] };
 
-/** Why a manager in the line cannot decide, or null when they can. */
-export function skipReason(p: ChainPerson, raiserUserId: number): string | null {
-  if (p.status !== "active") return `${p.name} has left`;
-  if (p.userId === null) return `${p.name} has no login`;
-  if (p.userActive === false) return `${p.name}'s login is disabled`;
-  if (p.userId === raiserUserId) return `${p.name} raised the request`;
+/** Why a manager in the line cannot decide, in a few words ("has no login"), or null when they can. */
+export function skipWhy(p: ChainPerson, raiserUserId: number): string | null {
+  if (p.status !== "active") return "has left";
+  if (p.userId === null) return "has no login";
+  if (p.userActive === false) return "login is disabled";
+  if (p.userId === raiserUserId) return "raised the request";
   return null;
+}
+
+/** Why a manager in the line cannot decide, as a sentence part ("Savitri Devi has no login"), or null. */
+export function skipReason(p: ChainPerson, raiserUserId: number): string | null {
+  const why = skipWhy(p, raiserUserId);
+  if (!why) return null;
+  return why === "login is disabled" ? `${p.name}'s login is disabled` : `${p.name} ${why}`;
 }
 
 /**
@@ -296,4 +303,27 @@ export function mayResubmit(me: Me, r: RequestState): boolean {
 export function mayView(me: Me, allRequests: boolean, r: { raisedBy: number; status: RequestStatus; currentApproverId: number | null }, acted: boolean): boolean {
   if (r.raisedBy === me.id || allRequests || acted) return true;
   return r.status === "pending" && r.currentApproverId === me.id;
+}
+
+/** One person up a staff member's reporting line, as My Requests shows it. */
+export type LineStep = { id: number; name: string; designation: string; approvalLimit: number | null; skipped: string | null };
+
+/**
+ * Everyone up the reporting line above this staff record, nearest first,
+ * each with why they would be skipped, in a few words (null when they decide). The line a
+ * request walks; it ends at the top of the line (the administrator decides
+ * after that, when nobody in it closes the request).
+ */
+export function lineAbove(people: ReadonlyMap<number, ChainPerson>, staffId: number, raiserUserId: number): LineStep[] {
+  const out: LineStep[] = [];
+  const seen = new Set<number>([staffId]);
+  let id = people.get(staffId)?.reportsTo ?? null;
+  while (id !== null && !seen.has(id)) {
+    seen.add(id);
+    const p = people.get(id);
+    if (!p) break;
+    out.push({ id: p.id, name: p.name, designation: p.designation, approvalLimit: p.approvalLimit, skipped: skipWhy(p, raiserUserId) });
+    id = p.reportsTo;
+  }
+  return out;
 }
