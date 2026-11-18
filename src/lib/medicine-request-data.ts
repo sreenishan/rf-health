@@ -292,3 +292,28 @@ export async function wardsBelowMinimum(): Promise<Map<number, number>> {
   for (const r of rows) if (r.qty < r.min) out.set(r.wardId, (out.get(r.wardId) ?? 0) + 1);
   return out;
 }
+
+export type InpatientForRequest = WardPatient & { wardId: number; wardName: string };
+
+/** Every patient in a bed now (an open stay), by ward then bed: who a ward request may be raised for. */
+export async function inpatientsInBeds(): Promise<InpatientForRequest[]> {
+  return await db
+    .select({
+      admissionId: admission.id,
+      encounterId: admission.encounterId,
+      patientId: patient.id,
+      patientName: patient.name,
+      uhid: patient.uhid,
+      bedNumber: bed.bedNumber,
+      wardId: ward.id,
+      wardName: ward.name,
+    })
+    .from(bedOccupancy)
+    .innerJoin(bed, eq(bed.id, bedOccupancy.bedId))
+    .innerJoin(ward, eq(ward.id, bed.wardId))
+    .innerJoin(admission, eq(admission.id, bedOccupancy.admissionId))
+    .innerJoin(encounter, eq(encounter.id, admission.encounterId))
+    .innerJoin(patient, eq(patient.id, encounter.patientId))
+    .where(and(isNull(bedOccupancy.toTs), isNull(admission.dischargedAt)))
+    .orderBy(asc(ward.id), asc(bed.bedNumber));
+}
