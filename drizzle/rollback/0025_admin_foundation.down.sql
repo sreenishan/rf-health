@@ -1,0 +1,32 @@
+-- Rollback for drizzle/0025_admin_foundation.sql. RUN BY HAND ONLY (psql or
+-- the Supabase SQL editor), after a backup, and only together with a deploy of
+-- code that predates 0025: Masters, Departments (/masters/departments), the
+-- Staff screens (/staff), Module Access (/module-access), hasModule
+-- (src/lib/modules.ts) and Reset Demo (WIPE_ORDER) read or write these
+-- tables, so code from 0025 on fails against a database without them. The
+-- migrator never runs this file (it reads only the migrations listed in
+-- drizzle/meta/_journal.json).
+--
+-- DATA LOSS:
+--   * module_access_grant: every module grant and revocation, with who made
+--     each and when.
+--   * staff: every staff record, its reporting line and its link to a login.
+--   * department: the department master.
+--   The audit_log rows (entities 'department', 'staff', 'module_access')
+--   stay. Logins (app_user) are untouched.
+-- Take `npm run db:backup` (or db:backup:prod) first.
+--
+-- It drops only the three tables (with their CHECKs, indexes, keys and
+-- sequences), children first. No other table or row is touched.
+--
+-- The history row (drizzle.__drizzle_migrations, created_at = 0025's "when"
+-- in drizzle/meta/_journal.json):
+--   * If 0025 is the newest applied migration, delete that row:
+--       DELETE FROM drizzle.__drizzle_migrations WHERE created_at = <that "when">;
+--     `npm run db:migrate` then applies 0025 again with a later deploy.
+--   * If any later migration is applied, deleting the row does NOT bring 0025
+--     back: the migrator applies only migrations newer than the newest history
+--     row. Roll back the later migrations first.
+DROP TABLE IF EXISTS "module_access_grant";
+DROP TABLE IF EXISTS "staff";
+DROP TABLE IF EXISTS "department";

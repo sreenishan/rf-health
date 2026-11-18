@@ -1728,3 +1728,90 @@ export const wardStockUse = pgTable("ward_stock_use", {
 export type MedicineRequest = typeof medicineRequest.$inferSelect;
 export type WardStock = typeof wardStock.$inferSelect;
 export type WardStockUse = typeof wardStockUse.$inferSelect;
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * ADMINISTRATION FOUNDATION (hospital feedback step 5a, owner approval
+ * 18 Nov 2026; migration 0025). Departments, staff records with their
+ * reporting lines, and the administrator's grants of the administration
+ * modules. Assets, leave, requests and payroll (later releases) refer to
+ * `department` and `staff`; this release creates only these three tables.
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * A department of the hospital (Administration, Nursing, Pharmacy, OT,
+ * Housekeeping, Accounts), kept in Masters. Not the clinical specialty a
+ * consultant belongs to: this is where staff work. Never deleted: an inactive
+ * department is no longer offered for new staff, and keeps its history.
+ */
+export const department = pgTable("department", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  active: boolean("active").notNull().default(true),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+/** A staff record's status: working here, or left (with the date). */
+export const STAFF_STATUSES = ["active", "left"] as const;
+
+/**
+ * One record per employee, with or without a login. `reportsTo` is another
+ * staff record (the reporting manager), never the record itself (a CHECK) and
+ * never a loop (checked by saveStaff under a lock: SQL cannot see a chain).
+ * `userId` links the record to the person's login when they have one, at most
+ * one staff record per login (UNIQUE; several records may have none). A staff
+ * member who has left keeps the record and its history, and drops off the
+ * pickers. Never deleted. CHECKs and indexes in SQL only (0025).
+ */
+export const staff = pgTable("staff", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  employeeNo: text("employee_no").notNull().unique(),
+  departmentId: integer("department_id")
+    .notNull()
+    .references(() => department.id),
+  designation: text("designation").notNull(),
+  joiningDate: date("joining_date", { mode: "string" }).notNull(),
+  phone: text("phone"),
+  status: text("status", { enum: STAFF_STATUSES }).notNull().default("active"),
+  leftOn: date("left_on", { mode: "string" }),
+  reportsTo: integer("reports_to").references((): AnyPgColumn => staff.id),
+  userId: integer("user_id")
+    .unique()
+    .references(() => appUser.id),
+  createdBy: integer("created_by").references(() => appUser.id),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
+/** The administration modules the administrator grants (step 5 note, section 0). */
+export const ADMIN_MODULES = ["assets", "inventory_overview", "payroll", "leave", "requests"] as const;
+
+/**
+ * The administrator's grant of one administration module to one login. The
+ * administrator has every module without a row. One active grant per login
+ * and module (a partial UNIQUE index in SQL); a revoked grant is kept, with
+ * who revoked it and when, and a later grant is a new row. `granteeRole` is
+ * the login's role when it was granted: the SQL CHECK
+ * module_access_grant_payroll_check refuses a payroll grant to a clinical
+ * role on it (a CHECK cannot read app_user), and hasModule (@/lib/modules)
+ * refuses payroll to a clinical role whatever the rows say, in case the role
+ * changed after the grant. CHECKs and indexes in SQL only (0025).
+ */
+export const moduleAccessGrant = pgTable("module_access_grant", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id")
+    .notNull()
+    .references(() => appUser.id),
+  module: text("module", { enum: ADMIN_MODULES }).notNull(),
+  granteeRole: text("grantee_role").notNull(),
+  grantedBy: integer("granted_by")
+    .notNull()
+    .references(() => appUser.id),
+  grantedAt: ts("granted_at").notNull(),
+  revokedBy: integer("revoked_by").references(() => appUser.id),
+  revokedAt: ts("revoked_at"),
+});
+
+export type Department = typeof department.$inferSelect;
+export type Staff = typeof staff.$inferSelect;
+export type ModuleAccessGrant = typeof moduleAccessGrant.$inferSelect;
