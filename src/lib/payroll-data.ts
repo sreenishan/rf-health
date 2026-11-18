@@ -61,7 +61,7 @@ export async function payrollMonthById(id: number) {
       finalisedBy: finaliser.name,
     })
     .from(payrollMonth)
-    .innerJoin(generator, eq(generator.id, payrollMonth.generatedBy))
+    .leftJoin(generator, eq(generator.id, payrollMonth.generatedBy))
     .leftJoin(finaliser, eq(finaliser.id, payrollMonth.finalisedBy))
     .where(eq(payrollMonth.id, id))
     .then(first);
