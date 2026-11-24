@@ -155,9 +155,7 @@ const SHARED_SET = [
 const ADAPTERS = [
   "src/app/(app)/dashboard/_components/ui.tsx",
   "src/app/(app)/dashboard/_components/period-pending.tsx",
-  "src/app/(app)/appointments/_components/ui.tsx",
-  "src/app/(app)/appointments/_components/toolbar.tsx",
-  "src/app/(app)/appointments/_components/summary.tsx",
+  // The appointments adapters went with patient appointments (feedback Step 2, 17 Nov 2026).
   "src/app/(app)/doctor/_components/queue-badges.tsx",
   "src/app/(app)/doctor/_components/queue-summary.tsx",
   "src/app/(app)/doctor/_components/queue-table.tsx",
@@ -465,7 +463,8 @@ test.describe("the shared set", () => {
       const r = rel(f);
       const text = fs.readFileSync(f, "utf8");
       if (text.includes("dashboard/_components") && !r.startsWith("src/app/(app)/dashboard/")) offenders.push(r);
-      if (text.includes("appointments/_components") && !r.startsWith("src/app/(app)/appointments/")) offenders.push(r);
+      // The retired appointments area (feedback Step 2) left no module for anyone to reach into.
+      if (text.includes("appointments/_components")) offenders.push(r);
     }
     expect(offenders).toEqual([]);
   });
