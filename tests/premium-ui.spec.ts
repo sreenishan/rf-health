@@ -61,9 +61,19 @@ test("the search API refuses anyone not signed in", async ({ request }) => {
 test("dashboard shows trends and the alerts summary", async ({ page }) => {
   await signInAsAdmin(page);
   await page.goto("/dashboard");
-  // Either a list of alerts or the all-clear line, never neither.
-  await expect(page.getByRole("heading", { name: "Needs Attention" }).or(page.getByText("All clear."))).toBeVisible();
-  // Three stat cards carry a 7-day sparkline (the Appointments card went with patient appointments, Step 2).
+  // Minimal layout (24 Nov 2026): the alerts are the Needs attention strip and Needs Attention in full, both
+  // shown exactly while something is flagged (no all-clear line any more: nothing flagged, nothing shown).
+  const strip = page.locator("[data-attention-strip]");
+  const alerts = page.getByRole("heading", { name: "Needs Attention", exact: true });
+  await expect(page.getByRole("heading", { level: 1, name: "Hospital Dashboard" })).toBeVisible();
+  if ((await strip.count()) > 0) {
+    await expect(strip).toBeVisible();
+    await expect(alerts).toBeVisible();
+  } else {
+    await expect(alerts).toHaveCount(0);
+  }
+  // Three stat cards carry a 7-day sparkline (the Appointments card went with patient appointments, Step 2), on Analytics.
+  await page.goto("/dashboard?tab=analytics");
   await expect(page.getByRole("img", { name: /last 7 days/ })).toHaveCount(3);
 });
 

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { LANDING, NAV_BY_ROLE, canAccess, landingFor } from "../src/lib/access";
+import { LANDING, NAV_BY_ROLE, canAccess, landingFor, navFor } from "../src/lib/access";
 import { fillRemainingRequired, pageShown, panel, rx } from "./support/ui";
 import {
   RUN,
@@ -21,18 +21,27 @@ import { releaseReport } from "./support/lab-release";
  *     doctor's menu as "Dashboard"; every other role's landing and menu are
  *     unchanged. Billing and the nurse are refused it; the administrator
  *     reads it (every consultant's patients: no consultant link).
- *  2. Each "Today at a glance" count equals the list it opens, for the
- *     doctor's own patients and for all consultants; the scope switch is a
- *     plain link and says which scope is on.
+ *  2. Each "Today at a glance" count (My Analytics) equals the list it opens,
+ *     for the doctor's own patients and for all consultants, and the four
+ *     headline cards equal those counts; the scope switch is a plain link,
+ *     keeps the tab and says which scope is on.
  *  3. A critical value before release names the test and the patient, never
  *     the value; once released it shows, and the result is listed to review.
- *     The consultation left unsigned is listed to sign.
+ *     The consultation left unsigned is listed to sign. Each is also in the
+ *     Needs attention strip, linking to its list, with the strip's counts
+ *     equal to the cards'.
  *  4. A round note a nurse entered on the doctor's behalf is listed to
  *     confirm, and leaves the list once a doctor confirms it on the chart.
- *  5. Schedule items open their own records.
- *  6. The 30-day figures equal Reports & MIS (and the Surgeries list) for the
- *     same dates.
- *  7. No sideways scroll at 390, 768, 1024, 1440 and 1920, in both scopes.
+ *  5. Schedule items (calendar and follow-ups on My Analytics, surgeries and
+ *     IPD patients on the Overview) open their own records.
+ *  6. The 30-day figures (My Analytics) equal Reports & MIS (and the Surgeries
+ *     list) for the same dates.
+ *  7. No sideways scroll at 390, 768, 1024, 1440 and 1920, in both scopes and
+ *     on both tabs.
+ *
+ * Minimal layout (owner request, 24 Nov 2026): banner ("Clinical Dashboard"),
+ * four cards, the Needs attention strip (only while something is pending),
+ * Overview | My Analytics (`?tab=analytics`), Quick access.
  *
  * WRITES DATA (one patient, one OPD visit, one blood sugar collected, entered
  * past the panic limit and released, one round note entered and confirmed on
@@ -54,11 +63,33 @@ function todayKey(): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-async function openDash(page: Page, scope: "mine" | "all") {
-  await page.goto(scope === "all" ? `${DASH}?scope=all` : DASH);
-  await pageShown(page);
-  await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible();
+type Tab = "overview" | "analytics";
+
+/** The dashboard's address for a scope and a tab, as the page builds it. */
+function dashUrl(scope: "mine" | "all", tab: Tab = "overview"): string {
+  const q = [tab === "analytics" ? "tab=analytics" : "", scope === "all" ? "scope=all" : ""].filter(Boolean).join("&");
+  return q ? `${DASH}?${q}` : DASH;
 }
+
+async function openDash(page: Page, scope: "mine" | "all", tab: Tab = "overview") {
+  await page.goto(dashUrl(scope, tab));
+  await pageShown(page);
+  await expect(page.getByRole("heading", { name: "Clinical Dashboard", level: 1 })).toBeVisible();
+  const views = page.getByRole("navigation", { name: "Dashboard views" });
+  await expect(views.getByRole("link", { name: tab === "analytics" ? "My Analytics" : "Overview" })).toHaveAttribute("aria-current", "page");
+}
+
+const kpi = (page: Page, name: string): Locator => page.locator(`a[data-kpi="${name}"]`);
+const kpiValue = async (page: Page, name: string) => num(await kpi(page, name).locator("[data-value]").textContent());
+const kpiPart = async (page: Page, part: string) => {
+  const el = page.locator(`[data-kpi-part="${part}"]`);
+  return (await el.count()) > 0 ? num(await el.textContent()) : 0;
+};
+/** The count in a Needs attention strip item ("2 critical results"), or 0 when the item (or the strip) is absent. */
+const stripCount = async (page: Page, key: string) => {
+  const el = page.locator(`[data-attention-strip] a[data-attention-item="${key}"]`);
+  return (await el.count()) > 0 ? num((await el.textContent())?.match(/(\d+)/)?.[1]) : 0;
+};
 
 const tile = (page: Page, figure: string): Locator => page.locator(`[data-figure="${figure}"]`);
 const tileValue = async (page: Page, figure: string) => num(await tile(page, figure).locator("[data-value]").textContent());
@@ -155,11 +186,11 @@ async function readSources(page: Page, consultant: { id: string; name: string } 
   return out;
 }
 
-/** The doctor login's consultant, as the dashboard names it, and its id (from the surgeries link). */
+/** The doctor login's consultant, as the dashboard names it, and its id (from the surgeries card's link). */
 async function myConsultant(page: Page): Promise<{ id: string; name: string }> {
   await openDash(page, "mine");
   const name = (await page.locator('[data-scope="mine"]').getAttribute("data-consultant")) ?? "";
-  const href = (await tile(page, "surgeries-today").getAttribute("href")) ?? "";
+  const href = (await kpi(page, "surgeries").getAttribute("href")) ?? "";
   const id = new URL(href, "http://x").searchParams.get("surgeon") ?? "";
   expect(name, "the doctor login is linked to a consultant").not.toBe("");
   expect(id).toMatch(/^\d+$/);
@@ -221,7 +252,24 @@ test("a doctor signs in to the dashboard, the first item of the menu", async ({ 
   const qi = hrefs.indexOf("/doctor");
   expect(di).toBeGreaterThanOrEqual(0);
   expect(qi).toBeGreaterThan(di);
-  for (const h of ["Today at a glance", "Needs my action", "My schedule", "My 30-day figures"])
+  // The landing is the Overview: the banner, the four cards, the two columns and Quick access.
+  await expect(page.getByRole("heading", { name: "Clinical Dashboard", level: 1 })).toBeVisible();
+  for (const k of ["opd", "surgeries", "results", "inpatients"]) await expect(kpi(page, k), k).toBeVisible();
+  for (const h of ["My IPD patients", "Surgeries today", "Recent activity"])
+    await expect(page.getByRole("heading", { name: h, exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Quick access", level: 2, exact: true })).toBeVisible();
+  // Needs my action holds the strip's lists: both, or neither when nothing is pending.
+  const pending = (await page.locator("[data-attention-strip]").count()) > 0;
+  await expect(page.getByRole("heading", { name: "Needs my action", level: 2, exact: true })).toHaveCount(pending ? 1 : 0);
+  // Quick access: the doctor's menu less this dashboard, every tile one the doctor opens.
+  const quick = await page.locator("[data-quick-access] a[data-quick]").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
+  expect(quick).toEqual(navFor("doctor").map((i) => i.href).filter((h) => h !== DASH));
+  for (const h of quick) expect(canAccess("doctor", h!), h!).toBe(true);
+  // My Analytics: the glance, the schedule and the 30-day figures, as before.
+  await page.getByRole("navigation", { name: "Dashboard views" }).getByRole("link", { name: "My Analytics" }).click();
+  await page.waitForURL((u) => u.pathname === DASH && u.searchParams.get("tab") === "analytics");
+  await pageShown(page);
+  for (const h of ["Today at a glance", "My schedule", "My 30-day figures"])
     await expect(page.getByRole("heading", { name: h, level: 2, exact: true })).toBeVisible();
 });
 
@@ -231,6 +279,7 @@ test("billing and the nurse are refused the dashboard; the administrator reads e
     await page.goto(DASH);
     await expect(page.getByRole("heading", { name: "No access to this screen" })).toBeVisible();
     await expect(page.locator("[data-figure]")).toHaveCount(0);
+    await expect(page.locator("[data-kpi]")).toHaveCount(0);
   }
   await signInAs(page, "admin");
   await page.goto(DASH);
@@ -255,20 +304,43 @@ test("the scope switch is a plain link and says which scope is on", async ({ pag
   await page.waitForURL((u) => u.pathname === DASH && u.searchParams.get("scope") === "all");
   await expect(page.getByRole("navigation", { name: "Whose patients" }).getByRole("link", { name: "All consultants" })).toHaveAttribute("aria-current", "page");
   await expect(page.locator('[data-scope="all"]')).toContainText("every consultant");
-  await expect(page.getByRole("heading", { name: "Needs action", level: 2, exact: true })).toBeVisible();
-  // No patient identifier in any link the page builds into its own address.
-  for (const href of await page.locator(`a[href^="${DASH}"]`).evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? "")))
-    expect(href).toMatch(/^\/doctor\/dashboard(\?scope=all)?$/);
+  // "Needs action" (all consultants' wording) heads the strip's lists while anything is pending.
+  const pending = (await page.locator("[data-attention-strip]").count()) > 0;
+  await expect(page.getByRole("heading", { name: "Needs action", level: 2, exact: true })).toHaveCount(pending ? 1 : 0);
+  // The switch keeps the tab: on My Analytics it links the same scopes on My Analytics.
+  await openDash(page, "all", "analytics");
+  const nav2 = page.getByRole("navigation", { name: "Whose patients" });
+  await expect(nav2.getByRole("link", { name: "My patients" })).toHaveAttribute("href", `${DASH}?tab=analytics`);
+  await expect(nav2.getByRole("link", { name: "All consultants" })).toHaveAttribute("href", `${DASH}?tab=analytics&scope=all`);
+  // No patient identifier in any link the page builds into its own address: only the tab, the scope and a list's anchor.
+  for (const tab of ["overview", "analytics"] as const) {
+    await openDash(page, "all", tab);
+    for (const href of await page.locator(`a[href^="${DASH}"]`).evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? "")))
+      expect(href).toMatch(/^\/doctor\/dashboard(\?(tab=analytics|scope=all|tab=analytics&scope=all))?(#[a-z-]+)?$/);
+  }
 });
 
 for (const scope of ["mine", "all"] as const) {
   test(`today at a glance (${scope}): each count equals the list it opens`, async ({ page }) => {
     await signInAs(page, "doctor");
     const me = await myConsultant(page);
-    await openDash(page, scope);
+    await openDash(page, scope, "analytics");
     const shown = await readGlance(page);
     // Each count is a link to its list.
     for (const f of Object.keys(shown)) await expect(tile(page, f)).toHaveAttribute("href", /^\//);
+    // The headline cards say the same counts as the glance.
+    expect(await kpiValue(page, "opd"), "Today's OPD: seen and waiting").toBe(shown["opd-seen"] + shown["opd-waiting"]);
+    expect(await kpiPart(page, "opd-seen"), "Today's OPD: done").toBe(shown["opd-seen"]);
+    expect(await kpiPart(page, "opd-waiting"), "Today's OPD: waiting").toBe(shown["opd-waiting"]);
+    expect(await kpiValue(page, "surgeries"), "Surgeries today").toBe(shown["surgeries-today"] + shown["surgeries-completed-today"]);
+    expect(await kpiPart(page, "surgeries-remaining"), "Surgeries today: remaining").toBe(shown["surgeries-today"]);
+    expect(await kpiPart(page, "surgeries-completed"), "Surgeries today: completed").toBe(shown["surgeries-completed-today"]);
+    expect(await kpiValue(page, "inpatients"), "My inpatients").toBe(shown["inpatients"]);
+    await expect(kpi(page, "opd")).toHaveAttribute("href", "/doctor");
+    await expect(kpi(page, "inpatients")).toHaveAttribute("href", "/doctor/inpatients");
+    // The Results card and the strip count the same results, and the same critical ones.
+    expect(await kpiValue(page, "results"), "Results to review, as the strip").toBe(await stripCount(page, "results"));
+    expect(await kpiPart(page, "critical"), "critical results, as the strip").toBe(await stripCount(page, "critical"));
     const listed = await readSources(page, scope === "mine" ? me : null);
     expect(shown).toEqual(listed);
   });
@@ -298,11 +370,15 @@ test("a critical value before release names the test and patient, never the valu
   encounterId = await openConsultation(page, patient.uhid, DEPARTMENT);
   await orderInvestigation(page, "lab", new RegExp(`^${rx(RBS)}\\s*·`));
 
-  // Opened and not signed: listed to sign, opening the consultation.
+  // Opened and not signed: listed to sign, opening the consultation, and named in the strip, which opens that list.
   await openDash(page, "mine");
   const consult = page.locator(`[data-item="consult-${encounterId}"]`);
   await expect(consult).toHaveAttribute("href", `/doctor/consult/${encounterId}`);
   await expect(consult).toContainText(patient.uhid);
+  const toSign = page.locator('[data-attention-strip] a[data-attention-item="unsigned"]');
+  await expect(toSign).toContainText(/\d+ consultations? to sign/);
+  await expect(toSign).toHaveAttribute("href", `${DASH}#unsigned-title`);
+  await expect(page.locator("#unsigned-title")).toBeVisible();
 
   await signInAs(page, "lab");
   const toCollect = panel(page, "Awaiting Collection").getByRole("row").filter({ hasText: patient.uhid }).filter({ hasText: RBS });
@@ -333,6 +409,11 @@ test("a critical value before release names the test and patient, never the valu
     // Nowhere else on the page either, and not yet a result to review.
     expect(await page.locator("main").innerText()).not.toMatch(/Blood Glucose, Random\s*37/);
     await expect(page.locator(`[data-item="lab-${orderId}"]`)).toHaveCount(0);
+    // The strip names it as a critical result and opens the Critical results list.
+    const strip = page.locator('[data-attention-strip] a[data-attention-item="critical"]');
+    await expect(strip).toContainText(/\d+ critical results?/);
+    await expect(strip).toHaveAttribute("href", `${dashUrl(scope)}#critical-title`);
+    await expect(page.locator("[data-attention-strip]")).not.toContainText(/\b37\b/);
   }
 
   // Released: the value shows, and the result is listed to review, opening the patient's investigations.
@@ -347,6 +428,10 @@ test("a critical value before release names the test and patient, never the valu
   await expect(review).toContainText(RBS);
   await expect(review).toContainText("1 critical");
   await expect(review).toHaveAttribute("href", `/patients/${patient.id}?tab=investigations`);
+  // The strip and the Results card count it; the card's critical line says so.
+  expect(await stripCount(page, "results")).toBeGreaterThan(0);
+  expect(await kpiValue(page, "results")).toBe(await stripCount(page, "results"));
+  expect(await kpiPart(page, "critical")).toBe(await stripCount(page, "critical"));
   await review.click();
   await page.waitForURL((u) => u.pathname === `/patients/${patient!.id}`);
   await pageShown(page);
@@ -389,6 +474,9 @@ test("a round note a nurse entered is listed to confirm, and leaves the list onc
     await expect(item, `${scope}: the note is listed to confirm`).toHaveCount(1);
     await expect(item).toHaveAttribute("href", `/doctor/inpatients/${admissionId}?notes=round`);
     await expect(item).toContainText("Awaiting confirmation");
+    const strip = page.locator('[data-attention-strip] a[data-attention-item="round-notes"]');
+    await expect(strip).toContainText(/\d+ round notes? to confirm/);
+    await expect(strip).toHaveAttribute("href", `${dashUrl(scope)}#round-notes-title`);
   }
 
   // Confirmed on the chart (the dashboard has no button of its own), then gone from the list.
@@ -408,12 +496,13 @@ test("schedule items open the right record", async ({ page }) => {
   await signInAs(page, "doctor");
   let opened = 0;
   for (const scope of ["mine", "all"] as const) {
-    await openDash(page, scope);
-    for (const [kind, pattern] of [
-      ["calendar-event", /^\/calendar\/(\d+)$/],
-      ["surgery", /^\/surgeries\/(\d+)$/],
-      ["follow-up", /^\/follow-ups\/(\d+)$/],
+    for (const [kind, pattern, tab] of [
+      ["calendar-event", /^\/calendar\/(\d+)$/, "analytics"],
+      ["surgery", /^\/surgeries\/(\d+)$/, "overview"],
+      ["follow-up", /^\/follow-ups\/(\d+)$/, "analytics"],
+      ["ipd", /^\/doctor\/inpatients\/(\d+)$/, "overview"],
     ] as const) {
+      await openDash(page, scope, tab);
       const item = page.locator(`[data-item^="${kind}-"]`).first();
       if ((await item.count()) === 0) continue;
       const id = ((await item.getAttribute("data-item")) ?? "").slice(kind.length + 1);
@@ -426,7 +515,6 @@ test("schedule items open the right record", async ({ page }) => {
       await pageShown(page);
       if (uhid) await expect(page.locator("main")).toContainText(uhid);
       opened++;
-      await openDash(page, scope);
     }
   }
   test.info().annotations.push({ type: "schedule", description: `${opened} schedule items opened` });
@@ -453,7 +541,7 @@ async function figures(page: Page) {
 test("the 30-day figures equal Reports & MIS and the Surgeries list for the same dates", async ({ page }) => {
   await signInAs(page, "doctor");
   const me = await myConsultant(page);
-  await openDash(page, "mine");
+  await openDash(page, "mine", "analytics");
   const mine = await figures(page);
   const surgeriesHref = (await tile(page, "surgeries-30").getAttribute("href")) ?? "";
   const u = new URL(surgeriesHref, "http://x");
@@ -467,7 +555,7 @@ test("the 30-day figures equal Reports & MIS and the Surgeries list for the same
   await pageShown(page);
   expect(await currentChip(page, "Surgery lists"), "my surgeries completed").toBe(mine["surgeries-30"]);
 
-  await openDash(page, "all");
+  await openDash(page, "all", "analytics");
   const all = await figures(page);
   await page.goto(`/surgeries?tab=completed&from=${from}&to=${to}`);
   await pageShown(page);
@@ -496,7 +584,7 @@ test("the 30-day figures equal Reports & MIS and the Surgeries list for the same
   await pageShown(page);
   expect(await tileValue(page, "surgeries-completed"), "the administrator's dashboard: surgeries completed").toBe(all["surgeries-30"]);
   // The administrator reads the doctor's dashboard as every consultant's, and its tiles open Reports.
-  await page.goto(DASH);
+  await page.goto(`${DASH}?tab=analytics`);
   await pageShown(page);
   expect(await figures(page)).toEqual(all);
   await expect(tile(page, "seen-30")).toHaveAttribute("href", `/reports?from=${from}&to=${to}`);
@@ -504,17 +592,20 @@ test("the 30-day figures equal Reports & MIS and the Surgeries list for the same
 
 /* ── 7 · No sideways scroll ─────────────────────────────────────────────── */
 
-test("no page-level horizontal scroll at 390, 768, 1024, 1440 and 1920, in both scopes", async ({ page }) => {
+test("no page-level horizontal scroll at 375, 390, 768, 1024, 1366, 1440 and 1920, in both scopes and on both tabs", async ({ page }) => {
+  test.setTimeout(240_000);
   await signInAs(page, "doctor");
-  for (const width of [390, 768, 1024, 1440, 1920]) {
+  for (const width of [375, 390, 768, 1024, 1366, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     for (const scope of ["mine", "all"] as const) {
-      await openDash(page, scope);
-      const { scroll, client } = await page.evaluate(() => ({
-        scroll: document.documentElement.scrollWidth,
-        client: document.documentElement.clientWidth,
-      }));
-      expect(scroll, `${width}px, ${scope}: no sideways scroll`).toBeLessThanOrEqual(client);
+      for (const tab of ["overview", "analytics"] as const) {
+        await openDash(page, scope, tab);
+        const { scroll, client } = await page.evaluate(() => ({
+          scroll: document.documentElement.scrollWidth,
+          client: document.documentElement.clientWidth,
+        }));
+        expect(scroll, `${width}px, ${scope}, ${tab}: no sideways scroll`).toBeLessThanOrEqual(client);
+      }
     }
   }
 });
