@@ -29,6 +29,7 @@ import {
   startDischarge,
 } from "./support/ui";
 import { submitClaim } from "./support/submit-claim";
+import { draftAndSignSummary } from "./support/a-discharge";
 
 /**
  * Owner decision, 20 Oct 2026: Enter never submits a consequential form.
@@ -54,9 +55,10 @@ import { submitClaim } from "./support/submit-claim";
  * Surgery, Reschedule Surgery, Receive Batch and discharge tests press Enter
  * there.
  *
- * The discharge summary draws no one-line field today (a list and boxes, where
- * Enter sends nothing), so its test adds a text field and a date field to the
- * form, as a summary field would be drawn, and presses Enter in those.
+ * Since step 3 the discharge summary is drafted on its own page (its one-line
+ * fields are pressed there) and the chart's discharge form is Complete
+ * Discharge alone, so its test adds a text field and a date field to that
+ * form, as a field would be drawn, and presses Enter in those.
  *
  * The rule over every form in the source is tests/no-implicit-submit.spec.ts.
  * The consultation note's own test is tests/note-enter-key.spec.ts.
@@ -648,10 +650,10 @@ test("change consultant: Enter in the note hands nothing over; Change Consultant
 const roundForm = (page: Page) => page.locator("form").filter({ has: page.getByRole("button", { name: "Save Round Note" }) });
 /** The signed round notes on the chart. */
 const roundNotes = (page: Page) => page.getByRole("heading", { level: 3, name: "Ward Round Note", exact: true });
-/** The discharge form on the doctor's inpatient chart. */
-const dischargeForm = (page: Page) => page.locator('form:has(select[name="dischargeType"])');
-/** The signed discharge summary on the chart. */
-const dischargeSummary = (page: Page) => page.getByRole("heading", { level: 3, name: "Discharge Summary", exact: true });
+/** The discharge form on the doctor's inpatient chart: Complete Discharge alone since step 3. */
+const dischargeForm = (page: Page) => page.locator("form").filter({ has: page.locator("button", { hasText: "Complete Discharge" }) });
+/** The chart's panel once the stay is discharged. */
+const discharged = (page: Page) => page.getByRole("heading", { name: "Discharged", exact: true });
 
 test("ward round note: Enter in an examination field signs nothing; Save Round Note signs it", async ({ page }) => {
   const { admissionId } = await admittedStay(
@@ -690,45 +692,66 @@ test("ward round note: Enter in an examination field signs nothing; Save Round N
   await expect(roundNotes(page)).toHaveCount(1);
 });
 
-test("discharge: Enter in a one-line field of the summary discharges no one; Complete Discharge discharges", async ({ page }) => {
+test("discharge: Enter in a one-line field of the summary saves nothing; Enter on the discharge form discharges no one; Complete Discharge discharges", async ({ page }) => {
   const { admissionId } = await admittedStay(
     page,
     person("Pushpavalli Natarajan", "Female", "68", "No. 4, Kovil Street, Kodambakkam, Chennai 600024")
   );
   await signInAs(page, "doctor");
   const here = `/doctor/inpatients/${admissionId}`;
+
+  // Step 3: the summary is drafted on its own page. Enter in one of its
+  // one-line fields saves no draft.
+  const summaryPath = `/summaries/${admissionId}`;
+  await open(page, summaryPath);
+  const draft = page.locator("form").filter({ has: page.getByRole("button", { name: "Save Draft" }) });
+  await expectGuarded(draft, "Save Draft");
+  await draft.locator('select[name="f_dischargeType"]').selectOption("normal");
+  await draft.locator('textarea[name="f_finalDiagnosis"]').fill("Urinary tract infection, resolved.");
+  const cause = draft.locator('input[name="f_deathUnderlyingCause"]');
+  await cause.fill("Not applicable");
+  await enterSendsNothing(page, cause, "a one-line field of the summary draft");
+  const followUp = draft.locator('input[name="f_followUpDate"]');
+  await followUp.fill(dayAhead(7));
+  await enterSendsNothing(page, followUp, "the follow-up date of the summary draft");
+  // From the server: no draft saved.
+  await page.evaluate(() => sessionStorage.clear());
+  await open(page, summaryPath);
+  await expect(panel(page, /^Start the Discharge Summary$/), "no draft saved").toHaveCount(1);
+
+  // Drafted and signed by its buttons, so the chart offers the discharge.
+  await draftAndSignSummary(page, Number(admissionId), {
+    finalDiagnosis: "Urinary tract infection, resolved.",
+    courseInHospital: "Intravenous antibiotics for three days, then oral; afebrile from day 2.",
+    conditionAtDischarge: "Recovered, afebrile and ambulant.",
+  });
+
   await open(page, here);
   const form = dischargeForm(page);
   await expectGuarded(form, "Complete Discharge");
-  const fill = async () => {
-    // The form sits behind "Start discharge" (D-43); after the reload below it
-    // opens itself with the draft put back, and this leaves it open.
-    await startDischarge(page);
-    await form.locator('select[name="dischargeType"]').selectOption({ index: 1 });
-    await fillRemainingRequired(form, "Recovered, afebrile and ambulant.");
-  };
-  await fill();
-  // The summary's own fields are a list and boxes, where Enter sends nothing.
-  // Without the guard, Enter in a one-line field of the form presses Complete
-  // Discharge (in a date field even past the disabled default button).
+  // The form sits behind "Start discharge" (D-43).
+  await startDischarge(page);
+  // The discharge form is the button alone: without the guard, Enter in a
+  // one-line field of the form presses Complete Discharge (in a date field
+  // even past the disabled default button).
   const text = await addOneLineField(form, "text");
   await text.fill("Review in the medical OPD after one week");
-  await enterSendsNothing(page, text, "a one-line field of the summary");
+  await enterSendsNothing(page, text, "a one-line field of the discharge form");
   const date = await addOneLineField(form, "date");
   await date.fill(dayAhead(7));
-  await enterSendsNothing(page, date, "a date field of the summary");
+  await enterSendsNothing(page, date, "a date field of the discharge form");
 
-  // From the server: still admitted, no summary signed.
+  // From the server: still admitted.
   await open(page, here);
   await expect(form, "the discharge is still to be completed").toHaveCount(1);
-  await expect(dischargeSummary(page), "no discharge summary").toHaveCount(0);
+  await expect(discharged(page), "not discharged").toHaveCount(0);
 
   // Complete Discharge, clicked, discharges as before.
-  await fill();
+  await startDischarge(page);
   await form.getByRole("button", { name: /Complete Discharge/ }).click();
   await page.waitForURL(/\/print\/discharge-summary\/\d+$/);
   await open(page, here);
-  await expect(dischargeSummary(page)).toHaveCount(1);
+  await expect(discharged(page)).toHaveCount(1);
   await expect(form, "nothing left to discharge").toHaveCount(0);
 });
 

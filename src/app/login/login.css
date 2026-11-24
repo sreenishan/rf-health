@@ -98,12 +98,13 @@
   70%, 100% { box-shadow: 0 0 0 7px rgb(18 161 80 / 0); }
 }
 
-/* Entrance: the content rises in once. */
-.login-rise { animation: login-rise 600ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
-.login-rise-delay { animation-delay: 120ms; }
+/* Entrance: the content fades in once. Opacity only: a moving sign-in card
+   makes browsers (and assistive tooling) wait for the controls to settle. */
+.login-rise { animation: login-rise 450ms ease-out both; }
+.login-rise-delay { animation-delay: 100ms; }
 @keyframes login-rise {
-  from { opacity: 0; transform: translate3d(0, 10px, 0); }
-  to { opacity: 1; transform: none; }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {

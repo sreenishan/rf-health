@@ -33,7 +33,8 @@ const read = (rel: string) => fs.readFileSync(path.join(REPO, rel), "utf8").repl
 const APP = "src/app/(app)";
 const ARRIVAL = `${APP}/emergency/new/page.tsx`;
 const INTAKE_UI = `${APP}/emergency/_components/intake-ui.tsx`;
-const SCHEDULING_UI = `${APP}/appointments/_lib/scheduling-ui.tsx`;
+// The shared scheduling pieces moved out of the retired appointments folder (feedback Step 2).
+const SCHEDULING_UI = "src/components/scheduling-ui.tsx";
 
 /** Every .ts and .tsx file under src/, as [path, source]. */
 function sources(dir = "src"): [string, string][] {
@@ -46,7 +47,7 @@ function sources(dir = "src"): [string, string][] {
 
 test("Casualty Arrival ends on the shared FormFooter; the scheduling layer keeps no dead pieces", () => {
   const arrival = read(ARRIVAL);
-  expect(arrival).toContain('import { FormFooter, PatientPicker } from "../../appointments/_lib/scheduling-ui";');
+  expect(arrival).toContain('import { FormFooter, PatientPicker } from "@/components/scheduling-ui";');
   expect(arrival).toMatch(/<FormFooter\s+action=\{\s*<SubmitButton size="lg" className="w-full sm:w-auto">/);
   expect(arrival).not.toContain("ArrivalFooter");
   expect(read(INTAKE_UI), "the intake's own footer copy is gone").not.toMatch(/function ArrivalFooter\b/);
@@ -66,8 +67,8 @@ test("Casualty Arrival ends on the shared FormFooter; the scheduling layer keeps
 
 test("one way back: Waves 2 and 4 use the shared BackLink, with their words and addresses", () => {
   const backs: [string, string][] = [
-    [`${APP}/appointments/[id]/page.tsx`, '<BackLink href={withParams("/appointments", { date: iso })}>Back to Day Grid</BackLink>'],
-    [`${APP}/appointments/new/page.tsx`, '<BackLink href={withParams("/appointments", { date: iso })}>Back to Day Grid</BackLink>'],
+    // The appointment screens were retired (feedback Step 2); the Calendar's event screens use the same BackLink.
+    [`${APP}/calendar/new/page.tsx`, '<BackLink href="/calendar">Back to Calendar</BackLink>'],
     [`${APP}/patients/[id]/book-opd/page.tsx`, "<BackLink href={`/patients/${p.id}`}>Back to Patient Record</BackLink>"],
     [`${APP}/follow-ups/[id]/page.tsx`, '<BackLink href="/follow-ups">Back to Follow-ups</BackLink>'],
     [`${APP}/patients/new/page.tsx`, '<BackLink href="/patients">Back to Patients</BackLink>'],
@@ -83,7 +84,7 @@ test("one way back: Waves 2 and 4 use the shared BackLink, with their words and 
     expect(src, file).toContain(back);
   }
   // Waves 2, 3 and 4 draw no arrow link of their own: the arrow lives in BackLink.
-  const WAVES_2_TO_4 = /^src\/app\/\(app\)\/(patients|appointments\/(new|\[id\])|follow-ups|opd|account|emergency|nurse|doctor\/(consult|inpatients)|beds|admissions|surgeries)\//;
+  const WAVES_2_TO_4 = /^src\/app\/\(app\)\/(patients|calendar\/(new|\[id\])|follow-ups|opd|account|emergency|nurse|doctor\/(consult|inpatients)|beds|admissions|surgeries)\//;
   for (const [file, src] of sources("src/app")) {
     if (WAVES_2_TO_4.test(file)) expect(src, `${file}: no hand-built back arrow`).not.toMatch(/<ArrowLeft size=\{14\}/);
   }

@@ -126,10 +126,14 @@ test("the duplicate warning puts back the clerk's own tick; a fresh form is neve
 });
 
 // The demo seed records a registration consent for its patients too (richer demo data), so a seeded
-// patient now shows it, recorded by the front desk's login, like a patient registered on the screen.
+// patient now shows it, recorded by a front desk login, like a patient registered on the screen. The
+// seed (src/lib/seed/patient-details.ts) takes the first active front desk login it reads, without an
+// order, and since more front desk logins were seeded (src/lib/seed/index.ts) that is not always
+// Sujatha Kumari: any of the seeded front desk logins is the recorder.
+const SEEDED_FRONT_DESK = /by (Sujatha Kumari|Anjali Deshpande|Harish Kamath), version registration-v1/;
 test("a seeded patient shows its registration consent", async ({ page }) => {
   await asFrontDesk(page);
   await page.goto("/patients/1");
   await expect(page.locator("[data-consent-status]")).toContainText("Consent recorded");
-  await expect(page.locator("[data-consent-status]")).toContainText("Sujatha Kumari");
+  await expect(page.locator("[data-consent-status]")).toContainText(SEEDED_FRONT_DESK);
 });

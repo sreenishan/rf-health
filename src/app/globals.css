@@ -144,8 +144,9 @@
   --color-login-ink-2: #4a5b75;
   --color-login-ink-3: #7c8aa0;
   --color-login-line: #dde6f2;
-  --color-login-field: #c9d5e5;
-  --color-login-field-hover: #97a9c2;
+  /* Field edges keep the app's 3:1 non-text contrast (owner decision d, WCAG 1.4.11). */
+  --color-login-field: var(--color-brand-field);
+  --color-login-field-hover: var(--color-brand-field-hover);
   --color-login-blue: #1559c7;
   --color-login-blue-soft: #e6f0fd;
   --color-login-blue-border: #bcd4f7;

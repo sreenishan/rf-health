@@ -9,7 +9,6 @@ import {
   profileButtons,
   rx,
   selectField,
-  startDischarge,
   switchRole,
 } from "./support/ui";
 import { RUN, registerPatient } from "./support/journey";
@@ -22,9 +21,9 @@ import { RUN, registerPatient } from "./support/journey";
  *    investigations and the printed prescription, and on the bill exactly once.
  *    The signed note names the login that signed it, with that login's
  *    registration number, and the consultant of record separately.
- * 2. A doctor prescribes from the inpatient chart. The discharge form is not
- *    pre-filled with it: the drug is offered beside the form and goes into
- *    Discharge Medication only when the doctor adds it.
+ * 2. A doctor prescribes from the inpatient chart. The discharge summary's
+ *    draft is not pre-filled with it: the drug is offered beside the draft and
+ *    goes into Treatment Given only when the doctor adds it.
  *
  * WRITES DATA, like the demo journey: one OPD visit with an imaging order and a
  * signed note, and one prescription line on a seeded admission, per run. Reset
@@ -36,6 +35,9 @@ test.describe.configure({ mode: "serial" });
 /** Registered fresh by the first test, so the same-day visit rules never meet
  *  an open visit left by another spec or an earlier run. */
 let PATIENT_ID = "";
+
+/** A consultant label's first line, the name: a note such as "On leave today" may follow (Step 5d). */
+const firstLine = (text: string) => text.split(/\r?\n/)[0].trim();
 
 /** The doctor login's own name, read off its sign-in card ("<name>, Doctor"). */
 async function doctorLoginName(page: Page): Promise<string> {
@@ -75,13 +77,13 @@ test("an imaging order goes to Radiology, not the lab, is billed once, and the n
     expect(n, "consultants to book with").toBeGreaterThan(0);
     let chosen = rows.first();
     for (let i = 0; i < n; i++) {
-      const name = (await rows.nth(i).locator("label").first().innerText()).trim();
+      const name = firstLine(await rows.nth(i).locator("label").first().innerText());
       if (name !== doctorName) {
         chosen = rows.nth(i);
         break;
       }
     }
-    consultantName = (await chosen.locator("label").first().innerText()).trim();
+    consultantName = firstLine(await chosen.locator("label").first().innerText());
     await chosen.getByRole("radio").check();
     await page.getByRole("button", { name: "Book OPD Visit" }).click();
     await page.waitForURL(/\/opd$/);
@@ -194,9 +196,22 @@ test("a doctor prescribes from the inpatient chart, and its notes name their sig
   // The demo's doctor login signs its own consultant's seeded notes only, so
   // open a patient under that consultant.
   const own = page.getByRole("row").filter({ hasText: doctorName });
-  const chart = own.getByRole("link", { name: "Open Chart" }).first();
-  await expect(chart, "an admitted patient under the doctor login's consultant").toBeVisible();
-  await chart.click();
+  await expect(own.getByRole("link", { name: "Open Chart" }).first(), "an admitted patient under the doctor login's consultant").toBeVisible();
+  // One whose discharge summary is not started yet (the seed drafts or signs
+  // a few, hospital feedback step 3), so the draft starts empty.
+  const charts = await own
+    .getByRole("link", { name: "Open Chart" })
+    .evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).getAttribute("href") ?? ""));
+  let found = false;
+  for (const href of charts) {
+    await page.goto(href);
+    await pageShown(page);
+    if ((await panel(page, /^Discharge Summary$/).getByRole("link", { name: "Write Discharge Summary" }).count()) > 0) {
+      found = true;
+      break;
+    }
+  }
+  expect(found, "a stay under the doctor login's consultant with no discharge summary yet").toBe(true);
   await page.waitForURL(/\/doctor\/inpatients\/\d+$/);
   const chartUrl = page.url();
 
@@ -225,15 +240,18 @@ test("a doctor prescribes from the inpatient chart, and its notes name their sig
   await expect(notes.getByText(new RegExp(`^Signed by ${rx(doctorName)}`)).first()).toBeVisible();
 
   // Nothing is pre-filled into the discharge summary. The drug is offered beside
-  // the form and goes in only when the doctor adds it. (Not submitted: the
-  // seeded patient stays admitted.) The form sits behind "Start discharge" (D-43).
-  await startDischarge(page);
-  const discharge = panel(page, /^Discharge$/);
-  const medication = control(discharge, /^Discharge Medication/);
-  await expect(medication).toHaveValue("");
+  // the draft and goes in only when the doctor adds it. (Not saved: the seeded
+  // patient stays admitted.) The summary is drafted on its own page since step 3.
+  await panel(page, /^Discharge Summary$/).getByRole("link", { name: "Write Discharge Summary" }).click();
+  await page.waitForURL(/\/summaries\/\d+$/);
+  await pageShown(page);
+  const discharge = panel(page, /^Start the Discharge Summary$/);
+  const treatment = control(discharge, /^Treatment Given/);
+  await expect(treatment).toHaveValue("");
+  await expect(discharge.locator('input[name="f_medDrug_0"]'), "no take-home medicine filled in").toHaveValue("");
   await expect(control(discharge, /^Final Diagnosis/)).toHaveValue("");
   const line = discharge.getByRole("listitem").filter({ hasText: DRUG }).last();
   await expect(line).toContainText("during the stay");
-  await line.getByRole("button", { name: /^Add to Discharge Medication/ }).click();
-  await expect(medication).toHaveValue(/Tab\. Pantoprazole 40mg · 1 tab · 1-0-0 · 7 days/);
+  await line.getByRole("button", { name: /^Add to Treatment Given/ }).click();
+  await expect(treatment).toHaveValue(/Tab\. Pantoprazole 40mg · 1 tab · 1-0-0 · 7 days/);
 });

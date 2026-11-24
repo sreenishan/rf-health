@@ -32,10 +32,12 @@ const REPO = path.resolve(__dirname, "..");
 const read = (p: string) => fs.readFileSync(path.join(REPO, p), "utf8");
 
 const APP = "src/app/(app)";
-const APPOINTMENT = `${APP}/appointments/[id]/page.tsx`;
-const BOOK_APPOINTMENT = `${APP}/appointments/new/page.tsx`;
+// Patient appointments were retired (feedback Step 2, 17 Nov 2026): the Calendar's event screens took their place
+// in the front desk's menu, and the shared scheduling pieces moved to src/components.
+const CALENDAR_EVENT = `${APP}/calendar/[id]/page.tsx`;
+const ADD_EVENT = `${APP}/calendar/new/page.tsx`;
 const BOOK_OPD = `${APP}/patients/[id]/book-opd/page.tsx`;
-const SCHEDULING_UI = `${APP}/appointments/_lib/scheduling-ui.tsx`;
+const SCHEDULING_UI = "src/components/scheduling-ui.tsx";
 const REGISTER = `${APP}/patients/new/page.tsx`;
 const REGISTER_LIST = `${APP}/patients/page.tsx`;
 const RECORD = `${APP}/patients/[id]/page.tsx`;
@@ -59,7 +61,7 @@ test("one Notice: the booking refusals, the duplicate registration and the passw
   expect(shared).toMatch(/export function Notice\b/);
   expect(shared, "server-compatible").not.toMatch(/^\s*["']use client["']/);
   expect(read(SCHEDULING_UI), "no local copy left in scheduling-ui").not.toMatch(/function Notice\b/);
-  for (const file of [APPOINTMENT, BOOK_APPOINTMENT, BOOK_OPD, REGISTER, ACCOUNT]) {
+  for (const file of [CALENDAR_EVENT, BOOK_OPD, REGISTER, ACCOUNT]) {
     const src = read(file);
     expect(src, `${file} imports the shared Notice`).toContain('import { Notice } from "@/components/ui/notice";');
     // The hand-made warn callout with a 32px icon tile is gone.
@@ -72,8 +74,7 @@ test("one Notice: the booking refusals, the duplicate registration and the passw
 
 test("one way back: every detail screen that lost its page breadcrumb says it in the page header, the same way", () => {
   const backs: [string, string, string][] = [
-    [APPOINTMENT, "Back to Day Grid", 'href={withParams("/appointments", { date: iso })}'],
-    [BOOK_APPOINTMENT, "Back to Day Grid", 'href={withParams("/appointments", { date: iso })}'],
+    [ADD_EVENT, "Back to Calendar", 'href="/calendar"'],
     [BOOK_OPD, "Back to Patient Record", "href={`/patients/${p.id}`}"],
     [FOLLOW_UP, "Back to Follow-ups", 'href="/follow-ups"'],
     [REGISTER, "Back to Patients", 'href="/patients"'],
@@ -95,7 +96,7 @@ test("one way back: every detail screen that lost its page breadcrumb says it in
 });
 
 test("page header actions are one size, md, across the wave", () => {
-  for (const file of [APPOINTMENT, BOOK_APPOINTMENT, BOOK_OPD, FOLLOW_UP, REGISTER, REGISTER_LIST, OPD]) {
+  for (const file of [CALENDAR_EVENT, ADD_EVENT, BOOK_OPD, FOLLOW_UP, REGISTER, REGISTER_LIST, OPD]) {
     const src = read(file);
     expect(src, `${file}: no large page-header button`).not.toMatch(/buttonVariants\(\{[^}]*size: "lg"[^}]*\}\)/);
   }

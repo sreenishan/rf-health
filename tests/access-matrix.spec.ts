@@ -2,11 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 import { expect, test, type APIRequestContext, type APIResponse, type Browser, type BrowserContext } from "@playwright/test";
-import { ACTION_SCREENS, NAV_BY_ROLE, canAccess, canSearchPatients, landingFor, type Role } from "../src/lib/access";
+import { ACTION_SCREENS, NAV_BY_ROLE, canAccess, canSearchPatients, isSelfServicePath, landingFor, type Role } from "../src/lib/access";
 import { ACTION_ROLES, ADMIN_REFUSED, canAct, type ActionName } from "../src/lib/action-roles";
 import { MAX_ROW_ID } from "../src/lib/ids";
 import { REFUSAL_REPEAT_MS } from "../src/lib/security-events";
-import { RUN, registerPatient, signInAs } from "./support/journey";
+import { RUN, loginName, registerPatient, signInAs } from "./support/journey";
 
 /**
  * The access matrix, as a permanent regression (from the access-matrix probe
@@ -132,6 +132,17 @@ function sourceActions(): SourceAction[] {
   for (const file of fs.readdirSync(dir).filter((f) => f.endsWith(".ts"))) {
     const text = fs.readFileSync(path.join(dir, file), "utf8");
     const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+    // A file-level role list the role check names by its identifier (leave.ts, feedback Step 5d:
+    // `const EVERY_ROLE: Role[] = [...]`): read as its literal, so the check is still compared with ACTION_ROLES.
+    const roleLists = new Map<string, string>();
+    for (const st of sf.statements) {
+      if (!ts.isVariableStatement(st)) continue;
+      for (const d of st.declarationList.declarations) {
+        if (ts.isIdentifier(d.name) && d.initializer && ts.isArrayLiteralExpression(d.initializer)) {
+          roleLists.set(d.name.text, d.initializer.getText(sf).replace(/\s+/g, " "));
+        }
+      }
+    }
     for (const st of sf.statements) {
       const exported = (ts.canHaveModifiers(st) ? (ts.getModifiers(st) ?? []) : []).some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
       if (!exported) continue;
@@ -140,7 +151,8 @@ function sourceActions(): SourceAction[] {
         true
       );
       if (!ts.isFunctionDeclaration(st) || !st.name) continue;
-      const first = st.body?.statements[0]?.getText(sf).replace(/\s+/g, " ") ?? "";
+      const written = st.body?.statements[0]?.getText(sf).replace(/\s+/g, " ") ?? "";
+      const first = written.replace(/^((?:const \w+ = )?await authorize\()(\w+)(?=[,)])/, (all, head, id) => (roleLists.has(id) ? head + roleLists.get(id) : all));
       const m = /^(?:const \w+ = )?await authorize\(\[([^\]]*)\](?:, "(\w+)")?\);$/.exec(first);
       const roles = m ? [...m[1].matchAll(/"([a-z_]+)"/g)].map((r) => r[1]) : null;
       out.push({ name: st.name.text, file, roles, named: m?.[2] ?? null, first });
@@ -389,6 +401,49 @@ async function discoverIds(browser: Browser): Promise<void> {
   });
 }
 
+/* ── Module grants (hospital feedback step 5a) ───────────────────────────── */
+
+/**
+ * The administration modules each subject's login holds. A module is not a
+ * role (step 5a): an administrator's grant to one login opens a module's
+ * screens for that login only, so what a role may open also depends on the
+ * grants this database holds. They are read off the administrator's Module
+ * Access screen (each active grant has a "Revoke <module> from <login>"
+ * control), the module names from ADMIN_MODULE_LABEL in src/lib/modules.ts,
+ * and each role's login from its sign-in button (the login signInAs takes).
+ */
+const granted = new Map<Subject, string[]>();
+const modulesOf = (s: Subject): string[] => granted.get(s) ?? [];
+
+function moduleLabels(): Map<string, string> {
+  const text = fs.readFileSync(path.join(REPO, "src", "lib", "modules.ts"), "utf8");
+  const block = /export const ADMIN_MODULE_LABEL[^=]*=\s*\{([^}]*)\}/.exec(text)?.[1] ?? "";
+  const labels = new Map([...block.matchAll(/(\w+):\s*"([^"]+)"/g)].map((m) => [m[2], m[1]] as [string, string]));
+  expect(labels.size, "ADMIN_MODULE_LABEL in src/lib/modules.ts").toBeGreaterThan(0);
+  return labels;
+}
+
+async function discoverModules(browser: Browser): Promise<void> {
+  if (granted.size > 0) return;
+  const labels = moduleLabels();
+  const res = await send(req("admin"), "/module-access");
+  const body = (await res.text()).replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, "&");
+  await res.dispose();
+  const grants = [...body.matchAll(/aria-label="Revoke (.+?) from ([^"]+)"/g)].map((m) => ({ module: labels.get(m[1]), login: m[2] }));
+  for (const g of grants) expect(g.module, `a module named on the Module Access screen`).toBeTruthy();
+  const ctx = await browser.newContext({ baseURL: baseURL() });
+  const page = await ctx.newPage();
+  for (const role of ROLES) {
+    const name = await loginName(page, role);
+    granted.set(role, [...new Set(grants.filter((g) => g.login === name).map((g) => g.module!))]);
+  }
+  await ctx.close();
+  test.info().annotations.push({
+    type: "modules",
+    description: ROLES.filter((r) => modulesOf(r).length > 0).map((r) => `${r}: ${modulesOf(r).join(", ")}`).join("; ") || "no grants",
+  });
+}
+
 const concrete = (route: string) => (isDynamic(route) ? ids.get(route)!.path : route);
 const realRow = (route: string) => !isDynamic(route) || ids.get(route)!.real;
 
@@ -407,11 +462,15 @@ test("every server action starts with its role check, ACTION_ROLES is an exact c
       [...a.roles!].sort()
     );
     // D-09: the role check refuses the administrator an action that names itself
-    // there and is in ADMIN_REFUSED; every listed action does, and no other.
+    // there and is in ADMIN_REFUSED; every listed action does. An action may name
+    // only itself: authorize() refuses the administrator by ADMIN_REFUSED alone, so
+    // a self-name outside it (the Step 4 ward stock actions and the Step 5
+    // administration actions name themselves for the refusal's event) refuses
+    // nobody more; canAct("admin", ...) below proves the administrator keeps them.
     const refused = ADMIN_REFUSED.has(a.name as ActionName);
-    expect(a.named, `${a.name}: authorize() ${refused ? "names it (ADMIN_REFUSED)" : "names no action (not in ADMIN_REFUSED)"}`).toBe(
-      refused ? a.name : null
-    );
+    if (refused) expect(a.named, `${a.name}: authorize() names it (ADMIN_REFUSED)`).toBe(a.name);
+    else expect([null, a.name], `${a.name}: authorize() names no action, or only itself (not in ADMIN_REFUSED)`).toContain(a.named);
+    expect(canAct("admin", a.name as ActionName), `${a.name}: the administrator ${refused ? "is refused it" : "keeps it"}`).toBe(!refused);
   }
   expect(Object.keys(ACTION_ROLES).sort(), "every ACTION_ROLES entry is an action").toEqual(checked.map((a) => a.name).sort());
   // No admin-only action is refused to the administrator.
@@ -543,11 +602,21 @@ function expectedScreen(s: Subject, route: string): string {
   if (route === "/not-initialised") return "login";
   if (s === SIGNED_OUT) return "login";
   if (route === "/") return `elsewhere:${landingFor(s)}`;
-  return canAccess(s, concrete(route)) ? "allowed" : "no-access";
+  return canAccess(s, concrete(route), modulesOf(s)) ? "allowed" : "no-access";
 }
+
+/**
+ * A self-service record (a leave request, a staff request: step 5d and 5e)
+ * opens only for the people it involves (the staff member, whoever applied
+ * for them, their managers, an approver); for any other login the page
+ * answers "not found" (PR #48, #49), so a role that may open the screen may
+ * still be answered "not found" for a record that is not its own.
+ */
+const othersRecord = (s: Subject, route: string) => s !== SIGNED_OUT && isDynamic(route) && isSelfServicePath(concrete(route));
 
 test("every page route x every role and signed out: what the role may open renders, anything else is refused with no patient data", async ({ browser }) => {
   await discoverIds(browser);
+  await discoverModules(browser);
   const { screens } = pageRoutes();
   expect(screens.length).toBeGreaterThan(50);
   const pairs = SUBJECTS.flatMap((s) => screens.map((route) => ({ s, route })));
@@ -557,7 +626,7 @@ test("every page route x every role and signed out: what the role may open rende
     const want = expectedScreen(s, route);
     const got = seen[i];
     // A route with no row to link to is probed with an id no row has: the guard lets the role through to "not found".
-    const ok = got.verdict === want || (want === "allowed" && !realRow(route) && got.verdict === "not-found");
+    const ok = got.verdict === want || (want === "allowed" && (!realRow(route) || othersRecord(s, route)) && got.verdict === "not-found");
     const leak = (got.verdict === "no-access" || got.verdict === "login") && got.uhids > 0;
     if (!ok || leak) wrong.push(`${s} ${concrete(route)}: expected ${want}, got ${got.verdict} [${got.status}]${leak ? ` with ${got.uhids} UHIDs` : ""}`);
   });
@@ -671,13 +740,14 @@ test("every API route x every role and signed out, every method", async ({ brows
 
 test("every printed document x every role and signed out: what canAccess allows prints (a bill: billing, insurance, administrator), anything else No access; signed out, sign-in", async ({ browser }) => {
   await discoverIds(browser);
+  await discoverModules(browser);
   const { prints } = pageRoutes();
   expect(prints.length).toBeGreaterThanOrEqual(5);
   const pairs = SUBJECTS.flatMap((s) => prints.map((route) => ({ s, route })));
   const seen = await pool(pairs, ({ s, route }) => getPage(req(s), concrete(route)));
   const wrong: string[] = [];
   pairs.forEach(({ s, route }, i) => {
-    const want = s === SIGNED_OUT ? "login" : !canAccess(s, concrete(route)) ? "no-access" : realRow(route) ? "allowed" : "not-found";
+    const want = s === SIGNED_OUT ? "login" : !canAccess(s, concrete(route), modulesOf(s)) ? "no-access" : realRow(route) ? "allowed" : "not-found";
     const got = seen[i];
     const leak = (got.verdict === "login" || got.verdict === "no-access") && got.uhids > 0;
     if (got.verdict !== want || leak) wrong.push(`${s} ${concrete(route)}: expected ${want}, got ${got.verdict} [${got.status}]${leak ? " with UHIDs" : ""}`);

@@ -110,30 +110,30 @@ test("with demo mode off, one-click sign-in is gone and refused", async ({ page,
 });
 
 test("server actions refuse a role even on a screen it can open", async ({ page, context, browser }) => {
-  // A doctor can view the appointment book, but booking is front-desk work, and
-  // the booking form itself is not shown to a doctor. So the front desk opens
-  // the form, then this browser signs in as the doctor (in another tab, which
-  // replaces the session), and the stale form is sent as the doctor.
+  // The front desk reads the Calendar, but adding an event is a doctor's (feedback Step 2, 17 Nov 2026; it replaced
+  // the appointment book this test used to send), and the Add Event form itself is not shown to the front desk. So
+  // the doctor opens the form, then this browser signs in as the front desk (in another tab, which replaces the
+  // session), and the stale form is sent as the front desk.
   const frontDesk = await ensurePassword(browser, "sujatha");
   const doctor = await ensurePassword(browser, "ramesh");
-  await signInWithPassword(page, "sujatha", frontDesk);
-  await page.waitForURL(/\/opd$/);
+  await signInWithPassword(page, "ramesh", doctor);
+  // A doctor lands on the doctor's dashboard (owner approval, 15 Nov 2026).
+  await page.waitForURL(/\/doctor\/dashboard$/);
   const d = new Date();
   d.setDate(d.getDate() + 6);
   const pad = (n: number) => String(n).padStart(2, "0");
   const date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  await page.goto(`/appointments/new?date=${date}&consultantId=1&slot=12:30&patientId=3`);
-  await page.locator('[name="reason"]').fill("Follow-up review");
+  await page.goto(`/calendar/new?date=${date}&type=meeting&start=12:30&end=13:00`);
+  await page.locator('[name="title"]').fill("Department review meeting");
 
   const other = await context.newPage();
-  await signInWithPassword(other, "ramesh", doctor);
-  // A doctor lands on the doctor's dashboard (owner approval, 15 Nov 2026).
-  await other.waitForURL(/\/doctor\/dashboard$/);
+  await signInWithPassword(other, "sujatha", frontDesk);
+  await other.waitForURL(/\/opd$/);
   await other.close();
 
-  await page.getByRole("button", { name: "Book Slot" }).click();
+  await page.getByRole("button", { name: "Add Event" }).click();
   await expect(page.getByText("Your role does not allow that action.")).toBeVisible();
-  expect(page.url()).not.toMatch(/booked=\d+/);
+  expect(page.url()).not.toMatch(/\/calendar\/\d+/);
 });
 
 test("a disabled account cannot sign in, and its open session ends", async ({ page, browser }) => {

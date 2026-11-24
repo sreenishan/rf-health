@@ -10,18 +10,18 @@ import { pageShown } from "./support/ui";
  * record (/follow-ups, /follow-ups/[id]) and My Account (/account) on the
  * shared design system, plus the owner-approved items that live on them.
  *
- *  UI-28  The OPD Queue says how many of today's appointments are still to
- *         arrive ("Expected by appointment today: N still to arrive") and
- *         links to that list; with nobody arrived yet, the empty state reads
- *         "No one has arrived for OPD yet today" and offers checking them in
- *         first. The count is the Appointments list's "To arrive" count.
+ *  UI-28  Retired with patient appointments (hospital feedback Step 2, 17 Nov
+ *         2026): the OPD Queue no longer counts appointments still to arrive
+ *         or offers checking them in. What stays: with nobody arrived yet,
+ *         the empty state reads "No one has arrived for OPD yet today".
  *  D-54   (UI-46, approved A) OPD Queue, the front desk's landing, heads its
  *         menu. Order only: the same items, labels and icons, and every
  *         role's access exactly as before.
  *  D-50   (UI-49, approved A) Buttons in Title Case on these screens ("Clear
  *         Filters", "Show All Follow-ups", "Open OPD Queue" (D-42: the
- *         doctor's queue is "OPD Queue"; it was "Open My Queue"), "Open
- *         Appointments", "Find Existing Patient"), and one Clear Filters at a
+ *         doctor's queue is "OPD Queue"; it was "Open My Queue"), "Find
+ *         Existing Patient"; "Open Appointments" went with the appointment
+ *         screens in Step 2), and one Clear Filters at a
  *         time on the follow-up list: the empty state's when nothing matches
  *         (UI-49: "Clear filters" twice), the filter row's while rows show.
  *  The redesign  What the new look must keep: the OPD Queue's figures are the
@@ -42,17 +42,18 @@ const read = (p: string) => fs.readFileSync(path.join(REPO, p), "utf8");
 const OPD = "src/app/(app)/opd/page.tsx";
 const FOLLOW_UPS = "src/app/(app)/follow-ups/page.tsx";
 const EXPECTED = "src/app/(app)/opd/_lib/expected.ts";
-const LIST_VIEW = "src/app/(app)/appointments/_lib/list-view.tsx";
-const TO_ARRIVE = "/appointments?view=list&status=awaiting";
 
 /* ── D-54 (UI-46): OPD Queue first in the front desk's menu ──────────────── */
 
 test.describe("D-54: OPD Queue heads the front desk's menu", () => {
-  /** The front desk's menu before D-54, in its old order (src/lib/access.ts at 63fac28). */
+  /**
+   * The front desk's menu before D-54, in its old order (src/lib/access.ts at 63fac28), with Appointments
+   * replaced in place by Calendar (hospital feedback Step 2, 17 Nov 2026: patient appointments retired).
+   */
   const BEFORE = [
     "/patients",
     "/patients/new",
-    "/appointments",
+    "/calendar",
     "/follow-ups",
     "/emergency",
     "/opd",
@@ -101,7 +102,7 @@ test.describe("D-54: OPD Queue heads the front desk's menu", () => {
 test.describe("D-50: the wording fixes on the follow-up list and the OPD Queue", () => {
   test("the source: Title Case button labels; the old casings are gone", () => {
     const list = read(FOLLOW_UPS);
-    for (const label of ["Clear Filters", "Show All Follow-ups", "Open OPD Queue", "Open Appointments"]) {
+    for (const label of ["Clear Filters", "Show All Follow-ups", "Open OPD Queue"]) {
       expect(list, label).toContain(label);
     }
     expect(list).not.toMatch(/Clear filters|Show all follow-ups|Open my queue|Open My Queue|Open appointments/);
@@ -133,51 +134,25 @@ test.describe("D-50: the wording fixes on the follow-up list and the OPD Queue",
   });
 });
 
-/* ── UI-28: expected by appointment today ────────────────────────────────── */
+/* ── UI-28: retired with patient appointments (Step 2) ─────────────────── */
 
-test.describe("UI-28: today's appointments still to arrive, on the OPD Queue", () => {
-  test("the source: counted as the list's To arrive chip counts, linked to that list, and the empty state's wording", () => {
-    const expected = read(EXPECTED);
-    expect(expected).toContain(`export const TO_ARRIVE_HREF = "${TO_ARRIVE}";`);
-    // The same statuses and the same day as the list's chip (local midnight to the next).
-    expect(expected).toContain("inArray(appointment.status, [...AWAITING])");
-    expect(expected).toMatch(/gte\(appointment\.slotAt, from\), lt\(appointment\.slotAt, addDays\(from, 1\)\)/);
-    expect(read(LIST_VIEW)).toContain('awaiting: { label: "To arrive", statuses: AWAITING }');
-
+test.describe("UI-28: the OPD Queue's appointment line is retired; its empty state stays", () => {
+  test("the source: no appointment count or check-in link on the OPD Queue, the empty state's wording kept", () => {
+    expect(fs.existsSync(path.join(REPO, EXPECTED)), "the expected-by-appointment query is gone").toBe(false);
     const opd = read(OPD);
-    expect(opd).toContain("Expected by appointment today:");
-    expect(opd).toContain("still to arrive");
+    expect(opd).not.toContain("Expected by appointment today");
+    expect(opd).not.toContain("Check In Appointments");
+    expect(opd).not.toContain('"/appointments');
     expect(opd).toContain('title="No one has arrived for OPD yet today"');
-    expect(opd).toMatch(/Check In Appointments \(\{expected\.toLocaleString\("en-IN"\)\}\)/);
-    // Only for a role that opens the appointment list.
-    expect(opd).toContain('canAccess(user.role, "/appointments")');
   });
 
-  test("in the browser: the line's count is the list's To arrive count, and it opens that list", async ({ page }) => {
+  test("in the browser: no appointment line on the OPD Queue", async ({ page }) => {
     await signInAs(page, "front_desk");
-    await page.goto("/appointments?view=list");
-    await pageShown(page);
-    const chip = page.getByRole("navigation", { name: "Status" }).getByRole("link", { name: /^To arrive/ });
-    const toArrive = Number((await chip.innerText()).replace(/\D/g, ""));
-
     await page.goto("/opd");
     await pageShown(page);
-    const line = page.locator("[data-expected-today]");
-    if (toArrive === 0) {
-      await expect(line, "nothing still to arrive: no line").toHaveCount(0);
-      return;
-    }
-    await expect(line).toHaveAttribute("data-expected-today", String(toArrive));
-    await expect(line).toHaveText(`Expected by appointment today: ${toArrive.toLocaleString("en-IN")} still to arrive`);
-    const region = page.getByRole("region", { name: "Expected by appointment today" });
-    const open = region.getByRole("link", { name: "Check in appointments" });
-    await expect(open).toHaveAttribute("href", TO_ARRIVE);
-    await open.click();
-    await page.waitForURL((url) => url.pathname === "/appointments" && url.searchParams.get("status") === "awaiting");
-    await expect(page.getByRole("navigation", { name: "Status" }).getByRole("link", { name: /^To arrive/ })).toHaveAttribute(
-      "aria-current",
-      "page"
-    );
+    await expect(page.locator("[data-expected-today]")).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Expected by appointment today" })).toHaveCount(0);
+    await expect(page.locator('#main-content a[href^="/appointments"]')).toHaveCount(0);
   });
 });
 
@@ -242,7 +217,7 @@ test.describe("the redesign keeps every hook and uses the shared set", () => {
     const tabs = page.getByRole("navigation", { name: "Follow-up tabs" });
     const links = tabs.getByRole("link");
     await expect(links).toHaveCount(5);
-    for (const [i, label] of ["Overdue", "Due this week", "Upcoming", "Booked", "All"].entries()) {
+    for (const [i, label] of ["Overdue", "Due this week", "Upcoming", "Attended", "All"].entries()) {
       await expect(links.nth(i)).toHaveText(new RegExp(`^${label}\\s*[\\d,]+$`));
     }
     await expect(tabs.getByRole("link", { name: /^All/ })).toHaveAttribute("aria-current", "page");

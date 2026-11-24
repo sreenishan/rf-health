@@ -1,12 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 import { confirmVoidBill, generateFinalBill } from "./support/final-bill";
-import { bookLatestFreeSlot, loginName, signInAs } from "./support/journey";
+import { loginName, signInAs } from "./support/journey";
 import { pageShown, pickProfile } from "./support/ui";
 
 /**
- * Audited corrections: patient details, a reschedule, a note addendum and a
+ * Audited corrections: patient details, a note addendum and a
  * voided-then-reissued bill, each checked on the record's own history and on
- * the administrator's Audit Log. The addendum is the doctor's and the void the
+ * the administrator's Audit Log. (The appointment reschedule went with patient
+ * appointments, retired in feedback Step 2, 17 Nov 2026.) The addendum is the doctor's and the void the
  * billing desk's (D-09: the administrator authors neither).
  *
  * WRITES DATA, like the demo journey: reset the demo afterwards.
@@ -18,13 +19,6 @@ async function asAdmin(page: Page) {
   await page.goto("/login");
   await pickProfile(page, /, Administrator$/);
   await page.waitForURL(/\/dashboard/);
-}
-
-function isoIn(days: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 test("patient details: edit with a reason, visible on the record's history", async ({ page }) => {
@@ -45,87 +39,6 @@ test("patient details: edit with a reason, visible on the record's history", asy
   await expect(entry).toContainText(before);
   await expect(entry).toContainText(next);
   await expect(entry).toContainText("Patient provided updated details");
-});
-
-/** A seeded patient (the one the details test edits), booked when tomorrow has no appointment to move. */
-const SEEDED_PATIENT = "2";
-
-/**
- * Tomorrow's first appointment still awaiting the patient (Booked or
- * Confirmed: the ones that can be moved), read off the day grid; "" when
- * tomorrow has none. A booked tile links to its appointment and names its
- * status in its title; a free tile links to the booking form.
- */
-async function awaitingTomorrow(page: Page): Promise<string> {
-  await page.goto(`/appointments?date=${isoIn(1)}`);
-  await pageShown(page);
-  const tiles = await page
-    .locator('a[href^="/appointments/"][title]')
-    .evaluateAll((as) => as.map((a) => ({ href: a.getAttribute("href") ?? "", title: a.getAttribute("title") ?? "" })));
-  const tile = tiles.find((t) => /^\/appointments\/\d+$/.test(t.href) && / · (Booked|Confirmed) · /.test(t.title));
-  return tile ? tile.href.split("/").pop()! : "";
-}
-
-/** Book the seeded patient tomorrow with the consultant the booking form starts on. The new appointment's id. */
-async function bookTomorrow(page: Page): Promise<string> {
-  await page.goto(`/appointments/new?date=${isoIn(1)}&patientId=${SEEDED_PATIENT}`);
-  await pageShown(page);
-  const consultant = page.locator('form input[type="hidden"][name="consultantId"]');
-  await expect(consultant, "the booking form starts on a consultant").toHaveCount(1);
-  return bookLatestFreeSlot(page, isoIn(1), await consultant.inputValue(), SEEDED_PATIENT, "Review of blood test reports");
-}
-
-/** The appointment's consultant, as its Reschedule form starts. */
-async function consultantOf(page: Page, appointmentId: string): Promise<string> {
-  await page.goto(`/appointments/${appointmentId}`);
-  await pageShown(page);
-  return page.locator('select[name="consultantId"]').inputValue();
-}
-
-/**
- * A slot free with the consultant on `date`, as the booking form shows their
- * day: 12:45 while it is free, else the first free slot. `label` is the time
- * as the screens print it ("12:45 pm"). null when the form is not on that
- * consultant (their specialty takes no new bookings) or has no free slot.
- */
-async function freeSlot(page: Page, date: string, consultantId: string): Promise<{ value: string; label: string } | null> {
-  await page.goto(`/appointments/new?date=${date}&consultantId=${consultantId}&patientId=${SEEDED_PATIENT}`);
-  await pageShown(page);
-  const on = page.locator('form input[type="hidden"][name="consultantId"]');
-  if ((await on.count()) !== 1 || (await on.inputValue()) !== consultantId) return null;
-  const free = page.locator('input[name="slot"]:not([disabled])');
-  if ((await free.count()) === 0) return null;
-  const preferred = page.locator('input[name="slot"][value="12:45"]:not([disabled])');
-  const slot = (await preferred.count()) > 0 ? preferred : free.first();
-  const value = (await slot.getAttribute("value")) ?? "";
-  const label = (await slot.locator("xpath=..").locator(".tnum").innerText()).trim();
-  return { value, label };
-}
-
-test("appointment: reschedule to a free slot, recorded on its history", async ({ page }) => {
-  await asAdmin(page);
-  // Seeded appointments sit on fixed dates, so as the days pass tomorrow can
-  // have none to move: the test then books one itself. The slot it moves to,
-  // five days ahead with the same consultant, is one their day has free.
-  let appointmentId = await awaitingTomorrow(page);
-  let slot = appointmentId ? await freeSlot(page, isoIn(5), await consultantOf(page, appointmentId)) : null;
-  if (!slot) {
-    appointmentId = await bookTomorrow(page);
-    expect(appointmentId, "an appointment booked for tomorrow").not.toBe("");
-    slot = await freeSlot(page, isoIn(5), await consultantOf(page, appointmentId));
-  }
-  expect(slot, "a free slot five days ahead with the appointment's consultant").not.toBeNull();
-
-  await page.goto(`/appointments/${appointmentId}`);
-  await pageShown(page);
-  await page.locator('input[name="date"]').fill(isoIn(5));
-  await page.locator('select[name="slot"]').selectOption(slot!.value);
-  await page.locator('select[name="reason"]').last().selectOption("Patient requested another time");
-  await page.getByRole("button", { name: "Move Appointment" }).click();
-  await expect(page.getByText(/Appointment moved to/).first()).toBeVisible();
-  const history = page.locator("section").filter({ has: page.getByRole("heading", { name: "History" }) });
-  await expect(history).toContainText("Rescheduled");
-  await expect(history).toContainText(slot!.label);
 });
 
 test("clinical note: a signed addendum appears beneath the unchanged note", async ({ page }) => {
@@ -179,7 +92,7 @@ test("bill: void with a reason, then reissue as a revision", async ({ page }) =>
 test("audit log: the administrator sees every correction", async ({ page }) => {
   await asAdmin(page);
   await page.goto("/audit");
-  for (const kind of ["Updated", "Rescheduled", "Addendum", "Voided"]) {
+  for (const kind of ["Updated", "Addendum", "Voided"]) {
     await expect(page.getByRole("table").getByText(kind, { exact: true }).first()).toBeVisible();
   }
   await page.locator('select[name="entity"]').selectOption("bill");

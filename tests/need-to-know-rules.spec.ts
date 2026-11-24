@@ -51,7 +51,8 @@ test("D-10: a bill prints for billing, insurance and the administrator; a clinic
   // Each of the four pages is guarded by requirePageAccess(), not only the sign-in.
   for (const dir of ["prescription/[encounterId]", "discharge-summary/[encounterId]", "lab-report/[labOrderId]", "radiology-report/[orderId]"]) {
     const page = fs.readFileSync(path.join(SRC, "app", "(print)", "print", ...dir.split("/"), "page.tsx"), "utf8");
-    expect(page, dir).toMatch(/\{\s*await requirePageAccess\(\);/);
+    // The discharge summary keeps the login (feedback Step 3: its first print records who opened it); still the first statement.
+    expect(page, dir).toMatch(/\{\s*(const user = )?await requirePageAccess\(\);/);
     expect(page, dir).not.toContain("requireSignedIn");
   }
   // The owner: the front desk does not print bills.

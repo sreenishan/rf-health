@@ -1,6 +1,6 @@
 import { expect, test, type APIResponse, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { canAccess, type Role } from "../src/lib/access";
-import { bookLatestFreeSlot, daysFromNow, isoDay, loginName, signInAs } from "./support/journey";
+import { loginName, signInAs } from "./support/journey";
 import { pageShown } from "./support/ui";
 
 /**
@@ -15,19 +15,19 @@ import { pageShown } from "./support/ui";
  *   lock (F2): a blocking lock would give the same one event, the requests
  *   queued one after another. The "never waits" rule is held by
  *   recordRefusalOnce's own test in access-security-rules.spec.ts.
- * - GAP-210: the access-matrix probe's verdict for Plan Surgery and Book
- *   Appointment (what canAccess says) is what the server does, for every role.
+ * - GAP-210: the access-matrix probe's verdict for Plan Surgery and the
+ *   Calendar's Add Event (what canAccess says) is what the server does, for
+ *   every role. (Book Appointment was retired with patient appointments in
+ *   feedback Step 2, and with it the quick view's appointment links check.)
  * - GAP-201: the pharmacy and the insurance desk are not shown a billing link
- *   they cannot open; the quick view shows appointments as links only to roles
- *   that open them.
+ *   they cannot open.
  * - GAP-154: ids beyond the integer range answer "not found", never HTTP 500,
  *   on every id route (pages, printed documents, the summary API).
  * - GAP-066: an unbilled visit prints a PROVISIONAL BILL with no bill number;
  *   a billed one still prints its FINAL BILL. Either prints for billing and
  *   insurance (and the administrator) only (D-10): a nurse is refused it.
  *
- * WRITES DATA (run on a disposable copy): security events, and one
- * appointment booked for the quick-view check. Two runs less than a minute
+ * WRITES DATA (run on a disposable copy): security events. Two runs less than a minute
  * apart: the second run's action refusal folds into the first's (that is the
  * rule under test), so run them further apart.
  */
@@ -223,12 +223,14 @@ test("GAP-090: a refused action is recorded naming the action, once a minute; a 
   }
 });
 
-test("GAP-210: for every role, Plan Surgery and Book Appointment open exactly when canAccess says so", async ({ browser }) => {
+// Book Appointment was retired with patient appointments (feedback Step 2, 17 Nov 2026); the Calendar's Add Event took
+// its place in the desk's and the doctor's menus, and the front desk only reads the Calendar.
+test("GAP-210: for every role, Plan Surgery and Add Event open exactly when canAccess says so", async ({ browser }) => {
   const roles: Role[] = ["front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "admin"];
   for (const role of roles) {
     const { ctx, page } = await signedIn(browser, role);
     try {
-      for (const path of ["/surgeries/new", "/appointments/new"]) {
+      for (const path of ["/surgeries/new", "/calendar/new"]) {
         const { v } = await get(ctx, path);
         expect(v, `${role} ${path}`).toBe(canAccess(role, path) ? "allowed" : "refused");
       }
@@ -238,10 +240,10 @@ test("GAP-210: for every role, Plan Surgery and Book Appointment open exactly wh
         await pageShown(page);
         await expect(page.locator('a[href^="/surgeries/new"]')).toHaveCount(0);
       }
-      if (role === "doctor") {
-        await page.goto("/appointments");
+      if (role === "front_desk") {
+        await page.goto("/calendar");
         await pageShown(page);
-        await expect(page.locator('a[href^="/appointments/new"]')).toHaveCount(0);
+        await expect(page.locator('a[href^="/calendar/new"]')).toHaveCount(0);
       }
     } finally {
       await ctx.close();
@@ -280,40 +282,6 @@ test("GAP-201: the pharmacy and the insurance desk are not shown billing links t
   }
 });
 
-test("GAP-201: the quick view links an upcoming appointment only for roles that open appointments", async ({ browser }) => {
-  const desk = await signedIn(browser, "front_desk");
-  const billing = await signedIn(browser, "billing");
-  try {
-    // A patient with an appointment ahead.
-    await desk.page.goto("/patients/3");
-    // The record's patient header names the patient as the page's h1 (UI-25).
-    const heading = desk.page.locator("main").getByRole("heading", { level: 1 }).first();
-    await expect(heading).toBeVisible();
-    const name = (await heading.innerText()).trim();
-    const uhid = (await desk.page.getByText(/^RFH\/\d{4}\/\d{5}$/).first().innerText()).trim();
-    let booked = "";
-    for (let d = 5; d < 12 && !booked; d++) booked = await bookLatestFreeSlot(desk.page, isoDay(daysFromNow(d)), "1", "3", "Review of reports");
-    expect(booked, "an appointment booked ahead").not.toBe("");
-
-    const quickView = async (page: Page) => {
-      await page.goto(`/patients?q=${encodeURIComponent(uhid)}`);
-      await page.getByRole("button", { name: `Quick view: ${name}` }).first().click();
-      const drawer = page.getByRole("dialog");
-      await expect(drawer.getByText("Upcoming appointments")).toBeVisible();
-      await expect(drawer.getByText("Nothing booked.")).toHaveCount(0);
-      return drawer;
-    };
-    const forDesk = await quickView(desk.page);
-    await expect(forDesk.locator(`a[href="/appointments/${booked}"]`)).toHaveCount(1);
-    const forBilling = await quickView(billing.page);
-    await expect(forBilling.locator('a[href^="/appointments/"]')).toHaveCount(0);
-    expect(canAccess("billing", `/appointments/${booked}`)).toBe(false);
-  } finally {
-    await desk.ctx.close();
-    await billing.ctx.close();
-  }
-});
-
 test("GAP-154: an id beyond the integer range is not found on every id route, never a server error", async ({ browser }) => {
   const big = "99999999999";
   const justOver = "2147483648";
@@ -324,7 +292,7 @@ test("GAP-154: an id beyond the integer range is not found on every id route, ne
         `/patients/${big}`,
         `/patients/${big}/edit`,
         `/patients/${big}/book-opd`,
-        `/appointments/${big}`,
+        `/calendar/${big}`,
         `/beds/${big}`,
         `/follow-ups/${big}`,
         `/admissions/${justOver}/admit`,
@@ -360,7 +328,7 @@ test("GAP-154: an id beyond the integer range is not found on every id route, ne
   }
   // Ids in search parameters: the page opens as if none was given.
   for (const [role, paths] of [
-    ["front_desk", [`/appointments/new?patientId=${big}&followUpId=${big}`, `/emergency/new?patientId=${big}`, `/patients/new?duplicate=${big}`, `/follow-ups?consultantId=${big}`]],
+    ["front_desk", [`/calendar?doctor=${big}`, `/emergency/new?patientId=${big}`, `/patients/new?duplicate=${big}`, `/follow-ups?consultantId=${big}`]],
     ["doctor", [`/surgeries/new?patientId=${big}`]],
     ["admin", [`/audit?view=security&user=${big}`, `/audit?user=${big}`]],
   ] as [Role, string[]][]) {

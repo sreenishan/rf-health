@@ -92,6 +92,36 @@ const CONSEQUENTIAL: Record<string, string> = {
   enterRoundNote: "files a ward round note on a doctor's behalf, never edited once saved (Save Round Note)",
   // Specialty EMR Phase 3 (owner approved): a refraction is recorded for good, never edited (Save Refraction).
   recordRefraction: "records a refraction on an eye clinic visit, never edited once saved (Save Refraction)",
+  // Hospital feedback round 1, Steps 2 to 5 (17 and 18 Nov 2026): each of these forms was released on NoImplicitSubmit.
+  // Step 2, the Calendar: a doctor's event is added or corrected (audited).
+  createCalendarEvent: "adds an event to a doctor's calendar, audited (Add Event)",
+  updateCalendarEvent: "changes a calendar event, audited (Save Changes)",
+  // Step 3, discharge summaries: a draft save is audited and refused on an older version.
+  saveDischargeSummaryDraft: "saves the discharge summary draft, audited and version-checked (Save Draft)",
+  // Step 4, medicine requests and ward stock: requests, charges and stock levels.
+  raiseMedicineRequest: "sends a medicine request to Pharmacy (Send to Pharmacy)",
+  markMedicineRequestNotAvailable: "closes a medicine request as not available (Close as Not Available)",
+  giveFromWardStock: "gives a dose from ward stock and charges the patient (Record and Charge)",
+  raiseTopUpIndent: "raises a ward stock top-up indent (Raise Top-up)",
+  saveWardStockItem: "adds an item to a ward's stock list or changes its minimum (Add to Ward Stock, Save)",
+  // Step 5a: departments, staff and their reporting lines (audited).
+  saveDepartment: "adds or changes a department (audited)",
+  saveStaff: "adds or changes a staff record and its reporting line (audited)",
+  // Step 5b: assets and their transfers.
+  saveAsset: "adds or changes an asset (audited)",
+  receiveAssetTransfer: "receives a transferred asset into its new department (Mark Received)",
+  // Step 5d: leave.
+  applyLeave: "applies for leave against the balance (Apply for Leave)",
+  saveLeaveType: "adds or changes a leave type (audited)",
+  setLeaveBalance: "sets or adjusts a leave balance, with a reason (Save Balance)",
+  // Step 5e: approval requests and limits.
+  raiseRequest: "raises an approval request up the reporting line",
+  resubmitRequest: "resubmits a returned approval request to the first manager",
+  setApprovalLimit: "sets a staff member's approval limit, audited (Save Limit)",
+  // Step 5f: payroll.
+  saveSalaryStructure: "saves a salary structure, every amount audited",
+  generatePayrollMonth: "generates the month's salary register (Generate Month)",
+  addPayrollAdjustment: "adds an insert-only payroll adjustment (Add Adjustment)",
 };
 
 /**
@@ -118,7 +148,6 @@ const GUARDED = [
   "src/app/(app)/billing/[encounterId]/page.tsx › reverseBillLine",
   "src/app/(app)/doctor/consult/[encounterId]/page.tsx › recordRefraction",
   "src/app/(app)/doctor/consult/[encounterId]/page.tsx › saveConsultationNote",
-  "src/app/(app)/doctor/inpatients/[admissionId]/page.tsx › dischargePatient",
   "src/app/(app)/doctor/inpatients/[admissionId]/page.tsx › saveRoundNote",
   "src/app/(app)/follow-ups/_lib/follow-up-ui.tsx › cancelFollowUp",
   "src/app/(app)/insurance/[encounterId]/page.tsx › decidePreauth",
@@ -134,6 +163,28 @@ const GUARDED = [
   "src/components/stay-transfers.tsx › changeConsultant",
   "src/components/stay-transfers.tsx › transferBed",
   "src/components/visit-closure.tsx › closeVisit",
+  // Hospital feedback round 1, Steps 2 to 5 (17 and 18 Nov 2026).
+  "src/app/(app)/calendar/[id]/page.tsx › updateCalendarEvent",
+  "src/app/(app)/calendar/new/page.tsx › createCalendarEvent",
+  "src/app/(app)/summaries/_lib/summary-ui.tsx › saveDischargeSummaryDraft",
+  "src/app/(app)/medicine-requests/[encounterId]/page.tsx › raiseMedicineRequest",
+  "src/app/(app)/pharmacy/requests/page.tsx › markMedicineRequestNotAvailable",
+  "src/app/(app)/ward-stock/page.tsx › giveFromWardStock",
+  "src/app/(app)/ward-stock/page.tsx › raiseTopUpIndent",
+  "src/app/(app)/ward-stock/page.tsx › saveWardStockItem",
+  "src/app/(app)/ward-stock/page.tsx › saveWardStockItem",
+  "src/app/(app)/masters/departments/page.tsx › saveDepartment",
+  "src/app/(app)/staff/_components/staff-form.tsx › saveStaff",
+  "src/app/(app)/assets/[id]/page.tsx › receiveAssetTransfer",
+  "src/app/(app)/assets/_components/asset-form.tsx › saveAsset",
+  "src/app/(app)/leave/_components/leave-ui.tsx › applyLeave",
+  "src/app/(app)/masters/leave-types/page.tsx › saveLeaveType",
+  "src/app/(app)/staff-leave/balances/page.tsx › setLeaveBalance",
+  "src/app/(app)/requests/_components/request-ui.tsx › raiseRequest | resubmitRequest",
+  "src/app/(app)/staff/approval-limits/page.tsx › setApprovalLimit",
+  "src/app/(app)/payroll/line/[id]/page.tsx › addPayrollAdjustment",
+  "src/app/(app)/payroll/page.tsx › generatePayrollMonth",
+  "src/app/(app)/payroll/structures/[id]/page.tsx › saveSalaryStructure",
 ];
 
 /**
@@ -150,8 +201,7 @@ const ENTER_SUBMITS = [
   // Registration, appointments and arrivals.
   "registerPatient",
   "updatePatient",
-  "bookAppointment",
-  "rescheduleAppointment",
+  // (Book and Reschedule Appointment were retired with patient appointments, feedback Step 2, 17 Nov 2026.)
   "registerCasualtyArrival",
   // Clinical entries: vitals, orders, prescriptions, follow-ups, results.
   "recordOpdVitals",
@@ -316,7 +366,9 @@ test("the guarded forms are exactly the ones listed (a new one is a deliberate d
   // 26 with Discontinue Medicine (Phase 5), 27 with Record Preference (Phase 7), owner 31 Oct 2026.
   // 28 with the nurse's Enter a Ward Round Note (hospital feedback round 1, 1.4), owner 13 Nov 2026.
   // 30 with Save Refraction on the Refraction Queue's form and on the eye consultation (Specialty EMR Phase 3).
-  expect(GUARDED).toHaveLength(30);
+  // 29 once the discharge form lost its one-line field (Step 3: the type comes from the signed summary), then 50 with the
+  // 21 forms of hospital feedback Steps 2 to 5 (ward stock's two Save forms share one action).
+  expect(GUARDED).toHaveLength(50);
   // Every consequential action is still posted by a form somewhere.
   const posted = new Set(forms().flatMap(enterActions));
   expect(Object.keys(CONSEQUENTIAL).filter((a) => !posted.has(a)), "CONSEQUENTIAL actions no form posts").toEqual([]);

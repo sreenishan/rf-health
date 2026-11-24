@@ -81,6 +81,13 @@ const KEPT: ActionName[] = [
   "receiveBatch",
   "raiseIndent",
   "issueIndent",
+  // Ward stock (feedback Step 4, 18 Nov 2026): Pharmacy and the administrator set each ward's stock list and minimums; a top-up is an ordinary indent.
+  "saveWardStockItem",
+  "raiseTopUpIndent",
+  // The Calendar (feedback Step 2, 17 Nov 2026): a doctor manages their own events, the administrator everyone's (not clinical).
+  "createCalendarEvent",
+  "updateCalendarEvent",
+  "cancelCalendarEvent",
   // Consents (OD-13, OD-14, owner 31 Oct 2026): the administrator prints a consent form, so its print is logged.
   "recordConsentPrinted",
   // The consents dashboard's filters (B6, sent by POST so a typed UHID stays out of the address): read-only; the administrator filters too.
@@ -133,16 +140,74 @@ const CONSENT_ACTIONS: ActionName[] = [
 const WARD_ROUND_ACTIONS: ActionName[] = ["enterRoundNote", "confirmRoundNote"];
 /** Specialty EMR (owner approved): a visit's specialty changed before its first note. */
 const SPECIALTY_EMR_ACTIONS: ActionName[] = ["changeVisitSpecialty", "recordRefraction"];
+/** Discharge summaries (feedback Step 3, 17 Nov 2026): drafted, signed and corrected by a doctor; the administrator is refused all three. */
+const DISCHARGE_SUMMARY_ACTIONS: ActionName[] = ["saveDischargeSummaryDraft", "signDischargeSummary", "addDischargeSummaryAddendum"];
+/** Medicine requests and ward stock given to a patient (feedback Step 4, 18 Nov 2026): clinical, so refused to the administrator. */
+const MEDICINE_REQUEST_ACTIONS: ActionName[] = [
+  "raiseMedicineRequest",
+  "markMedicineRequestReady",
+  "issueMedicineRequest",
+  "markMedicineRequestNotAvailable",
+  "giveFromWardStock",
+];
+/**
+ * The administration modules (feedback Step 5, 18 Nov 2026): a module is not a role, so these actions let
+ * every login (or, for Payroll, every non-clinical role) through the role check, the administrator included,
+ * and then ask hasModule. Payroll never lists a clinical role.
+ */
+const MODULE_ACTIONS: ActionName[] = [
+  "saveAsset",
+  "changeAssetCondition",
+  "disposeAsset",
+  "requestAssetTransfer",
+  "decideAssetTransfer",
+  "receiveAssetTransfer",
+  "applyLeave",
+  "decideLeave",
+  "cancelLeave",
+  "setLeaveBalance",
+  "raiseRequest",
+  "resubmitRequest",
+  "withdrawRequest",
+  "decideRequest",
+];
+const PAYROLL_ACTIONS: ActionName[] = [
+  "saveSalaryStructure",
+  "generatePayrollMonth",
+  "regeneratePayrollMonth",
+  "addPayrollAdjustment",
+  "finalisePayrollMonth",
+  "recordPayslipPrinted",
+];
 
 test("D-09: the administrator is refused exactly the clinical actions and the two bill corrections", () => {
   expect(DECISION_TABLE).toHaveLength(34);
   expect(
     [...CLINICAL_ACTIONS].sort(),
-    "the decision's 34, the fitness decision and visit closure, the consent actions (OD-2b), the ward round actions (1.4) and the Specialty EMR's"
-  ).toEqual([...DECISION_TABLE, "recordSurgeryDecision", "closeVisit", ...CONSENT_ACTIONS, ...WARD_ROUND_ACTIONS, ...SPECIALTY_EMR_ACTIONS].sort());
+    "the decision's 34, the fitness decision and visit closure, the consent actions (OD-2b), the ward round actions (1.4), the Specialty EMR's, the discharge summary's (Step 3) and the medicine requests' (Step 4)"
+  ).toEqual(
+    [
+      ...DECISION_TABLE,
+      "recordSurgeryDecision",
+      "closeVisit",
+      ...CONSENT_ACTIONS,
+      ...WARD_ROUND_ACTIONS,
+      ...SPECIALTY_EMR_ACTIONS,
+      ...DISCHARGE_SUMMARY_ACTIONS,
+      ...MEDICINE_REQUEST_ACTIONS,
+    ].sort()
+  );
   expect([...BILL_CORRECTIONS].sort()).toEqual(["reverseBillLine", "voidBill"]);
   expect([...ADMIN_REFUSED].sort()).toEqual([...CLINICAL_ACTIONS, ...BILL_CORRECTIONS].sort());
-  expect(ADMIN_REFUSED.size).toBe(38 + CONSENT_ACTIONS.length + WARD_ROUND_ACTIONS.length + SPECIALTY_EMR_ACTIONS.length);
+  expect(ADMIN_REFUSED.size).toBe(
+    38 +
+      CONSENT_ACTIONS.length +
+      WARD_ROUND_ACTIONS.length +
+      SPECIALTY_EMR_ACTIONS.length +
+      DISCHARGE_SUMMARY_ACTIONS.length +
+      MEDICINE_REQUEST_ACTIONS.length
+  );
+  for (const a of DISCHARGE_SUMMARY_ACTIONS) expect(ACTION_ROLES[a], a).toEqual(["doctor"]);
   expect(ACTION_ROLES.changeVisitSpecialty).toEqual(["doctor"]);
   expect(ACTION_ROLES.recordRefraction).toEqual(["refractionist", "doctor"]);
   expect(ACTION_ROLES.enterRoundNote).toEqual(["nurse"]);
@@ -150,8 +215,16 @@ test("D-09: the administrator is refused exactly the clinical actions and the tw
 
   const all = Object.keys(ACTION_ROLES) as ActionName[];
   const adminOnly = all.filter((a) => (ACTION_ROLES[a] as readonly string[]).includes("admin"));
-  expect(adminOnly, "the masters, users, security and Reset Demo").toHaveLength(15);
-  // Every action is refused, kept, or the administrator's own: 46 + 30 + 15.
+  // The administrator's own: the masters, users, security and Reset Demo (15), and since Step 5 the departments,
+  // staff, module access, leave types and approval limits (6); plus the module actions, which name every login.
+  const ownOnly = adminOnly.filter((a) => ACTION_ROLES[a].length === 1);
+  expect(ownOnly, "the masters, users, security, Reset Demo and the Step 5 administration").toHaveLength(21);
+  for (const a of ["saveDepartment", "saveStaff", "grantModuleAccess", "revokeModuleAccess", "saveLeaveType", "setApprovalLimit"] as ActionName[])
+    expect(ownOnly, a).toContain(a);
+  expect(adminOnly.filter((a) => ACTION_ROLES[a].length > 1).sort()).toEqual([...MODULE_ACTIONS, ...PAYROLL_ACTIONS].sort());
+  for (const a of MODULE_ACTIONS) expect([...ACTION_ROLES[a]].sort(), a).toEqual([...ROLES].sort());
+  for (const a of PAYROLL_ACTIONS) expect([...ACTION_ROLES[a]].sort(), a).toEqual(["admin", "billing", "front_desk", "insurance", "mrd"]);
+  // Every action is refused, kept, or the administrator's own (or a module's).
   expect([...ADMIN_REFUSED, ...KEPT, ...adminOnly].sort()).toEqual([...all].sort());
   for (const a of all) expect(canAct("admin", a), a).toBe(!ADMIN_REFUSED.has(a));
   for (const a of KEPT) expect(canAct("admin", a), a).toBe(true);

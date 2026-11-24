@@ -68,10 +68,6 @@ const ALLOWED_SIZES = new Set([
  */
 const SMALL_TEXT_FILES = new Set([
   "src/app/(app)/admissions/[encounterId]/admit/page.tsx",
-  "src/app/(app)/appointments/_components/week-grid.tsx",
-  "src/app/(app)/appointments/_lib/list-view.tsx",
-  "src/app/(app)/appointments/_lib/scheduling-ui.tsx",
-  "src/app/(app)/appointments/new/page.tsx",
   "src/app/(app)/beds/board-ui.tsx",
   "src/app/(app)/beds/page.tsx",
   "src/app/(app)/billing/[encounterId]/page.tsx",
@@ -105,7 +101,10 @@ const SMALL_TEXT_FILES = new Set([
   "src/app/(app)/reports/page.tsx",
   "src/app/(print)/print/bill/[encounterId]/page.tsx",
   "src/app/(print)/print/discharge-summary/[encounterId]/page.tsx",
+  // The inpatient summary (feedback Step 3) and the payslip (Step 5f): prints, on the print scale.
+  "src/app/(print)/print/ipd-summary/[admissionId]/page.tsx",
   "src/app/(print)/print/lab-report/[labOrderId]/page.tsx",
+  "src/app/(print)/print/payslip/[lineId]/page.tsx",
   "src/app/(print)/print/prescription/[encounterId]/page.tsx",
   "src/app/(print)/print/radiology-report/[orderId]/page.tsx",
   "src/app/login/page.tsx",

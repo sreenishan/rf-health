@@ -49,16 +49,13 @@ test("GAP-210: Plan Surgery and Book Appointment open for exactly the roles thei
   // The roles the verification found refused by the page after canAccess let them in.
   expect(canAccess("front_desk", "/surgeries/new")).toBe(false);
   expect(canAccess("nurse", "/surgeries/new")).toBe(false);
-  expect(canAccess("doctor", "/appointments/new")).toBe(false);
   // Who works there still opens it, and the lists around them are unchanged.
   expect(canAccess("doctor", "/surgeries/new")).toBe(true);
-  expect(canAccess("front_desk", "/appointments/new")).toBe(true);
-  expect(canAccess("admin", "/appointments/new")).toBe(true);
   // D-09: planning surgery is clinical, refused to the administrator, so its screen is too.
   expect(canAccess("admin", "/surgeries/new")).toBe(false);
   for (const role of ["front_desk", "nurse", "doctor"]) expect(canAccess(role, "/surgeries"), role).toBe(true);
-  for (const role of ["front_desk", "doctor"]) expect(canAccess(role, "/appointments"), role).toBe(true);
-  expect(canAccess("doctor", "/appointments/12")).toBe(true);
+  // The Calendar replaced Appointments in these menus (feedback Step 2): the doctor, the front desk and the administrator.
+  for (const role of ["front_desk", "doctor", "admin"]) expect(canAccess(role, "/calendar"), role).toBe(true);
   expect(canAccess("nurse", "/surgeries/3")).toBe(true);
   // No menu offers a screen its role may not open.
   for (const role of ROLES) for (const item of NAV_BY_ROLE[role]) expect(canAccess(role, item.href), `${role} ${item.href}`).toBe(true);

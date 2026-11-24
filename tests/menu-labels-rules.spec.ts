@@ -47,9 +47,14 @@ test("the doctor's menu: OPD Queue and Inpatients, same addresses, icons and ord
     "/doctor/dashboard",
     "/doctor",
     "/doctor/inpatients",
+    // Summaries (feedback Step 3, 17 Nov 2026), Medicine Requests and Ward Stock (Step 4, 18 Nov 2026).
+    "/summaries",
+    "/medicine-requests",
+    "/ward-stock",
     "/emergency",
     "/surgeries",
-    "/appointments",
+    // The Calendar replaced Appointments (feedback Step 2, 17 Nov 2026).
+    "/calendar",
     "/follow-ups",
     "/patients",
     "/beds",
@@ -89,7 +94,5 @@ test("the headings and links use the menu's names: no 'My Queue' or 'My Inpatien
     /<Link href="\/doctor\/inpatients"[^>]*>\s*Go to Inpatients\s*<\/Link>/
   );
   expect(read("src/app/(app)/follow-ups/page.tsx")).toMatch(/<Link href="\/doctor"[^>]*>\s*Open OPD Queue\s*<\/Link>/);
-  expect(read("src/app/(app)/appointments/[id]/page.tsx")).toContain(
-    '? { href: "/doctor", label: "OPD Queue", open: "Open OPD queue" }'
-  );
+  // The appointment page's "Open OPD queue" went with patient appointments (feedback Step 2, 17 Nov 2026).
 });

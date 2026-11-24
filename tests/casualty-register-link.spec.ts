@@ -11,8 +11,9 @@ import { RUN, signInAs } from "./support/journey";
  *
  *  - a nurse on Casualty Arrival is not offered the link (it led to No
  *    access) and is told "Ask the front desk to register the patient.";
- *  - the front desk is offered it there and on Book Appointment, and it opens
- *    the registration form;
+ *  - the front desk is offered it there, and it opens the registration form
+ *    (Book Appointment, the picker's other page, was retired with patient
+ *    appointments in feedback Step 2, 17 Nov 2026);
  *  - with patients listed (a blank search lists the latest registrations) the
  *    front desk still has the link, once, in the picker; a nurse still has none.
  *    (Until D-46 the link appeared only after a search that found nobody.)
@@ -40,9 +41,9 @@ test("a nurse searching casualty intake for an unregistered arrival is told to a
   await expect(page.getByRole("textbox", { name: "Search patients by name, UHID or phone" })).toBeVisible();
 });
 
-test("the front desk is offered Register Patient on casualty intake and on Book Appointment, and it opens", async ({ page }) => {
+test("the front desk is offered Register Patient on casualty intake, and it opens", async ({ page }) => {
   await signInAs(page, "front_desk");
-  for (const path of ["/emergency/new", "/appointments/new"]) {
+  for (const path of ["/emergency/new"]) {
     await test.step(path, async () => {
       await searchNobody(page, path);
       const link = page.getByRole("main").getByRole("link", { name: "Register Patient" });
@@ -67,7 +68,7 @@ async function pickerWithMatches(page: Page, path: string) {
 
 test("D-46: with patients listed, the front desk is still offered Register Patient in the picker, once, and it opens", async ({ page }) => {
   await signInAs(page, "front_desk");
-  for (const path of ["/emergency/new", "/appointments/new"]) {
+  for (const path of ["/emergency/new"]) {
     await test.step(path, async () => {
       const picker = await pickerWithMatches(page, path);
       await expect(picker.getByRole("link", { name: "Register Patient" })).toHaveCount(1);

@@ -158,45 +158,6 @@ export async function bookWalkIn(
   return { consultantId, consultantName: name };
 }
 
-/**
- * Book `patientId` with `consultantId` on `date` in the day's latest free slot
- * (the latest, so a slot due in a minute cannot pass while the form is sent).
- * The new appointment's id, or "" when the day has no free slot left.
- */
-export async function bookLatestFreeSlot(
-  page: Page,
-  date: string,
-  consultantId: string,
-  patientId: string,
-  reason: string
-): Promise<string> {
-  await page.goto(`/appointments/new?date=${date}&consultantId=${consultantId}&patientId=${patientId}`);
-  // The slots, not the loading skeleton: a count read on the skeleton is 0.
-  await pageShown(page);
-  const free = page.locator('input[name="slot"]:not([disabled])');
-  if ((await free.count()) === 0) return "";
-  await free.last().locator("xpath=..").click();
-  await page.locator('input[name="reason"]').fill(reason);
-  await page.getByRole("button", { name: "Book Slot" }).click();
-  await page.waitForURL(/\/appointments\?.*booked=\d+/);
-  const id = new URL(page.url()).searchParams.get("booked") ?? "";
-  expect(id, "the new appointment").not.toBe("");
-  return id;
-}
-
-/**
- * An appointment's arrival "Billed to" opens on "Choose a payer…": nothing is
- * chosen for the clerk (UI-B2-PREFILL). Choose the self-paying payer, the one
- * the arrival used to pre-select, in `scope` (the appointment page, or one
- * arrival form on Book OPD Visit).
- */
-export async function chooseArrivalPayer(scope: Page | Locator): Promise<void> {
-  const select = scope.locator('select[name="payerId"]').first();
-  const value = await select.locator("option").filter({ hasText: /patient pays in full/ }).first().getAttribute("value");
-  expect(value, "a self-paying payer among the payers").toBeTruthy();
-  await select.selectOption(value!);
-}
-
 /* ── Consultation ────────────────────────────────────────────────────────── */
 
 /**
