@@ -6,6 +6,7 @@ import { canSeeClinicalFlags } from "@/lib/access";
 import { currentLocation } from "@/components/patient-header";
 import { parseId } from "@/lib/ids";
 import { allergySummaryOf } from "@/lib/patient-allergies";
+import { maskedAadhaarOf } from "@/lib/patient-identity";
 
 export const dynamic = "force-dynamic";
 
@@ -72,6 +73,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
         age: p.age,
         sex: p.sex,
         phone: p.phone,
+        // Masked only (XXXX XXXX 1234), or null for none on record; never the number.
+        aadhaar: await maskedAadhaarOf(p.id),
         ...(flags ? { bloodGroup: p.bloodGroup, allergies: p.allergies } : {}),
         createdAt: p.createdAt,
       },

@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { and, desc, eq, getTableName, or, sql } from "drizzle-orm";
-import { db, auditLog, formSubmission, patient, patientConsent, encounter, encounterPayer, type Patient, first, one } from "@/lib/db";
+import { db, auditLog, formSubmission, patient, patientConsent, patientIdentity, encounter, encounterPayer, type Patient, first, one } from "@/lib/db";
 import { ENCOUNTER_STATUS_ORDER, type EncounterStatus } from "@/lib/constants";
 import { formatUhid } from "@/lib/numbering";
 import { retryOnUhidClash } from "@/lib/uhid-allocation";
@@ -25,6 +25,10 @@ import {
 import { isDeadlock } from "@/lib/db/errors";
 import { withParams } from "@/lib/scheduling";
 import { alreadySent, alreadySubmitted, claimSubmission, sentOnce, submissionOf, type Submission } from "@/lib/submission";
+import { aadhaarProblem, normalizeAadhaar, type AadhaarRefusal } from "@/lib/aadhaar";
+import { aadhaarHmac, readAadhaarKey, sealAadhaar, type AadhaarKey } from "@/lib/aadhaar-crypto";
+import { AADHAAR_ENTITY, aadhaarHolder, isAadhaarClash } from "@/lib/patient-identity";
+import { canAct } from "@/lib/action-roles";
 
 /**
  * Registration (§ step 2) and OPD booking (§ step 3).
@@ -70,6 +74,14 @@ export async function registerPatient(formData: FormData) {
   const user = await authorize(["front_desk"]);
   const name = field(formData, "name");
   const age = Number(field(formData, "age"));
+  // The casualty quick registration (the casualty intake's "Register Patient")
+  // is the one registration that may go without an Aadhaar number: emergency
+  // care is never held up for it (owner, 24 Nov 2026). The flag comes from the
+  // form, so it is honoured only for a role that registers casualty arrivals;
+  // anyone else gets the ordinary rule.
+  const casualty = formData.get("casualty") === "1" && canAct(user.role, "registerCasualtyArrival");
+  const formWith = (params: Record<string, string | number | undefined>) =>
+    withParams("/patients/new", { ...params, casualty: casualty ? 1 : undefined });
   const sex = field(formData, "sex") as Patient["sex"];
   const phone = field(formData, "phone");
   const address = field(formData, "address");
@@ -96,7 +108,7 @@ export async function registerPatient(formData: FormData) {
   // form (cookie, never the URL); the box stays unticked for the clerk to tick.
   if (!consentGiven) {
     await saveRegistrationDraft(draft(false));
-    redirect("/patients/new?consent=required");
+    redirect(formWith({ consent: "required" }));
   }
 
   // The form's one-time token: the same registration form sent twice (back to
@@ -115,6 +127,36 @@ export async function registerPatient(formData: FormData) {
     return match ? `/patients/${match.id}` : "/patients";
   };
 
+  // The Aadhaar number (owner decisions, 24 Nov 2026): required, valid
+  // (12 digits, first 2 to 9, Verhoeff check digit), sealed before it is
+  // written, and on no other patient. A refusal comes back to the form with
+  // the reason's code only: the number is never put in the URL, the draft
+  // cookie, a flash or a log, so the clerk types it again. What else was
+  // typed comes back as on any refusal, with the clerk's own consent tick.
+  const aadhaarTyped = normalizeAadhaar(String(formData.get("aadhaar") ?? ""));
+  const refuseAadhaar = async (code: AadhaarRefusal, holder?: number): Promise<never> => {
+    await saveRegistrationDraft(draft(true));
+    redirect(formWith({ aadhaar: code, holder }));
+  };
+  let aadhaar: { normalized: string; key: AadhaarKey; hmac: string } | null = null;
+  if (aadhaarTyped === "") {
+    if (!casualty) await refuseAadhaar("required");
+  } else {
+    if (aadhaarProblem(aadhaarTyped)) await refuseAadhaar("invalid");
+    const key = readAadhaarKey();
+    if (!key) return await refuseAadhaar("key");
+    const hmac = aadhaarHmac(aadhaarTyped, key);
+    // The hospital's duplicate check: one number, one patient. Definite, so
+    // it comes before the soft name-and-mobile check below.
+    const holder = await aadhaarHolder(hmac);
+    if (holder) {
+      // This very form's own registration, sent once already.
+      if (await alreadySubmitted(sent)) await alreadySent(await registeredBefore());
+      await refuseAadhaar("duplicate", holder.id);
+    }
+    aadhaar = { normalized: aadhaarTyped, key, hmac };
+  }
+
   // Likely the same person already registered (same name, same mobile number)?
   // Ask before creating a second record. Nothing is blocked or merged: the
   // clerk sees the match and either opens it or confirms a new registration.
@@ -126,14 +168,16 @@ export async function registerPatient(formData: FormData) {
       // The clerk did tick consent on this submission; the form puts their
       // tick back so "Register as a new patient" submits what they confirmed.
       await saveRegistrationDraft(draft(true));
-      redirect(`/patients/new?duplicate=${match.id}`);
+      redirect(formWith({ duplicate: match.id }));
     }
   }
 
   // A clash on the patient's id or UHID (a row written outside the sequence
   // at the same moment) rolls the transaction back, token claim included, and
   // it is tried again with a new serial (retryOnUhidClash).
-  const id = await sentOnce(registeredBefore, () => retryOnUhidClash(() => db.transaction(async (tx) => {
+  let id: number;
+  try {
+  id = await sentOnce(registeredBefore, () => retryOnUhidClash(() => db.transaction(async (tx) => {
       // Claimed first: nothing below can refuse, and a second submission of
       // this form waits here for the first and then writes nothing.
       await claimSubmission(tx, sent);
@@ -189,13 +233,60 @@ export async function registerPatient(formData: FormData) {
         recordedBy: user.id,
       });
 
+      // The Aadhaar number, sealed to this patient's id, and its audit row
+      // (never the number). A casualty registration without one is audited
+      // as such, so the record says it is still to be completed.
+      if (aadhaar) {
+        await tx.insert(patientIdentity).values({
+          patientId: created.id,
+          ...sealAadhaar(aadhaar.normalized, created.id, aadhaar.key),
+          recordedBy: user.id,
+          recordedAt: now,
+        });
+        await tx.insert(auditLog).values({
+          at: now,
+          userId: user.id,
+          entity: AADHAAR_ENTITY,
+          entityId: created.id,
+          patientId: created.id,
+          action: "recorded",
+          summary: "Aadhaar recorded",
+          changes: [],
+          reason: null,
+        });
+      } else {
+        await tx.insert(auditLog).values({
+          at: now,
+          userId: user.id,
+          entity: AADHAAR_ENTITY,
+          entityId: created.id,
+          patientId: created.id,
+          action: "registered_without",
+          summary: "Registered without Aadhaar (casualty)",
+          changes: [],
+          reason: null,
+        });
+      }
+
       return created.id;
     })));
+  } catch (e) {
+    // Another counter recorded the same number at the same moment and won:
+    // nothing of this registration was written.
+    if (!aadhaar || !isAadhaarClash(e)) throw e;
+    const holder = await aadhaarHolder(aadhaar.hmac);
+    return await refuseAadhaar("duplicate", holder?.id);
+  }
 
   await clearRegistrationDraft();
   revalidatePath("/patients");
-  await flash("Patient registered successfully.");
-  redirect(`/patients/${id}`);
+  await flash(
+    casualty && !aadhaar
+      ? "Patient registered without an Aadhaar number. Add it later from Edit Details."
+      : "Patient registered successfully."
+  );
+  // Back to the casualty intake with the new patient chosen, from there.
+  redirect(casualty ? `/emergency/new?patientId=${id}` : `/patients/${id}`);
 }
 
 /**
@@ -425,6 +516,32 @@ export async function updatePatient(formData: FormData) {
     redirect(back);
   }
 
+  // The Aadhaar number (owner decisions, 24 Nov 2026): optional here, so a
+  // patient registered before it was asked is never forced to have one. A
+  // number typed adds one or corrects the one on record; blank leaves it as
+  // it is. Validated and checked for another patient as at registration; a
+  // refusal comes back with its code only, never the number.
+  const aadhaarTyped = normalizeAadhaar(String(formData.get("aadhaar") ?? ""));
+  const refuseAadhaar = (code: AadhaarRefusal, holder?: number): never =>
+    redirect(withParams(back, { aadhaar: code, holder }));
+  let aadhaar: { normalized: string; key: AadhaarKey; hmac: string } | null = null;
+  if (aadhaarTyped !== "") {
+    if (aadhaarProblem(aadhaarTyped)) refuseAadhaar("invalid");
+    const key = readAadhaarKey();
+    if (!key) return refuseAadhaar("key");
+    const hmac = aadhaarHmac(aadhaarTyped, key);
+    const holder = await aadhaarHolder(hmac, id);
+    if (holder) refuseAadhaar("duplicate", holder.id);
+    aadhaar = { normalized: aadhaarTyped, key, hmac };
+  }
+  // The same number as on record already is no change.
+  const onRecord = await db
+    .select({ hmac: patientIdentity.aadhaarHmac })
+    .from(patientIdentity)
+    .where(eq(patientIdentity.patientId, id))
+    .then(first);
+  const aadhaarChange = aadhaar && aadhaar.hmac !== onRecord?.hmac ? aadhaar : null;
+
   type Field = keyof typeof after;
   const fields = Object.keys(PATIENT_FIELDS) as Field[];
   const stale = async (): Promise<never> => {
@@ -443,17 +560,22 @@ export async function updatePatient(formData: FormData) {
   ) as Record<Field, string | null>;
 
   const edited = fields.filter((k) => shown(after[k]) !== loaded[k]);
-  if (edited.length === 0) {
+  if (edited.length === 0 && !aadhaarChange) {
     await flash("Nothing was changed.", "info");
     redirect(`/patients/${id}`);
   }
-  if (diffFields(before, loaded, PATIENT_FIELDS).length > 0) await stale();
+  if (edited.length > 0 && diffFields(before, loaded, PATIENT_FIELDS).length > 0) await stale();
 
   const changes = diffFields(loaded, after, PATIENT_FIELDS);
   const set = Object.fromEntries(edited.map((k) => [k, after[k]])) as Partial<typeof after>;
   const column = (k: Field) => patient[k];
 
-  const saved = await db.transaction(async (tx) => {
+  let saved: boolean;
+  try {
+  saved = await db.transaction(async (tx) => {
+      const now = new Date();
+      // The details first: a stale form writes nothing at all, Aadhaar included.
+      if (edited.length > 0) {
       const row = await tx
             .update(patient)
             .set(set)
@@ -471,7 +593,7 @@ export async function updatePatient(formData: FormData) {
       // uses its own connection), so the correction and its history commit
       // together. Same row recordAudit() would write.
       await tx.insert(auditLog).values({
-        at: new Date(),
+        at: now,
         userId: user.id,
         entity: "patient",
         entityId: id,
@@ -481,8 +603,39 @@ export async function updatePatient(formData: FormData) {
         changes,
         reason,
       });
+      }
+      if (aadhaarChange) {
+        const sealed = sealAadhaar(aadhaarChange.normalized, id, aadhaarChange.key);
+        const replaced = await tx
+              .update(patientIdentity)
+              .set({ ...sealed, updatedBy: user.id, updatedAt: now })
+              .where(eq(patientIdentity.patientId, id))
+              .returning({ id: patientIdentity.id })
+              .then(first);
+        if (!replaced) {
+          await tx.insert(patientIdentity).values({ patientId: id, ...sealed, recordedBy: user.id, recordedAt: now });
+        }
+        // Never the number or its last four digits: what happened, who, why.
+        await tx.insert(auditLog).values({
+          at: now,
+          userId: user.id,
+          entity: AADHAAR_ENTITY,
+          entityId: id,
+          patientId: id,
+          action: replaced ? "changed" : "recorded",
+          summary: replaced ? "Aadhaar changed" : "Aadhaar recorded",
+          changes: [],
+          reason,
+        });
+      }
       return true;
     });
+  } catch (e) {
+    // Another patient was given this number at the same moment: nothing was written.
+    if (!aadhaarChange || !isAadhaarClash(e)) throw e;
+    const holder = await aadhaarHolder(aadhaarChange.hmac, id);
+    return refuseAadhaar("duplicate", holder?.id);
+  }
   if (!saved) await stale();
 
   revalidatePath("/patients");

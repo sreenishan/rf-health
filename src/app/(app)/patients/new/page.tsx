@@ -19,6 +19,9 @@ import { REGISTRATION_CONSENT } from "@/lib/consent";
 import { canAccess, requirePageAccess } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
 import { BackLink } from "@/components/back-link";
+import { canAct } from "@/lib/action-roles";
+import { AADHAAR_DEMO_WARNING, AADHAAR_MESSAGES, aadhaarRefusal } from "@/lib/aadhaar";
+import { isPublicDemo } from "@/lib/deployment";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +36,7 @@ export const dynamic = "force-dynamic";
 export default async function NewPatientPage({
   searchParams,
 }: {
-  searchParams: Promise<{ duplicate?: string; consent?: string }>;
+  searchParams: Promise<{ duplicate?: string; consent?: string; aadhaar?: string; holder?: string; casualty?: string }>;
 }) {
   const user = await requirePageAccess();
   const sp = await searchParams;
@@ -44,6 +47,17 @@ export default async function NewPatientPage({
   // the number is this year in India time, as the action takes it from the
   // moment of saving (a save after midnight on 31 December carries the new year).
   const duplicateId = parseId(sp.duplicate);
+  // The casualty quick registration (from the casualty intake): the Aadhaar
+  // number may be left for later. Only for a role that registers casualty
+  // arrivals, as registerPatient checks too.
+  const casualty = sp.casualty === "1" && canAct(user.role, "registerCasualtyArrival");
+  // Back from a save refused over the Aadhaar number: the reason (a code, never
+  // the number) and, for a number already on another patient, that patient.
+  const aadhaarError = aadhaarRefusal(sp.aadhaar);
+  const holderId = aadhaarError === "duplicate" ? parseId(sp.holder) : null;
+  const holder = holderId
+    ? await db.select({ id: patient.id, uhid: patient.uhid }).from(patient).where(eq(patient.id, holderId)).then(first)
+    : undefined;
   const [uhid, match] = await Promise.all([
     expectedUhid(db, new Date()),
     duplicateId
@@ -57,11 +71,12 @@ export default async function NewPatientPage({
   // Back from a save refused because the consent box was not ticked: the same
   // values come back, the box stays unticked, and the reason is shown by it.
   const consentRefused = !match && sp.consent === "required";
-  const draft = match || consentRefused ? await readRegistrationDraft() : null;
+  const draft = match || consentRefused || aadhaarError ? await readRegistrationDraft() : null;
   // The box is never ticked for the clerk. The one exception is their own tick
   // on the submission the duplicate warning held back, which is put back so
   // "Register as a New Patient" sends what they confirmed.
-  const consentTicked = !!match && draft?.consent === true;
+  // The same holds for a save refused over the Aadhaar number: the clerk ticked it on that submission.
+  const consentTicked = (!!match || (!!aadhaarError && !consentRefused)) && draft?.consent === true;
 
   return (
     <>
@@ -69,7 +84,11 @@ export default async function NewPatientPage({
           and Back to Patients is the way back, as on the booking screens. */}
       <PageHeader
         title="Register Patient"
-        subtitle="A UHID is allocated on save and stays with the patient for life"
+        subtitle={
+          casualty
+            ? "Casualty registration: the Aadhaar number may be added later from Edit Details. Saving returns to the casualty arrival."
+            : "A UHID is allocated on save and stays with the patient for life"
+        }
         actions={
           canAccess(user.role, "/patients") ? (
             <BackLink href="/patients">Back to Patients</BackLink>
@@ -80,6 +99,7 @@ export default async function NewPatientPage({
       <form action={registerPatient}>
         {/* Sent twice (either button), the form registers one patient. */}
         <SubmissionToken />
+        {casualty && <input type="hidden" name="casualty" value="1" />}
         {/* Pressing Enter submits the form's first submit button. Keep that the
             plain save (which asks again about a likely duplicate), never the
             "Register as a New Patient" confirmation in the warning below. */}
@@ -109,6 +129,9 @@ export default async function NewPatientPage({
               {match.name} ({match.uhid}), {ageSex(match.age, match.sex)}, mobile {match.phone}, has the same name and
               mobile number. Open that record, or register a new patient if this is a different person.
             </p>
+            <p className="mt-[4px]">
+              To register a new patient, type the Aadhaar number again below: it is never kept between saves.
+            </p>
           </Notice>
         )}
         <div className="grid grid-cols-12 items-start gap-stack">
@@ -120,7 +143,7 @@ export default async function NewPatientPage({
                     <Input
                       name="name"
                       required
-                      autoFocus={!consentRefused}
+                      autoFocus={!consentRefused && !aadhaarError}
                       defaultValue={draft?.name}
                       autoComplete="off"
                       placeholder="e.g. Lakshmi Narayana Reddy"
@@ -149,6 +172,70 @@ export default async function NewPatientPage({
                         </option>
                       ))}
                     </Select>
+                  </Field>
+                </FieldGrid>
+                {/* The Aadhaar number (owner decisions, 24 Nov 2026): required except on the
+                    casualty quick registration. Never filled in by the page: a refused save
+                    comes back without it, and the clerk types it again. Stored encrypted,
+                    shown masked (XXXX XXXX 1234) everywhere after this. */}
+                {aadhaarError && (
+                  <p
+                    id="aadhaar-error"
+                    role="alert"
+                    data-aadhaar-error={aadhaarError}
+                    className="mb-[12px] mt-[12px] flex items-start gap-[8px] rounded-control border border-critical-border bg-critical-soft px-[12px] py-[10px] text-label font-medium text-critical"
+                  >
+                    <AlertTriangle size={15} strokeWidth={2} aria-hidden className="mt-[1px] shrink-0" />
+                    <span>
+                      The patient was not registered.{" "}
+                      {aadhaarError === "duplicate" ? (
+                        <>
+                          {AADHAAR_MESSAGES.duplicate}
+                          {holder ? (
+                            <>
+                              :{" "}
+                              <Link href={`/patients/${holder.id}`} className="underline underline-offset-2">
+                                {holder.uhid}
+                              </Link>
+                              . Open that record instead.
+                            </>
+                          ) : (
+                            "."
+                          )}
+                        </>
+                      ) : (
+                        AADHAAR_MESSAGES[aadhaarError]
+                      )}
+                    </span>
+                  </p>
+                )}
+                <FieldGrid className="mt-[16px]">
+                  <Field
+                    label="Aadhaar Number"
+                    required={!casualty}
+                    span={5}
+                    hint={
+                      isPublicDemo()
+                        ? AADHAAR_DEMO_WARNING
+                        : casualty
+                          ? "Optional at casualty. 12 digits, as on the card."
+                          : "12 digits, as on the card. Stored encrypted and shown masked."
+                    }
+                  >
+                    <Input
+                      name="aadhaar"
+                      required={!casualty}
+                      inputMode="numeric"
+                      autoComplete="off"
+                      spellCheck={false}
+                      maxLength={20}
+                      autoFocus={!!aadhaarError}
+                      key={aadhaarError ? `aadhaar-${aadhaarError}` : "aadhaar"}
+                      aria-invalid={aadhaarError ? true : undefined}
+                      aria-describedby={aadhaarError ? "aadhaar-error" : undefined}
+                      placeholder="XXXX XXXX XXXX"
+                      className="font-mono tnum"
+                    />
                   </Field>
                 </FieldGrid>
               </FormSection>

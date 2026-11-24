@@ -67,7 +67,11 @@ export type AuditEntity =
   // only to a viewer who may open Payroll.
   | "salary_structure"
   | "payroll_month"
-  | "payroll_line";
+  | "payroll_line"
+  // A patient's Aadhaar number (0031): recorded, changed, viewed in full by
+  // the administrator, or a casualty registration made without one. Never
+  // the number or its last four digits: summary only, no changes.
+  | "aadhaar";
 
 /**
  * The audit entities that carry salary data (step 5f). The Audit Log shows
@@ -141,7 +145,13 @@ export type AuditAction =
   | "regenerated"
   | "finalised"
   | "exported"
-  | "adjustment_added";
+  | "adjustment_added"
+  // Aadhaar (0031): a number recorded or changed, the full number viewed,
+  // and a casualty registration without one.
+  | "recorded"
+  | "changed"
+  | "viewed"
+  | "registered_without";
 
 export async function recordAudit(entry: {
   entity: AuditEntity;
@@ -215,6 +225,7 @@ export const ENTITY_LABEL: Record<string, string> = {
   salary_structure: "Salary structure",
   payroll_month: "Salary register",
   payroll_line: "Payroll line",
+  aadhaar: "Aadhaar",
 };
 
 export const ACTION_LABEL: Record<string, string> = {
@@ -272,6 +283,10 @@ export const ACTION_LABEL: Record<string, string> = {
   finalised: "Finalised",
   exported: "Exported",
   adjustment_added: "Adjustment added",
+  recorded: "Recorded",
+  changed: "Changed",
+  viewed: "Viewed",
+  registered_without: "Registered without Aadhaar",
 };
 
 export type AuditEntry = {

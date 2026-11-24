@@ -48,6 +48,9 @@ import { AllergySection, MedicationSection } from "@/app/(app)/consents/_lib/his
 import { canAct } from "@/lib/action-roles";
 import { auditEntries } from "@/lib/audit";
 import { registrationConsent, type ConsentOnRecord } from "@/lib/consent";
+import { AADHAAR_NOT_RECORDED, AADHAAR_NOT_RECORDED_CASUALTY } from "@/lib/aadhaar";
+import { maskedAadhaarOf, registeredAtCasualtyWithoutAadhaar } from "@/lib/patient-identity";
+import { AadhaarReveal } from "@/components/aadhaar-reveal";
 import { AuditTrail } from "@/components/audit-trail";
 import { CurrentTabInView } from "@/components/current-tab-in-view";
 import { PatientHeader } from "@/components/patient-header";
@@ -377,6 +380,10 @@ export default async function PatientProfilePage({
     ? (await auditEntries({ patientId: p.id })).filter((h) => canViewConsents(me.role) || !CONSENT_ENTITIES.has(h.entity))
     : [];
   const consent = tab === "overview" ? await registrationConsent(p.id) : null;
+  // The Aadhaar number, masked (XXXX XXXX 1234): the only form any screen shows
+  // it in. The full number only through the administrator's audited reveal.
+  const aadhaarMasked = tab === "overview" ? await maskedAadhaarOf(p.id) : null;
+  const aadhaarCasualty = tab === "overview" && !aadhaarMasked ? await registeredAtCasualtyWithoutAadhaar(p.id) : false;
   const followUps = clinical ? await followUpsForPatient(p.id) : [];
   // Every role reaches this record, so each control is offered only to the
   // roles that can open its screen or run its action.
@@ -500,6 +507,7 @@ export default async function PatientProfilePage({
           canOpenBeds={canOpenBeds}
           canEdit={canEdit}
           consent={consent}
+          aadhaar={{ masked: aadhaarMasked, casualty: aadhaarCasualty, canReveal: canAct(me.role, "revealAadhaar") }}
           allergySummary={allergyMerged}
         />
       )}
@@ -1206,6 +1214,7 @@ function Overview({
   canOpenBeds,
   canEdit,
   consent,
+  aadhaar,
   allergySummary,
 }: {
   p: typeof patient.$inferSelect;
@@ -1223,6 +1232,8 @@ function Overview({
   canEdit: boolean;
   /** Registration consent on record, or null: shown as "Consent not recorded". */
   consent: ConsentOnRecord | null;
+  /** The masked Aadhaar number or null; registered at casualty without one; may this role reveal it (the administrator). */
+  aadhaar: { masked: string | null; casualty: boolean; canReveal: boolean };
   /**
    * The allergy list merged with the registration text (Phase 5, B6): the
    * Clinical Flags read it. Null for the billing desk, which is shown no
@@ -1400,6 +1411,19 @@ function Overview({
             <RailRow size="md" label="Mobile" value={p.phone} />
             <RailBlock size="md" label="Address">
               <span className="break-words">{p.address}</span>
+            </RailBlock>
+            {/* Masked always; "not recorded" when there is none (never forced on
+                an existing patient: Edit Details adds it). The administrator
+                alone may ask for the full number, once, audited. */}
+            <RailBlock size="md" label="Aadhaar">
+              <span data-aadhaar-status className={aadhaar.masked ? "font-mono tnum" : "text-ink-3"}>
+                {aadhaar.masked
+                  ? `Aadhaar: ${aadhaar.masked}`
+                  : aadhaar.casualty
+                    ? AADHAAR_NOT_RECORDED_CASUALTY
+                    : AADHAAR_NOT_RECORDED}
+              </span>
+              {aadhaar.masked && aadhaar.canReveal && <AadhaarReveal patientId={p.id} />}
             </RailBlock>
             {/* What the clerk confirmed at registration. No row (seeded
                 patients, registrations before consent was asked) is shown as

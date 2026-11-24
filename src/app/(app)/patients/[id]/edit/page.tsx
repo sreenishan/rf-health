@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Save } from "lucide-react";
+import { AlertTriangle, Save } from "lucide-react";
 import { eq } from "drizzle-orm";
 import { db, patient, first } from "@/lib/db";
 import { updatePatient } from "@/app/actions/patients";
@@ -13,6 +13,9 @@ import { Field, FieldGrid, FormSection, Input, Select, Textarea } from "@/compon
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { requirePageAccess } from "@/lib/auth";
 import { parseId } from "@/lib/ids";
+import { AADHAAR_DEMO_WARNING, AADHAAR_MESSAGES, AADHAAR_NOT_RECORDED, aadhaarRefusal } from "@/lib/aadhaar";
+import { maskedAadhaarOf } from "@/lib/patient-identity";
+import { isPublicDemo } from "@/lib/deployment";
 
 export const dynamic = "force-dynamic";
 
@@ -21,13 +24,28 @@ export const dynamic = "force-dynamic";
  * on the form. A reason is required, and every changed field is written to the
  * record's history.
  */
-export default async function EditPatientPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function EditPatientPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ aadhaar?: string; holder?: string }>;
+}) {
   await requirePageAccess();
   const { id } = await params;
+  const sp = await searchParams;
   const patientId = parseId(id);
   if (!patientId) notFound();
   const p = await db.select().from(patient).where(eq(patient.id, patientId)).then(first);
   if (!p) notFound();
+  // The Aadhaar number on record, masked; and why a save was refused over it
+  // (a code, never the number), with the patient already holding it.
+  const aadhaarMasked = await maskedAadhaarOf(p.id);
+  const aadhaarError = aadhaarRefusal(sp.aadhaar);
+  const holderId = aadhaarError === "duplicate" ? parseId(sp.holder) : null;
+  const holder = holderId
+    ? await db.select({ id: patient.id, uhid: patient.uhid }).from(patient).where(eq(patient.id, holderId)).then(first)
+    : undefined;
 
   return (
     <>
@@ -67,6 +85,63 @@ export default async function EditPatientPage({ params }: { params: Promise<{ id
                   ))}
                 </Select>
               </Field>
+            </FieldGrid>
+            {aadhaarError && (
+              <p
+                id="aadhaar-error"
+                role="alert"
+                data-aadhaar-error={aadhaarError}
+                className="mt-[12px] flex items-start gap-[8px] rounded-control border border-critical-border bg-critical-soft px-[12px] py-[10px] text-label font-medium text-critical"
+              >
+                <AlertTriangle size={15} strokeWidth={2} aria-hidden className="mt-[1px] shrink-0" />
+                <span>
+                  Nothing was saved.{" "}
+                  {aadhaarError === "duplicate" ? (
+                    <>
+                      {AADHAAR_MESSAGES.duplicate}
+                      {holder ? (
+                        <>
+                          :{" "}
+                          <Link href={`/patients/${holder.id}`} className="underline underline-offset-2">
+                            {holder.uhid}
+                          </Link>
+                          .
+                        </>
+                      ) : (
+                        "."
+                      )}
+                    </>
+                  ) : (
+                    AADHAAR_MESSAGES[aadhaarError]
+                  )}
+                </span>
+              </p>
+            )}
+            {/* Optional here (existing patients are never forced). Never filled in:
+                what is on record shows masked beside it, and a number typed adds
+                one or corrects it. Blank keeps what is on record. */}
+            <FieldGrid className="mt-[16px]">
+              <Field
+                label="Aadhaar Number"
+                span={5}
+                hint={isPublicDemo() ? AADHAAR_DEMO_WARNING : "Leave blank to keep what is on record. Type a number to add or correct it."}
+              >
+                <Input
+                  name="aadhaar"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  spellCheck={false}
+                  maxLength={20}
+                  autoFocus={!!aadhaarError}
+                  aria-invalid={aadhaarError ? true : undefined}
+                  aria-describedby={aadhaarError ? "aadhaar-error" : undefined}
+                  placeholder="XXXX XXXX XXXX"
+                  className="font-mono tnum"
+                />
+              </Field>
+              <div className="col-span-12 self-end pb-[10px] text-label text-ink-2 sm:col-span-7" data-aadhaar-status>
+                {aadhaarMasked ? `Aadhaar: ${aadhaarMasked}` : AADHAAR_NOT_RECORDED}
+              </div>
             </FieldGrid>
           </FormSection>
 
