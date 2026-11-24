@@ -132,6 +132,17 @@ function sourceActions(): SourceAction[] {
   for (const file of fs.readdirSync(dir).filter((f) => f.endsWith(".ts"))) {
     const text = fs.readFileSync(path.join(dir, file), "utf8");
     const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+    // A file-level role list the role check names by its identifier (leave.ts, feedback Step 5d:
+    // `const EVERY_ROLE: Role[] = [...]`): read as its literal, so the check is still compared with ACTION_ROLES.
+    const roleLists = new Map<string, string>();
+    for (const st of sf.statements) {
+      if (!ts.isVariableStatement(st)) continue;
+      for (const d of st.declarationList.declarations) {
+        if (ts.isIdentifier(d.name) && d.initializer && ts.isArrayLiteralExpression(d.initializer)) {
+          roleLists.set(d.name.text, d.initializer.getText(sf).replace(/\s+/g, " "));
+        }
+      }
+    }
     for (const st of sf.statements) {
       const exported = (ts.canHaveModifiers(st) ? (ts.getModifiers(st) ?? []) : []).some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
       if (!exported) continue;
@@ -140,7 +151,8 @@ function sourceActions(): SourceAction[] {
         true
       );
       if (!ts.isFunctionDeclaration(st) || !st.name) continue;
-      const first = st.body?.statements[0]?.getText(sf).replace(/\s+/g, " ") ?? "";
+      const written = st.body?.statements[0]?.getText(sf).replace(/\s+/g, " ") ?? "";
+      const first = written.replace(/^((?:const \w+ = )?await authorize\()(\w+)(?=[,)])/, (all, head, id) => (roleLists.has(id) ? head + roleLists.get(id) : all));
       const m = /^(?:const \w+ = )?await authorize\(\[([^\]]*)\](?:, "(\w+)")?\);$/.exec(first);
       const roles = m ? [...m[1].matchAll(/"([a-z_]+)"/g)].map((r) => r[1]) : null;
       out.push({ name: st.name.text, file, roles, named: m?.[2] ?? null, first });
@@ -407,11 +419,15 @@ test("every server action starts with its role check, ACTION_ROLES is an exact c
       [...a.roles!].sort()
     );
     // D-09: the role check refuses the administrator an action that names itself
-    // there and is in ADMIN_REFUSED; every listed action does, and no other.
+    // there and is in ADMIN_REFUSED; every listed action does. An action may name
+    // only itself: authorize() refuses the administrator by ADMIN_REFUSED alone, so
+    // a self-name outside it (the Step 4 ward stock actions and the Step 5
+    // administration actions name themselves for the refusal's event) refuses
+    // nobody more; canAct("admin", ...) below proves the administrator keeps them.
     const refused = ADMIN_REFUSED.has(a.name as ActionName);
-    expect(a.named, `${a.name}: authorize() ${refused ? "names it (ADMIN_REFUSED)" : "names no action (not in ADMIN_REFUSED)"}`).toBe(
-      refused ? a.name : null
-    );
+    if (refused) expect(a.named, `${a.name}: authorize() names it (ADMIN_REFUSED)`).toBe(a.name);
+    else expect([null, a.name], `${a.name}: authorize() names no action, or only itself (not in ADMIN_REFUSED)`).toContain(a.named);
+    expect(canAct("admin", a.name as ActionName), `${a.name}: the administrator ${refused ? "is refused it" : "keeps it"}`).toBe(!refused);
   }
   expect(Object.keys(ACTION_ROLES).sort(), "every ACTION_ROLES entry is an action").toEqual(checked.map((a) => a.name).sort());
   // No admin-only action is refused to the administrator.
