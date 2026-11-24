@@ -63,8 +63,8 @@ test("dashboard shows trends and the alerts summary", async ({ page }) => {
   await page.goto("/dashboard");
   // Either a list of alerts or the all-clear line, never neither.
   await expect(page.getByRole("heading", { name: "Needs Attention" }).or(page.getByText("All clear."))).toBeVisible();
-  // Four stat cards carry a 7-day sparkline.
-  await expect(page.getByRole("img", { name: /last 7 days/ })).toHaveCount(4);
+  // Three stat cards carry a 7-day sparkline (the Appointments card went with patient appointments, Step 2).
+  await expect(page.getByRole("img", { name: /last 7 days/ })).toHaveCount(3);
 });
 
 test("an admitted patient's banner shows their bed and stays pinned", async ({ page }) => {
@@ -133,16 +133,11 @@ test("the patient summary API refuses anyone not signed in", async ({ request })
   expect((await request.get("/api/patients/1/summary", { headers: { cookie: "" } })).status()).toBe(401);
 });
 
-test("appointments list view filters by range and status", async ({ page }) => {
+// The Appointments list view was retired with patient appointments (hospital feedback Step 2, 17 Nov 2026):
+// its old address now opens the Calendar.
+test("the old appointments list address opens the Calendar", async ({ page }) => {
   await signInAsAdmin(page);
-  await page.goto("/appointments");
-  await page.getByRole("navigation", { name: "Schedule view" }).getByRole("link", { name: "List" }).click();
-  await expect(page).toHaveURL(/view=list/);
-  await page.getByRole("navigation", { name: "Range" }).getByRole("link", { name: "Next 7 days" }).click();
-  await expect(page).toHaveURL(/range=next7/);
-  await page.getByRole("navigation", { name: "Status" }).getByRole("link", { name: /^Cancelled/ }).click();
-  await expect(page).toHaveURL(/status=cancelled/);
-  // Every listed row is cancelled, or the empty state explains why there are none.
-  const badges = page.locator("tbody").getByText(/^(Booked|Confirmed|Arrived|Seen|No-show)$/);
-  await expect(badges).toHaveCount(0);
+  await page.goto("/appointments?view=list&range=next7&status=cancelled");
+  await expect(page).toHaveURL(/\/calendar(\?|$)/);
+  await expect(page.getByRole("heading", { level: 1, name: "Calendar" })).toBeVisible();
 });
