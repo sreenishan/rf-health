@@ -74,7 +74,7 @@ type Glance = Record<string, number>;
 
 async function readGlance(page: Page): Promise<Glance> {
   const out: Glance = {};
-  for (const f of ["opd-waiting", "opd-seen", "inpatients", "surgeries-today", "casualty-waiting", "appointments-today", "follow-ups-due"])
+  for (const f of ["opd-waiting", "opd-seen", "inpatients", "surgeries-today", "casualty-waiting", "calendar-today", "follow-ups-due"])
     out[f] = await tileValue(page, f);
   out["surgeries-completed-today"] = await linkCount(page, "surgeries-completed-today");
   out["follow-ups-overdue"] = await linkCount(page, "follow-ups-overdue");
@@ -121,14 +121,28 @@ async function readSources(page: Page, consultant: { id: string; name: string } 
   if (consultant) board = board.filter({ hasText: consultant.name });
   out["casualty-waiting"] = await board.count();
 
-  // Appointments: today's list, every booking but a cancelled one.
-  await page.goto("/appointments?view=list&range=today");
-  await pageShown(page);
-  let appts = page.locator('table[aria-label="Appointments"] tbody tr[role="row"]:has(td)');
-  if (consultant) appts = appts.filter({ hasText: consultant.name });
-  let held = 0;
-  for (const row of await appts.all()) if (!/Cancelled/.test((await row.locator("td").last().textContent()) ?? "")) held++;
-  out["appointments-today"] = held;
+  // Calendar (hospital feedback Step 2: it replaced the appointments): today's events not cancelled, from the
+  // Calendar's day view, for the doctor or, for every consultant, across every department (an event counted once).
+  const scopes: string[] = [];
+  if (consultant) scopes.push(`/calendar?doctor=${consultant.id}&date=${day}`);
+  else {
+    await page.goto(`/calendar?date=${day}`);
+    await pageShown(page);
+    const depts = await page
+      .locator('#main-content a[href*="dept="]')
+      .evaluateAll((as) => as.map((a) => new URL(a.getAttribute("href") ?? "", "http://x").searchParams.get("dept") ?? ""));
+    for (const d of [...new Set(depts)].filter(Boolean)) scopes.push(`/calendar?${new URLSearchParams({ dept: d, date: day })}`);
+  }
+  const events = new Set<string>();
+  for (const url of scopes) {
+    await page.goto(url);
+    await pageShown(page);
+    for (const row of await page.locator("li[data-calendar-event]").all()) {
+      if ((await row.getByText("Cancelled", { exact: true }).count()) > 0) continue;
+      events.add((await row.getAttribute("data-calendar-event")) ?? "");
+    }
+  }
+  out["calendar-today"] = events.size;
 
   // Follow-ups: due today (the "Due this week" tab narrowed to today), and overdue, by the consultant filter.
   const fc = consultant ? `&consultantId=${consultant.id}` : "";
@@ -396,7 +410,7 @@ test("schedule items open the right record", async ({ page }) => {
   for (const scope of ["mine", "all"] as const) {
     await openDash(page, scope);
     for (const [kind, pattern] of [
-      ["appointment", /^\/appointments\/(\d+)$/],
+      ["calendar-event", /^\/calendar\/(\d+)$/],
       ["surgery", /^\/surgeries\/(\d+)$/],
       ["follow-up", /^\/follow-ups\/(\d+)$/],
     ] as const) {
