@@ -375,7 +375,7 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
     await fillField(form, /^Amount/, String(ADVANCE));
     await selectField(form, /^Mode/, "Cash");
     await form.getByRole("button", { name: "Take Deposit" }).click();
-    await expect(page.getByText(new RegExp(`^Deposit of ₹20,000 recorded as receipt RCP-${istYear(new Date())}-\d{6}\.$`)).first()).toBeVisible();
+    await expect(page.getByText(new RegExp(`^Deposit of ₹20,000 recorded as receipt RCP-${istYear(new Date())}-\\d{6}\\.$`)).first()).toBeVisible();
     const row = page.locator("tr[data-receipt-row]").first();
     await expect(row).toContainText("Deposit");
     await expect(row).toContainText("₹20,000");
