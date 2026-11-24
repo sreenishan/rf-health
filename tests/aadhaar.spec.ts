@@ -185,7 +185,7 @@ test("the administrator alone reveals the full number, once, and the view is on 
 test("casualty quick registration still registers without a number, back to the casualty intake", async ({ page }) => {
   await signInAs(page, "front_desk");
   await page.goto(`/emergency/new?q=${encodeURIComponent(casualty.p.name)}`);
-  const link = page.getByRole("link", { name: "Register Patient" }).first();
+  const link = page.getByRole("main").getByRole("link", { name: "Register Patient" });
   await expect(link).toHaveAttribute("href", "/patients/new?casualty=1");
   await link.click();
   await page.waitForURL((u) => u.pathname === "/patients/new" && u.searchParams.get("casualty") === "1");
