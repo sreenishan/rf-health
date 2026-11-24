@@ -309,8 +309,11 @@ test.describe("Presentation: phones", () => {
       expect(await page.evaluate(() => window.scrollX)).toBe(0);
       // Every section in view, none behind a sideways scroll (D22): the tray wraps, it never scrolls.
       const links = strip.getByRole("link");
-      await expect(links).toHaveCount(11);
-      for (let i = 0; i < 11; i++) await expect(links.nth(i)).toBeInViewport({ ratio: 1 });
+      // Every entry of TABS in masters/_lib/nav.tsx (13 since Departments and Leave Types, feedback Step 5a and 5d).
+      const sections = (read("src/app/(app)/masters/_lib/nav.tsx").match(/\{ href: "\/masters[^"]*", label: "/g) ?? []).length;
+      expect(sections).toBe(13);
+      await expect(links).toHaveCount(sections);
+      for (let i = 0; i < sections; i++) await expect(links.nth(i)).toBeInViewport({ ratio: 1 });
       expect(await strip.evaluate((n) => n.scrollWidth <= n.clientWidth + 1), "the strip does not scroll sideways").toBe(true);
     });
   }
