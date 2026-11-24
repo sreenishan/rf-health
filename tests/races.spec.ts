@@ -2,7 +2,6 @@ import { expect, test, type Browser, type Locator, type Page } from "@playwright
 import { fillRemainingRequired, pageShown, panel, rx, startDischarge } from "./support/ui";
 import {
   RUN,
-  bookLatestFreeSlot,
   bookWalkIn,
   daysFromNow,
   isoDay,
@@ -47,9 +46,8 @@ import type { Role } from "../src/lib/access";
  *     reservation stays exactly as it was.
  *  4. NEW-006 / DS-66: two administrators create the same login at once: one
  *     saved, the other told the username is taken, never an HTTP 500.
- *  5. NEW-009 / DS-06: the same appointment reschedule sent from two desks at
- *     once moves it once; the other desk is told it is already there, not of a
- *     clash with itself.
+ *  (5. NEW-009 / DS-06, the same appointment reschedule from two desks at once,
+ *     went with patient appointments, retired in feedback Step 2, 17 Nov 2026.)
  *
  * Requests are posted the way a form without JavaScript posts them (the
  * `$ACTION_ID_<id>` field read off the form as served), through each session's
@@ -58,8 +56,7 @@ import type { Role } from "../src/lib/access";
  *
  * WRITES DATA (about fifteen patients with OPD visits, admissions and
  * discharges, every bed it took given back vacant at the end; surgery cases on
- * days months ahead with nothing else booked, cancelled at the end; one
- * appointment; three logins, created disabled, and a second doctor login for
+ * days months ahead with nothing else booked, cancelled at the end; three logins, created disabled, and a second doctor login for
  * each test that needs two doctors, disabled at its end): run it against a disposable
  * server.
  */
@@ -864,52 +861,3 @@ test("NEW-006: the same new login created by two administrators at once: one sav
   }
 });
 
-/* ── 5 · The same reschedule twice at once (NEW-009) ─────────────────────── */
-
-test("NEW-009: the same appointment reschedule from two desks at once moves it once; the other desk is told it is already there", async ({
-  page,
-  browser,
-}) => {
-  await signInAs(page, "front_desk");
-  const patient = await registerPatient(page, person());
-  const day = isoDay(daysFromNow(20 + Math.floor(Math.random() * 40)));
-  await page.goto(`/appointments/new?date=${day}&patientId=${patient.id}`);
-  await pageShown(page);
-  const href = (await page.locator('a[href*="consultantId="]').first().getAttribute("href")) ?? "";
-  const consultantId = new URL(href, "http://localhost").searchParams.get("consultantId") ?? "";
-  expect(consultantId, "a consultant to book with").not.toBe("");
-  const appointmentId = await bookLatestFreeSlot(page, day, consultantId, patient.id, "Review of the blood sugar log");
-  expect(appointmentId, "a free slot that day").not.toBe("");
-
-  const desks = [await session(browser, "front_desk"), await session(browser, "front_desk")];
-  try {
-    const move = await actionOf(desks[0], "rescheduleAppointment", `/appointments/${appointmentId}`, (p) =>
-      p.locator("form").filter({ has: p.getByRole("button", { name: "Move Appointment" }) })
-    );
-    const rescheduled = async () => {
-      await page.goto(`/appointments/${appointmentId}`);
-      await pageShown(page);
-      return panel(page, "History").getByText("Rescheduled", { exact: true }).count();
-    };
-    for (const i of [0, 1, 2]) {
-      await page.goto(`/appointments/new?date=${day}&consultantId=${consultantId}&patientId=${patient.id}`);
-      const free = await page
-        .locator('input[name="slot"]:not([disabled])')
-        .evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
-      expect(free.length, "a free slot to move to").toBeGreaterThan(0);
-      const before = await rescheduled();
-      const fields = { appointmentId, date: day, consultantId, slot: free[0], reason: "Patient requested another time" };
-      const [r1, r2] = await Promise.all(desks.map((d) => post(d, `/appointments/${appointmentId}`, move, fields)));
-      expect([r1.status, r2.status]).toEqual([303, 303]);
-      const moved = [r1, r2].filter((r) => r.flash.startsWith("Appointment moved to"));
-      expect(moved, `iteration ${i}: moved once (${seen(r1)} | ${seen(r2)})`).toHaveLength(1);
-      const other = moved[0] === r1 ? r2 : r1;
-      expect(other.flash, "no clash with itself").not.toContain("already has an appointment");
-      expect(other.flash).toMatch(/^(Already rescheduled to that slot|That is the slot it is already booked in)/);
-      expect(other.tone).toBe("info");
-      expect(await rescheduled(), `iteration ${i}: one move on the history`).toBe(before + 1);
-    }
-  } finally {
-    await closeAll(desks);
-  }
-});

@@ -1,135 +1,55 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { signInAs } from "./support/journey";
-import { pageShown } from "./support/ui";
 
 /**
- * Wave 2 (front desk), the booking screens: the appointment (/appointments/[id]),
- * the booking form (/appointments/new) and Book OPD Visit
- * (/patients/[id]/book-opd), plus the owner-approved items that live on them.
+ * Wave 2 (front desk), the booking screens: Book OPD Visit
+ * (/patients/[id]/book-opd) and the shared patient picker, plus the
+ * owner-approved items that live on them.
  *
- *  UI-B2-PREFILL  (owner's Batch 2 "pre-fills") An appointment's arrival
- *         "Billed to" no longer pre-selects Cash: on the appointment and on
- *         Book OPD Visit's "Arrival billed to", the select opens on a
- *         disabled "Choose a payer…" and stays required (UI-14). Back from an
- *         arrival held for confirmation, the payer chosen is kept.
  *  D-50   (UI-49, approved A) Buttons in Title Case on these screens ("Back
- *         to Day Grid", "Mark Arrived as a Second Visit", "Patient Record",
- *         "Back to Appointments", "Back to Patient Record", "Book Second
- *         Visit", "Change Patient"). Specs press them by name, which
- *         Playwright matches without case.
- *  One figure card  The appointment's facts are the follow-up record's
- *         card: a named section ("Appointment summary"), values on the shared
- *         figure scale (FigureValue xs), an icon on every cell.
+ *         to Patient Record", "Book Second Visit", "Change Patient"). Specs
+ *         press them by name, which Playwright matches without case.
+ *  One figure card  A record's facts are on the shared card: a named section
+ *         ("Follow-up summary"), values on the shared figure scale
+ *         (FigureValue xs), an icon on every cell.
+ *
+ * The appointment screens (/appointments/[id], /appointments/new) and the
+ * appointment arrival's payer prompt (UI-B2-PREFILL) were retired with patient
+ * appointments on 17 Nov 2026 (hospital feedback step 2); their tests were
+ * removed with them. Book OPD Visit no longer carries an appointment arrival.
  *
  * The wave's cross-screen rules (one Notice, one way back, one primary per
  * action, one chip size, one toolbar Clear Filters) are in
  * front-desk-consistency-rules.spec.ts.
  *
- * The rules over the source run without a browser; the rest are page views.
- * READ ONLY: sign-ins and page views (nothing is booked, arrived or changed).
+ * Rules over the source, run without a browser.
  */
 
 const REPO = path.resolve(__dirname, "..");
 const read = (p: string) => fs.readFileSync(path.join(REPO, p), "utf8");
 
-const APPOINTMENT = "src/app/(app)/appointments/[id]/page.tsx";
-const NEW = "src/app/(app)/appointments/new/page.tsx";
 const BOOK_OPD = "src/app/(app)/patients/[id]/book-opd/page.tsx";
-const SCHEDULING_UI = "src/app/(app)/appointments/_lib/scheduling-ui.tsx";
+const SCHEDULING_UI = "src/components/scheduling-ui.tsx";
 
-/** The JSX of the one `<form action={markArrived}>` in a source file, up to its closing tag. */
-function arrivalForms(src: string): string[] {
-  return [...src.matchAll(/<form action=\{markArrived\}[\s\S]*?<\/form>/g)].map((m) => m[0]);
-}
-
-/* ── UI-B2-PREFILL: the arrival's payer starts empty ─────────────────────── */
-
-test.describe("UI-B2-PREFILL: an appointment's arrival does not pre-select Cash", () => {
-  test("the source: both arrival forms open on 'Choose a payer…' and choose nothing (no browser)", () => {
-    for (const file of [APPOINTMENT, BOOK_OPD]) {
-      const forms = arrivalForms(read(file));
-      expect(forms, `${file}: its arrival form`).toHaveLength(1);
-      const form = forms[0];
-      expect(form, `${file}: the payer select stays required`).toMatch(/<Select name="payerId" required/);
-      expect(form, `${file}: a disabled prompt first`).toMatch(/<option value="" disabled>\s*Choose a payer…\s*<\/option>/);
-      expect(form, `${file}: no Cash default`).not.toMatch(/defaultPayer/);
-    }
-    // The appointment keeps a payer only when it comes back from a held arrival.
-    const appointment = read(APPOINTMENT);
-    expect(appointment).toMatch(/const arrivalPayer = payers\.find\(\(p\) => String\(p\.id\) === sp\.payerId\);/);
-    expect(appointment).toMatch(/defaultValue=\{arrivalPayer \? String\(arrivalPayer\.id\) : ""\}/);
-    expect(appointment, "no cash payer looked up for the arrival").not.toMatch(/type === "cash"\) \?\? payers\[0\]/);
-  });
-
-  test("in the browser: an appointment still to arrive opens its Billed to on the prompt", async ({ page }) => {
-    await signInAs(page, "front_desk");
-    await page.goto("/appointments?view=list&status=awaiting");
-    await pageShown(page);
-    const hrefs = [
-      ...new Set(
-        (await page.locator('a[href^="/appointments/"]').evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""))).filter((h) =>
-          /^\/appointments\/\d+$/.test(h)
-        )
-      ),
-    ];
-    let found = false;
-    for (const h of hrefs.slice(0, 20)) {
-      await page.goto(h);
-      await pageShown(page);
-      if ((await page.getByRole("button", { name: "Mark Arrived", exact: true }).count()) === 0) continue;
-      found = true;
-      const payer = page.locator('select[name="payerId"]');
-      await expect(payer).toHaveCount(1);
-      await expect(payer).toHaveValue("");
-      await expect(payer).toHaveAttribute("required", "");
-      await expect(payer.locator("option").first()).toHaveText("Choose a payer…");
-      await expect(payer.locator("option").first()).toHaveJSProperty("disabled", true);
-      break;
-    }
-    test.skip(!found, "no appointment still to arrive in the demo data");
-  });
+test("Book OPD Visit carries no appointment arrival any more (no browser)", () => {
+  expect(read(BOOK_OPD)).not.toMatch(/<form action=\{markArrived\}/);
 });
 
 /* ── One figure card for a record's facts ────────────────────────────────── */
 
-test("the appointment's facts are the follow-up record's card: a named section, values on FigureValue xs (no browser)", () => {
-  const appointment = read(APPOINTMENT);
+test("the follow-up record's facts are one figure card: a named section, values on FigureValue xs (no browser)", () => {
   const followUp = read("src/app/(app)/follow-ups/[id]/page.tsx");
-  expect(appointment, "no local fact class").not.toMatch(/const FACT\b/);
-  expect(appointment).toContain('<section aria-label="Appointment summary"');
+  expect(followUp, "no local fact class").not.toMatch(/const FACT\b/);
   expect(followUp).toContain('<section aria-label="Follow-up summary"');
-  for (const src of [appointment, followUp]) {
-    expect(src).toMatch(/<FigureValue[^>]*size="xs"/);
-    expect(src).toMatch(/<StatCell label="Status" icon=\{</);
-  }
-});
-
-test("in the browser: the appointment's summary keeps its Status hook beside the pill", async ({ page }) => {
-  await signInAs(page, "front_desk");
-  await page.goto("/appointments?view=list");
-  await pageShown(page);
-  const href = await page.locator('a[href^="/appointments/"]').evaluateAll(
-    (as) => as.map((a) => a.getAttribute("href") ?? "").find((h) => /^\/appointments\/\d+$/.test(h)) ?? ""
-  );
-  test.skip(!href, "no appointment in the demo data");
-  await page.goto(href);
-  await pageShown(page);
-  const summary = page.getByRole("region", { name: "Appointment summary" });
-  await expect(summary).toBeVisible();
-  await expect(summary.getByText("Status", { exact: true })).toHaveCount(1);
-  await expect(summary.getByText("Status", { exact: true }).locator("..")).toContainText(
-    /Booked|Confirmed|Arrived|Seen|Cancelled|No-show/i
-  );
+  expect(followUp).toMatch(/<FigureValue[^>]*size="xs"/);
+  expect(followUp).toMatch(/<StatCell label="Status" icon=\{/);
 });
 
 /* ── D-50 (UI-49): Title Case buttons on the booking screens ─────────────── */
 
 test("D-50: the booking screens' buttons read in Title Case; the old casings are gone (no browser)", () => {
   const screens: [string, string[], RegExp[]][] = [
-    [APPOINTMENT, ["Back to Day Grid", "Mark Arrived as a Second Visit", "Patient Record"], [/>\s*Back to day grid\s*</, /Mark arrived as a second visit\s*<\/SubmitButton>/, />\s*Patient record\s*</]],
-    [NEW, ["Back to Day Grid", "Back to Appointments"], [/>\s*Back to day grid\s*</, />\s*Back to appointments\s*</]],
     [BOOK_OPD, ["Back to Patient Record", "Book Second Visit"], [/>\s*Back to patient record\s*</, />\s*Book second visit\s*</]],
     [SCHEDULING_UI, ["Change Patient"], [/>\s*Change patient\s*</]],
   ];

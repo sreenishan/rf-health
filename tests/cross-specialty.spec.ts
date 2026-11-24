@@ -5,14 +5,10 @@ import { ROLE_LABEL } from "../src/lib/constants";
 import { fillRemainingRequired, pageShown, panel, rowFor, rx } from "./support/ui";
 import {
   RUN,
-  bookLatestFreeSlot,
   bookWalkIn,
-  chooseArrivalPayer,
-  daysFromNow,
   expectNoteStartsEmpty,
   expectNormalOnlyOnClick,
   expectOnPatientRecord,
-  isoDay,
   loginName,
   noteForm,
   openConsultation,
@@ -43,10 +39,10 @@ import {
  *      "cardiology" is refused (names are unique ignoring case); its note gets
  *      a required number field "Ejection fraction" (%) and a list field "NYHA
  *      class" (I to IV); a consultant is filed under it in Masters, Consultants;
- *    - the front desk registers a new patient with consent, books a Cardiology
- *      appointment with that consultant today and marks it arrived (late in
- *      the evening, with no slot left today: an appointment on a later day and
- *      a walk-in visit today instead), and the visit is in the OPD queue;
+ *    - the front desk registers a new patient with consent and books a
+ *      Cardiology OPD visit with that consultant today (patient appointments
+ *      were retired in feedback Step 2, 17 Nov 2026), and the visit is in the
+ *      OPD queue;
  *    - the doctor's Cardiology note starts empty, asks for Cardiology's fields
  *      after the template's sections, is refused without the required field
  *      (by the browser, and by the server when the browser check is bypassed)
@@ -90,8 +86,7 @@ import {
  * did not exist is left inactive: fields are never deleted), whatever fails.
  * The surgery cases it plans are cancelled.
  *
- * WRITES DATA, like the demo journey: seven patients, six OPD visits, up to two
- * appointments, five signed notes, prescriptions, orders, follow-ups and two
+ * WRITES DATA, like the demo journey: seven patients, six OPD visits, five signed notes, prescriptions, orders, follow-ups and two
  * cancelled surgery cases per run. Reset the demo afterwards for a clean demo.
  */
 
@@ -213,7 +208,6 @@ const CARDIOLOGY_PATIENT: NewPatient = {
   phone: `91${RUN}`,
   address: "Flat 7, Saraswati Apartments, Karve Road, Pune 411004",
 };
-const APPOINTMENT_REASON = "Breathlessness on exertion for a month, referred for a cardiology opinion";
 const CARDIOLOGY_NOTE = {
   complaint: "Breathlessness on climbing one flight of stairs for a month, with ankle swelling by evening.",
   diagnosis: "Heart failure with reduced ejection fraction; ischaemic cause to be excluded.",
@@ -386,44 +380,15 @@ test.describe("Cardiology, added by an administrator without code changes", () =
     await test.step("Cardiology and its consultant are offered for booking", async () => {
       await page.goto(`/patients/${patient.id}/book-opd`);
       await expect(page.getByRole("link", { name: SPECIALTY, exact: true })).toBeVisible();
-
-      await page.goto(`/appointments/new?date=${isoDay(new Date())}&patientId=${patient.id}`);
       await page.getByRole("link", { name: SPECIALTY, exact: true }).click();
       await expect(page.getByRole("link", { name: SPECIALTY, exact: true })).toHaveAttribute("aria-current", "true");
-      await expect(page.getByText(new RegExp(`^${SPECIALTY} · ${rx(CONSULTANT.name)} · `)).first()).toBeVisible();
+      await expect(page.getByRole("row").filter({ hasText: CONSULTANT.name })).not.toHaveCount(0);
     });
 
-    const today = await test.step("an appointment today, marked arrived", async () => {
-      const id = await bookLatestFreeSlot(page, isoDay(new Date()), run.consultantId, patient.id, APPOINTMENT_REASON);
-      if (!id) return "";
-      await page.goto(`/appointments/${id}`);
-      await expect(page.getByText(new RegExp(`^${rx(CONSULTANT.name)} · ${SPECIALTY} · `)).first()).toBeVisible();
-      const status = page.getByText("Status", { exact: true }).locator("..");
-      await expect(status).toContainText("Booked");
-      await chooseArrivalPayer(page);
-      await page.getByRole("button", { name: "Mark Arrived", exact: true }).click();
-      await expect(page.getByText(/^Arrival recorded\. The patient has joined today/).first()).toBeVisible();
-      await expect(status).toContainText("Arrived");
-      return id;
+    // Patient appointments were retired (feedback Step 2, 17 Nov 2026): the visit is booked from Book OPD Visit.
+    await test.step("an OPD visit today with the Cardiology consultant", async () => {
+      await bookWalkIn(page, patient.id, SPECIALTY, CONSULTANT.name);
     });
-
-    if (!today) {
-      await test.step("no slot left today: an appointment on a later day, and a walk-in visit today", async () => {
-        test.info().annotations.push({
-          type: "note",
-          description: `${CONSULTANT.name} had no free slot left today: the visit was booked as a walk-in, with an appointment on a later day.`,
-        });
-        let later = "";
-        for (let n = 1; n <= 14 && !later; n++) {
-          later = await bookLatestFreeSlot(page, isoDay(daysFromNow(n)), run.consultantId, patient.id, APPOINTMENT_REASON);
-        }
-        expect(later, "a free Cardiology slot in the next two weeks").not.toBe("");
-        await page.goto(`/appointments/${later}`);
-        await expect(page.getByText(new RegExp(`^${rx(CONSULTANT.name)} · ${SPECIALTY} · `)).first()).toBeVisible();
-        await expect(page.getByText("Status", { exact: true }).locator("..")).toContainText("Booked");
-        await bookWalkIn(page, patient.id, SPECIALTY, CONSULTANT.name);
-      });
-    }
 
     await test.step("the visit is in today's OPD queue under Cardiology", async () => {
       await page.goto("/opd");
@@ -545,7 +510,9 @@ test.describe("Cardiology, added by an administrator without code changes", () =
       await expect(row).toContainText(CARDIOLOGY_FOLLOW_UP);
       await expect(row).toContainText(CONSULTANT.name);
       await expect(row).toContainText("Recommended");
-      await expect(row.getByRole("link", { name: /^Book appointment for/ })).toBeVisible();
+      // Ready to book: since feedback Step 2 the follow-up is attended by an OPD visit, offered on its own page.
+      await page.goto(`/follow-ups/${run.followUpId}`);
+      await expect(page.getByRole("link", { name: "Book OPD Visit" })).toBeVisible();
     });
 
     await test.step("the patient record has the visit, the drug, both investigations and the follow-up", async () => {

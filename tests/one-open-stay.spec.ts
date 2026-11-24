@@ -2,9 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { fillRemainingRequired } from "./support/ui";
 import {
   RUN,
-  bookLatestFreeSlot,
   bookWalkIn,
-  isoDay,
   noteForm,
   openConsultation,
   registerPatient,
@@ -23,8 +21,9 @@ import {
  *     a form opened before the first admission, nothing is saved, and the desk
  *     is told the ward and bed the patient is in. Opened afterwards, the admit
  *     screen offers no bed at all.
- *  2. The OPD walk-in, appointment arrival and casualty screens warn that the
- *     patient is an inpatient, naming the bed; they do not refuse.
+ *  2. The OPD walk-in and casualty screens warn that the patient is an
+ *     inpatient, naming the bed; they do not refuse. (The appointment arrival
+ *     screen went with patient appointments, retired in feedback Step 2.)
  *  3. No bed is reserved for the other request of an admitted patient: the bed
  *     page does not offer it, and a posted reservation is refused, naming the
  *     bed. A bed reserved for it before the stay opened is shown on its admit
@@ -34,7 +33,7 @@ import {
  *
  * Each test that admits registers its own patient (a fresh mobile number per
  * run). WRITES DATA (three patients, six OPD visits, six signed notes, three
- * admissions, one bed reserved and released, up to one appointment per run;
+ * admissions, one bed reserved and released per run;
  * the admitted patients stay in their beds): reset the demo afterwards for a
  * clean demo.
  */
@@ -135,7 +134,7 @@ test("a second admission for an admitted patient is refused, naming the bed", as
   await expect(page.locator("[data-patient-banner]")).toContainText(admittedBed);
 });
 
-test("OPD walk-in, appointment arrival and casualty warn that the patient is admitted, without refusing", async ({ page }) => {
+test("OPD walk-in and casualty warn that the patient is admitted, without refusing", async ({ page }) => {
   expect(first, "the patient admitted by the previous test").toBeTruthy();
   const p = first!.patient;
   await signInAs(page, "front_desk");
@@ -151,15 +150,7 @@ test("OPD walk-in, appointment arrival and casualty warn that the patient is adm
   await page.goto(`/emergency/new?patientId=${p.id}`);
   await expect(page.locator("[data-inpatient-warning]")).toContainText(admittedBed);
   await expect(page.getByRole("button", { name: "Register Arrival" })).toBeVisible();
-
-  // Today's appointment for the inpatient: its arrival screen warns as well.
-  await page.goto(`/patients/${p.id}/book-opd`);
-  const consultantId = await page.locator('input[name="consultantId"]:not([disabled])').first().inputValue();
-  const appointmentId = await bookLatestFreeSlot(page, isoDay(new Date()), consultantId, p.id, "Review of knee pain");
-  test.skip(!appointmentId, "no free slot left today to book an appointment for the arrival check");
-  await page.goto(`/appointments/${appointmentId}`);
-  await expect(page.locator("[data-inpatient-warning]")).toContainText(admittedBed);
-  await expect(page.getByRole("button", { name: /Mark Arrived/ }).last()).toBeVisible();
+  // (The appointment arrival screen that warned too was retired with patient appointments: feedback Step 2.)
 });
 
 test("no bed is reserved for the admitted patient's other request", async ({ page }) => {
