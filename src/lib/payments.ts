@@ -72,6 +72,22 @@ export const REFERENCE_LABEL: Record<PaymentMode, string> = {
   bank_transfer: "UTR number",
 };
 
+/** A mode inside a sentence ("by UPI", "a card payment"). */
+export const MODE_NOUN: Record<PaymentMode, string> = {
+  cash: "cash",
+  card: "card",
+  upi: "UPI",
+  bank_transfer: "bank transfer",
+};
+
+/** What a mode's reference is, inside a sentence. */
+const REFERENCE_NOUN: Record<PaymentMode, string> = {
+  cash: "reference",
+  card: "card slip number",
+  upi: "UPI transaction ID",
+  bank_transfer: "UTR number",
+};
+
 export const KIND_LABEL: Record<ReceiptKind, string> = {
   deposit: "Deposit",
   payment: "Payment",
@@ -175,7 +191,7 @@ export function moneyEntryRefusal(amount: number | null, mode: string, reference
   if (amount === null || amount < 1) return "Enter the amount in whole rupees, at least ₹1.";
   if (amount > MAX_AMOUNT) return `The amount cannot be more than ${inr(MAX_AMOUNT)}.`;
   if (!isPaymentMode(mode)) return "Choose how the money was paid: cash, card, UPI or bank transfer.";
-  if (mode !== "cash" && !reference) return `Enter the ${REFERENCE_LABEL[mode].toLowerCase()} for a ${MODE_LABEL[mode].toLowerCase()} payment.`;
+  if (mode !== "cash" && !reference) return `A ${MODE_NOUN[mode]} payment needs its ${REFERENCE_NOUN[mode]}.`;
   if (reference.length > TEXT_MAX) return `Keep the reference to ${TEXT_MAX} characters.`;
   return null;
 }

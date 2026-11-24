@@ -25,7 +25,7 @@ import { claimSubmission, sentOnce, submissionOf } from "@/lib/submission";
 import {
   DISCOUNT_CATEGORY,
   KIND_LABEL,
-  MODE_LABEL,
+  MODE_NOUN,
   TEXT_MAX,
   creditOf,
   discountAsked,
@@ -232,7 +232,7 @@ export async function takeReceipt(formData: FormData): Promise<void> {
         receivedBy: user.id,
         receivedAt: now,
       });
-      const what = `${KIND_LABEL[taken]} ${receiptNo}: ${inr(amount!)} by ${MODE_LABEL[mode as PaymentMode].toLowerCase()}${reference ? ` (ref ${reference})` : ""}`;
+      const what = `${KIND_LABEL[taken]} ${receiptNo}: ${inr(amount!)} by ${MODE_NOUN[mode as PaymentMode]}${reference ? ` (ref ${reference})` : ""}`;
       await audit(tx, {
         at: now,
         userId: user.id,
@@ -688,7 +688,7 @@ export async function refundCredit(formData: FormData): Promise<void> {
         refundedBy: user.id,
         refundedAt: now,
       });
-      const what = `Refund ${refundNo}: ${inr(amount!)} by ${MODE_LABEL[mode as PaymentMode].toLowerCase()}${reference ? ` (ref ${reference})` : ""}`;
+      const what = `Refund ${refundNo}: ${inr(amount!)} by ${MODE_NOUN[mode as PaymentMode]}${reference ? ` (ref ${reference})` : ""}`;
       await audit(tx, {
         at: now,
         userId: user.id,

@@ -5,7 +5,7 @@ import { inr } from "@/lib/money";
 import {
   DISCOUNT_CATEGORY,
   KIND_LABEL,
-  MODE_LABEL,
+  MODE_NOUN,
   discountFromPercent,
   discountLineDescription,
   formatDocNo,
@@ -93,7 +93,7 @@ export async function seedPayments(db: Db, now: Date): Promise<void> {
         receivedAt: at,
       })
       .returning({ id: s.receipt.id });
-    const what = `${KIND_LABEL[r.kind]} ${receiptNo}: ${inr(r.amount)} by ${MODE_LABEL[r.mode].toLowerCase()}${r.reference ? ` (ref ${r.reference})` : ""}`;
+    const what = `${KIND_LABEL[r.kind]} ${receiptNo}: ${inr(r.amount)} by ${MODE_NOUN[r.mode]}${r.reference ? ` (ref ${r.reference})` : ""}`;
     await audit({ at, userId: r.by.id, encounterId: v.id, patientId: v.patientId, action: "received", summary: `${what} received`, field: "Receipt", from: null, to: what });
     return { id: row.id, receiptNo, at };
   };
