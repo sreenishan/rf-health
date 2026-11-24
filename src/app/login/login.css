@@ -1,0 +1,117 @@
+/* Sign-in page: the premium blue redesign (owner request, 24 Nov 2026).
+   Colours are the --color-login-* tokens in globals.css. All motion is
+   gentle, GPU-cheap (opacity, transform, background-position) and stops
+   under prefers-reduced-motion. */
+
+/* The brand panel: deep navy to royal blue with a cyan lift at the foot. */
+.login-hero {
+  background-color: var(--color-login-hero);
+  background-image:
+    radial-gradient(90% 55% at 30% 100%, rgb(37 120 235 / 0.35), transparent 70%),
+    radial-gradient(60% 40% at 0% 0%, rgb(30 80 180 / 0.35), transparent 70%),
+    linear-gradient(160deg, var(--color-login-hero) 0%, var(--color-login-hero-2) 55%, #0a3a7a 100%);
+}
+/* On the desktop panel the base colour is the light side's: the dark comes
+   only from the (opaque) gradient layers, so the last partial device pixel at
+   the boundary on a high-DPI screen blends to light, not a dark hairline. */
+.login-hero-edge {
+  background-color: var(--color-login-canvas);
+}
+/* A soft light that drifts slowly across the panel. */
+.login-hero-light {
+  position: absolute;
+  inset: -20%;
+  pointer-events: none;
+  background: radial-gradient(40% 35% at 50% 50%, rgb(80 170 255 / 0.18), transparent 70%);
+  animation: login-drift 22s ease-in-out infinite alternate;
+}
+@keyframes login-drift {
+  from { transform: translate3d(-12%, -6%, 0); }
+  to { transform: translate3d(14%, 10%, 0); }
+}
+
+.login-hero-highlight {
+  background: linear-gradient(90deg, #4fc3ff 0%, #6fe0ff 50%, #3aa0ff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+@media (forced-colors: active) {
+  .login-hero-highlight { color: CanvasText; background: none; }
+}
+
+.login-node { animation: login-pulse-node 4.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes login-pulse-node {
+  0%, 100% { opacity: 0.45; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.6); }
+}
+.login-cross-glow { animation: login-glow 5s ease-in-out infinite; }
+@keyframes login-glow { 0%, 100% { opacity: 0.65; } 50% { opacity: 1; } }
+.login-dataline { stroke-dasharray: 6 10; animation: login-flow 18s linear infinite; }
+@keyframes login-flow { to { stroke-dashoffset: -320; } }
+
+/* Short windows shed the hospital, then the feature tiles. */
+@media (min-width: 64rem) and (max-height: 720px) { .login-scene { display: none; } }
+@media (min-width: 64rem) and (max-height: 620px) { .login-features { display: none; } }
+
+/* The light side. */
+.login-canvas {
+  background:
+    radial-gradient(60% 45% at 100% 0%, rgb(190 220 255 / 0.55), transparent 70%),
+    radial-gradient(50% 40% at 100% 100%, rgb(200 228 255 / 0.5), transparent 70%),
+    var(--color-login-canvas);
+}
+
+.login-card {
+  box-shadow:
+    0 1px 2px rgb(16 40 80 / 0.04),
+    0 24px 60px -28px rgb(16 50 110 / 0.28);
+}
+
+.login-input {
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+.login-input:focus {
+  border-color: var(--color-login-blue);
+  box-shadow: 0 0 0 4px rgb(21 89 199 / 0.12);
+}
+
+.login-submit {
+  background-image: linear-gradient(90deg, #38b6f5 0%, #1f6fe0 45%, #0b2f7a 100%);
+  background-size: 160% 100%;
+  background-position: 0% 0;
+  box-shadow: 0 10px 24px -12px rgb(20 80 190 / 0.7);
+  transition: background-position 300ms ease, box-shadow 200ms ease, transform 120ms ease;
+}
+.login-submit:hover:not(:disabled) {
+  background-position: 100% 0;
+  box-shadow: 0 14px 30px -14px rgb(20 80 190 / 0.8);
+}
+.login-submit:active:not(:disabled) { transform: translateY(1px); }
+@media (forced-colors: active) {
+  .login-submit { background: ButtonText; color: ButtonFace; }
+}
+
+.login-pulse { box-shadow: 0 0 0 0 rgb(18 161 80 / 0.5); animation: login-ring 2.6s ease-out infinite; }
+@keyframes login-ring {
+  0% { box-shadow: 0 0 0 0 rgb(18 161 80 / 0.45); }
+  70%, 100% { box-shadow: 0 0 0 7px rgb(18 161 80 / 0); }
+}
+
+/* Entrance: the content rises in once. */
+.login-rise { animation: login-rise 600ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.login-rise-delay { animation-delay: 120ms; }
+@keyframes login-rise {
+  from { opacity: 0; transform: translate3d(0, 10px, 0); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-hero-light,
+  .login-node,
+  .login-cross-glow,
+  .login-dataline,
+  .login-pulse,
+  .login-rise { animation: none !important; }
+  .login-submit, .login-input { transition: none; }
+}

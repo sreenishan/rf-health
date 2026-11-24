@@ -5,6 +5,7 @@
    window gets shorter; below lg the page scrolls as a document instead. */
 @custom-variant h-860 (@media (min-width: 64rem) and (max-height: 860px));
 @custom-variant h-760 (@media (min-width: 64rem) and (max-height: 760px));
+@custom-variant h-900 (@media (min-width: 64rem) and (max-height: 900px));
 @custom-variant h-680 (@media (min-width: 64rem) and (max-height: 680px));
 @custom-variant h-600 (@media (min-width: 64rem) and (max-height: 600px));
 
@@ -128,6 +129,27 @@
      canvas (3.13); the app's control-border is 2.93:1 on that box. Hover: the app's control edge hover (4.38). */
   --color-brand-field: #7f8c9d;
   --color-brand-field-hover: var(--color-control-border-hover);
+  /* Sign-in page only (premium blue redesign, owner request 24 Nov 2026): a
+     deep navy-to-royal-blue brand panel and a cool light canvas. The app
+     shell keeps its own teal palette. Contrast: login-ink-2 on white 7.0:1,
+     login-blue on login-blue-soft 6.2:1, hero-ink-2 on the panel 7.9:1. */
+  --color-login-hero: #071a3d;
+  --color-login-hero-2: #0b2a5e;
+  --color-login-hero-line: rgb(120 180 255 / 0.22);
+  --color-login-hero-ink-2: #b8cbe6;
+  --color-login-hero-accent: #5fd0ff;
+  --color-login-canvas: #eef5fd;
+  --color-login-navy: #0a1f44;
+  --color-login-ink: #13233d;
+  --color-login-ink-2: #4a5b75;
+  --color-login-ink-3: #7c8aa0;
+  --color-login-line: #dde6f2;
+  --color-login-field: #c9d5e5;
+  --color-login-field-hover: #97a9c2;
+  --color-login-blue: #1559c7;
+  --color-login-blue-soft: #e6f0fd;
+  --color-login-blue-border: #bcd4f7;
+  --color-login-ok: #12a150;
   /* Sign-in role chips: one hue per role (presentation only, never a status).
      Each ink clears 4.5:1 on its soft ground and on white, and white clears
      4.5:1 on each ink, so a chip reads at rest (ink on soft) and open (white

@@ -125,8 +125,8 @@ export function RoleChips({ groups }: { groups: RoleGroup[] }) {
                 aria-label={`${g.roleLabel}: ${g.users.length} demo ${g.users.length === 1 ? "login" : "logins"}`}
                 onClick={() => setOpen(expanded ? null : g.role)}
                 className={cn(
-                  "login-focus inline-flex h-[36px] items-center gap-[8px] rounded-full border pl-[12px] pr-[8px] text-[13px] font-semibold leading-none",
-                  "motion-safe:transition-colors motion-safe:duration-150 hover:shadow-[var(--shadow-card-hover)]",
+                  "login-focus inline-flex h-[44px] items-center gap-[8px] rounded-full border pl-[14px] pr-[10px] text-[14px] font-semibold leading-none sm:h-[38px] sm:pl-[12px] sm:pr-[8px] sm:text-[13px]",
+                  "motion-safe:transition-[color,background-color,box-shadow,transform] motion-safe:duration-150 hover:-translate-y-px hover:shadow-[var(--shadow-card-hover)] motion-reduce:hover:translate-y-0",
                   expanded ? tone.open : tone.rest,
                 )}
               >
