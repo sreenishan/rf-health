@@ -3,6 +3,7 @@ import { alias } from "drizzle-orm/pg-core";
 import {
   admission,
   appUser,
+  bed,
   bedOccupancy,
   clinicalNote,
   consultant,
@@ -14,9 +15,11 @@ import {
   patient,
   radiologyOrder,
   radiologyReport,
+  surgery,
+  ward,
 } from "@/lib/db";
 import { countFollowUps, listFollowUps } from "@/lib/follow-up";
-import { COMPLETED } from "@/lib/surgery";
+import { COMPLETED, ON_THE_LIST } from "@/lib/surgery";
 import { addDays, dayKey, eachDay, resolveRange, startOfDay, type DateRange } from "../../reports/_lib/range";
 import { SEEN_BY, beganAsOpdVisit } from "../../reports/_lib/report-data";
 import { CRITICAL_WINDOW_HOURS, countFlags, criticalOrders, type CriticalOrder, type FlagCounts } from "../../lab/_lib/queries";
@@ -371,4 +374,94 @@ export async function getFigures(now: Date, consultantId: number | null): Promis
     ),
   ]);
   return { range, seen, admissions, discharges, surgeries };
+}
+
+/* ── My IPD patients (the minimal dashboard's Overview, 24 Nov 2026) ─────── */
+
+export type IpdPatient = {
+  admissionId: number;
+  admittedAt: Date;
+  admissionType: string;
+  department: string;
+  patientId: number;
+  patientName: string;
+  uhid: string;
+  age: number;
+  sex: string;
+  consultantName: string;
+  bedNumber: string | null;
+  wardName: string | null;
+  /** The stay's surgery on the theatre list, if any: the latest by scheduled time. */
+  surgery: { procedureName: string; status: string; scheduledAt: Date } | null;
+};
+
+/**
+ * The open stays, in ward-round order (ward, then bed), read as Inpatients
+ * reads them (no discharge recorded; the open bed occupancy for the bed and
+ * ward), narrowed to the consultant's stays when the scope is the doctor's
+ * own. With each stay, the patient's case on the theatre list (Scheduled or
+ * Completed, as the Surgeries list shows it) scheduled on or after the day of
+ * admission, so the row can say Post-op or Surgery today from the record
+ * rather than from a judgement. `limit` rows; `total` counts them all.
+ */
+export async function getMyInpatients(
+  consultantId: number | null,
+  limit = SHOWN
+): Promise<{ rows: IpdPatient[]; total: number }> {
+  const stays = await db
+    .select({
+      admissionId: admission.id,
+      admittedAt: admission.admittedAt,
+      admissionType: admission.admissionType,
+      department: encounter.department,
+      patientId: patient.id,
+      patientName: patient.name,
+      uhid: patient.uhid,
+      age: patient.age,
+      sex: patient.sex,
+      consultantName: consultant.name,
+      bedNumber: bed.bedNumber,
+      wardName: ward.name,
+    })
+    .from(admission)
+    .innerJoin(encounter, eq(encounter.id, admission.encounterId))
+    .innerJoin(patient, eq(patient.id, encounter.patientId))
+    .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
+    .leftJoin(bedOccupancy, and(eq(bedOccupancy.admissionId, admission.id), isNull(bedOccupancy.toTs)))
+    .leftJoin(bed, eq(bed.id, bedOccupancy.bedId))
+    .leftJoin(ward, eq(ward.id, bed.wardId))
+    .where(and(isNull(admission.dischargedAt), mineOn(encounter.consultantId, consultantId)));
+
+  const list = [...stays]
+    .sort(
+      (a, b) =>
+        (a.wardName ?? "").localeCompare(b.wardName ?? "") ||
+        (a.bedNumber ?? "").localeCompare(b.bedNumber ?? "") ||
+        a.admissionId - b.admissionId
+    )
+    .slice(0, limit);
+
+  const ids = list.map((r) => r.patientId);
+  const cases = ids.length
+    ? await db
+        .select({
+          patientId: surgery.patientId,
+          procedureName: surgery.procedureName,
+          status: surgery.status,
+          scheduledAt: surgery.scheduledAt,
+        })
+        .from(surgery)
+        .where(and(inArray(surgery.patientId, ids), inArray(surgery.status, ON_THE_LIST), isNotNull(surgery.scheduledAt)))
+        .orderBy(desc(surgery.scheduledAt), desc(surgery.id))
+    : [];
+
+  const rows = list.map((r) => {
+    const from = startOfDay(r.admittedAt).getTime();
+    const c = cases.find((x) => x.patientId === r.patientId && (x.scheduledAt as Date).getTime() >= from);
+    return {
+      ...r,
+      surgery: c ? { procedureName: c.procedureName, status: c.status, scheduledAt: c.scheduledAt as Date } : null,
+    };
+  });
+  return { rows, total: stays.length };
 }

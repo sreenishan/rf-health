@@ -1,11 +1,15 @@
 import * as React from "react";
 import Link from "next/link";
-import type { LucideIcon } from "lucide-react";
+import { BedDouble, type LucideIcon } from "lucide-react";
 import { Sparkline } from "@/components/ui/charts";
 import { CardHeader, CardLink } from "@/components/ui/card";
 import { CountBadge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/panel";
+import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { dayOfStay } from "@/lib/money";
+import { COMPLETED } from "@/lib/surgery";
+import type { IpdPatient } from "../_lib/dashboard";
 
 /**
  * The doctor's dashboard pieces, built from the shared design system (Card,
@@ -277,3 +281,85 @@ export function DashSection({
     </section>
   );
 }
+
+/**
+ * The stay's state in one word, from the record only (never a clinical
+ * judgement such as "Stable"): Post-op once its case is completed, Surgery
+ * today or Surgery planned while it is scheduled, Emergency for an emergency
+ * admission, otherwise no pill.
+ */
+export function stayPill(r: IpdPatient, now: Date): { text: string; tone: BadgeTone } | null {
+  if (r.surgery?.status === COMPLETED) return { text: "Post-op", tone: "done" };
+  if (r.surgery) {
+    const d = r.surgery.scheduledAt;
+    const today = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+    return today ? { text: "Surgery today", tone: "info" } : { text: "Surgery planned", tone: "neutral" };
+  }
+  if (/emergency/i.test(r.admissionType)) return { text: "Emergency", tone: "warn" };
+  return null;
+}
+
+/**
+ * My IPD patients: one row per open stay (name, the stay's state, the
+ * procedure or the department, and bed, ward and day of stay), each opening
+ * the inpatient chart, the rest counted and linked to Inpatients.
+ */
+export function IpdPatientsCard({
+  title,
+  note,
+  rows,
+  total,
+  now,
+}: {
+  title: string;
+  note: string;
+  rows: IpdPatient[];
+  total: number;
+  now: Date;
+}) {
+  return (
+    <ItemsCard
+      id="ipd-title"
+      title={title}
+      note={note}
+      count={total}
+      countLabel={`${total} ${total === 1 ? "patient" : "patients"} admitted`}
+      list={{ href: "/doctor/inpatients", label: "Inpatients" }}
+      empty="No patient is admitted."
+      emptyIcon={<BedDouble />}
+      more={{ count: total - rows.length, href: "/doctor/inpatients", what: "on Inpatients" }}
+    >
+      {rows.map((r) => {
+        const pill = stayPill(r, now);
+        return (
+          <ItemRow
+            key={r.admissionId}
+            data={`ipd-${r.admissionId}`}
+            href={`/doctor/inpatients/${r.admissionId}`}
+            title={
+              <span className="inline-flex flex-wrap items-center gap-x-[8px] gap-y-[2px]">
+                <span>{r.patientName}</span>
+                {pill && (
+                  <Badge tone={pill.tone} dot>
+                    {pill.text}
+                  </Badge>
+                )}
+              </span>
+            }
+            detail={`${r.surgery ? r.surgery.procedureName : r.department} · ${r.uhid}`}
+            aside={
+              <>
+                <span className="whitespace-nowrap text-label font-semibold text-ink tnum">
+                  {r.bedNumber ? `Bed ${r.bedNumber}` : "No bed yet"}
+                </span>
+                {r.wardName && <span className="text-micro text-ink-3">{r.wardName}</span>}
+                <span className="whitespace-nowrap text-micro text-ink-3 tnum">Day {dayOfStay(r.admittedAt, now)}</span>
+              </>
+            }
+          />
+        );
+      })}
+    </ItemsCard>
+  );
+}
+
