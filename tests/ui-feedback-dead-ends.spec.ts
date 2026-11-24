@@ -25,8 +25,9 @@ import { pageShown } from "./support/ui";
  *         address, never to a screen the signed-in role cannot open, and
  *         forgotten on sign-out), and its tab title names the document and
  *         number.
- *  UI-14  No reason or choice is chosen for the user: cancel and reschedule
- *         reasons, the indent's ward and drug, a new login's role, a new
+ *  UI-14  No reason or choice is chosen for the user: a calendar event's cancel
+ *         reason (patient appointments' cancel and reschedule reasons were
+ *         retired with them in Step 2), the indent's ward and drug, a new login's role, a new
  *         payer's type and figures, a new service's and a charge's category
  *         all start empty.
  *
@@ -434,58 +435,68 @@ test("UI-12: a raised bill's screen opens from Bill History and the record; prin
   // Rows without Open Bill keep its width, so every row's date and Print line up. Read as the
   // administrator, who is shown Open Bill and every document: the billing desk is now shown the
   // bills only (need-to-know stage 2, owner 13 Nov 2026), often a single row.
+  // The bill above may be the only document of a patient an earlier spec registered, so the record read is
+  // the first billed patient in the Bill History with the bill and at least one other document.
   await signInAs(page, "admin");
-  await page.goto(`${patientHref}?tab=documents`);
-  await expect(page.locator(`[data-document="bill-${encounterId}"]`).getByRole("link", { name: /^Open Bill/ })).toHaveCount(1);
-  const printEdges = await page
-    .locator("[data-document]")
+  await page.goto("/billing/history");
+  const billed = await page
+    .locator("tbody tr")
+    .filter({ has: page.locator('a[href^="/print/bill/"]') })
     .evaluateAll((rows) =>
-      rows.map((r) => {
-        const print = [...r.querySelectorAll("span")].find((s) => s.textContent?.trim() === "Print");
-        return print ? Math.round(print.getBoundingClientRect().right) : null;
-      })
+      rows.map((r) => ({
+        patient: r.querySelector('a[href^="/patients/"]')?.getAttribute("href") ?? "",
+        bill: (r.querySelector('a[href^="/print/bill/"]')?.getAttribute("href") ?? "").replace(/^\/print\/bill\//, ""),
+      }))
     );
+  let printEdges: (number | null)[] = [];
+  for (const b of [{ patient: patientHref, bill: encounterId }, ...billed].filter((b) => b.patient && b.bill).slice(0, 15)) {
+    await page.goto(`${b.patient}?tab=documents`);
+    await pageShown(page);
+    if ((await page.locator("[data-document]").count()) < 2) continue;
+    await expect(page.locator(`[data-document="bill-${b.bill}"]`).getByRole("link", { name: /^Open Bill/ })).toHaveCount(1);
+    printEdges = await page
+      .locator("[data-document]")
+      .evaluateAll((rows) =>
+        rows.map((r) => {
+          const print = [...r.querySelectorAll("span")].find((s) => s.textContent?.trim() === "Print");
+          return print ? Math.round(print.getBoundingClientRect().right) : null;
+        })
+      );
+    break;
+  }
   expect(printEdges.length, "the bill and at least one other document").toBeGreaterThan(1);
   expect(new Set(printEdges).size, `Print at one edge on every row (${printEdges.join(", ")})`).toBe(1);
 });
 
 /* ── UI-14 ─────────────────────────────────────────────────────────────── */
 
-test("UI-14: cancel and reschedule start with no reason chosen; Cancel reads as final", async ({ page }) => {
-  await signInAs(page, "front_desk");
-  await page.goto("/appointments?view=list");
-  const hrefs = [
-    ...new Set(
-      (await page.locator('a[href^="/appointments/"]').evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""))).filter((h) =>
-        /^\/appointments\/\d+$/.test(h)
-      )
-    ),
-  ];
-  let found = false;
-  for (const h of hrefs.slice(0, 20)) {
-    await page.goto(h);
-    if ((await page.getByRole("button", { name: "Cancel Appointment" }).count()) === 0) continue;
-    found = true;
-    const cancel = page.locator('select[name="cancelReason"]');
-    await expect(cancel).toHaveValue("");
-    await expect(cancel.locator("option").first()).toHaveText("Choose a reason…");
-    await expect(cancel.locator("option").first()).toHaveJSProperty("disabled", true);
-    const button = page.getByRole("button", { name: "Cancel Appointment" });
-    // An outline danger button: red text and edge on white, not a solid red block.
-    expect(await button.evaluate((el) => [el.classList.contains("bg-critical"), el.classList.contains("text-critical")])).toEqual([
-      false,
-      true,
-    ]);
-    await expect(page.getByText("Final: the slot is released.").first()).toBeVisible();
-    // The finality is part of each button's description, not only on screen.
-    await expect(button).toHaveAccessibleDescription("Final: the slot is released.");
-    const noShow = page.getByRole("button", { name: "Mark No-show" });
-    if ((await noShow.count()) > 0) await expect(noShow).toHaveAccessibleDescription("Final: the slot is released.");
-    const reschedule = page.locator("form").filter({ has: page.getByRole("button", { name: "Move Appointment" }) });
-    if ((await reschedule.count()) > 0) await expect(reschedule.locator('select[name="reason"]')).toHaveValue("");
-    break;
+// Patient appointments (and their cancel and reschedule forms) were retired in hospital feedback Step 2
+// (17 Nov 2026); the Calendar's Cancel Event, the cancel with a reason that replaced them, is held to the same rule.
+test("UI-14: a calendar event's cancel starts with no reason written; Cancel Event reads as final", async ({ page }) => {
+  await signInAs(page, "doctor");
+  let href = "";
+  for (const url of ["/calendar", "/calendar?view=week"]) {
+    await page.goto(url);
+    await pageShown(page);
+    // The doctor's own calendar: an event still standing (a cancelled one shows its Cancelled badge).
+    for (const row of await page.locator("li[data-calendar-event]").all()) {
+      if ((await row.getByText("Cancelled", { exact: true }).count()) > 0) continue;
+      href = (await row.locator('a[href^="/calendar/"]').first().getAttribute("href")) ?? "";
+      if (href) break;
+    }
+    if (href) break;
   }
-  expect(found, "an appointment still awaiting arrival").toBe(true);
+  expect(href, "an event on the doctor's own calendar").toMatch(/^\/calendar\/\d+$/);
+  await page.goto(href);
+  await pageShown(page);
+  const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Cancel Event" }) });
+  await expect(form.locator('textarea[name="cancelReason"]')).toHaveValue("");
+  const button = form.getByRole("button", { name: "Cancel Event" });
+  // An outline danger button: red text and edge on white, not a solid red block.
+  expect(await button.evaluate((el) => [el.classList.contains("bg-critical"), el.classList.contains("text-critical")])).toEqual([
+    false,
+    true,
+  ]);
 });
 
 test("UI-14: indents, new logins, payers, services and charges start with nothing chosen", async ({ page }) => {

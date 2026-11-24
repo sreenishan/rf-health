@@ -8,7 +8,8 @@ import { pageShown, pickProfile } from "./support/ui";
  * pages, so it is safe against a database mid-walkthrough.
  *
  *   - the default page is today, with Needs Attention (or the all-clear line)
- *     and four sparklines;
+ *     and three sparklines (the Appointments tile and its trend went with
+ *     patient appointments in hospital feedback Step 2, 17 Nov 2026);
  *   - for the 30-day period, OPD visits, admissions, discharges and billed
  *     gross equal Reports & MIS for the same dates, each tile's "previous"
  *     equals the tile for the period before, and a daily sparkline adds up to
@@ -56,12 +57,12 @@ async function statFigure(scope: Locator, label: string): Promise<string> {
   return ((await row.textContent()) ?? "").trim();
 }
 
-test("the default dashboard is today, with alerts and four week-long sparklines", async ({ page }) => {
+test("the default dashboard is today, with alerts and three week-long sparklines", async ({ page }) => {
   await signInAsAdmin(page);
   await page.goto("/dashboard");
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   await expect(page.getByRole("heading", { name: "Needs Attention" }).or(page.getByText("All clear."))).toBeVisible();
-  await expect(page.getByRole("img", { name: /last 7 days/ })).toHaveCount(4);
+  await expect(page.getByRole("img", { name: /last 7 days/ })).toHaveCount(3);
   const today = page.getByRole("navigation", { name: "Period" }).getByRole("link", { name: "Today" });
   await expect(today).toHaveAttribute("aria-current", "page");
   await expect(today).toHaveAttribute("href", /#activity$/);

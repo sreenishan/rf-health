@@ -24,8 +24,8 @@ import { pageShown } from "./support/ui";
  *  2. no table is wider than the box that clips it, so no table scroller
  *     scrolls sideways (from 1024, and at 390 on /opd and /follow-ups);
  *  3. the page itself never scrolls sideways;
- *  4. the appointment summary's values break only between units (a date, a
- *     time, a title and name), and no unit runs past its cell.
+ *  (4. the appointment summary's values breaking only between units went
+ *     with the appointment screens: hospital feedback Step 2, 17 Nov 2026.)
  *
  * The rail is in its automatic state (icons at 1024, labelled from 1280), as
  * on a first visit; the worklists are also checked at 1024 with the labelled
@@ -41,8 +41,6 @@ const PHONE = 390;
 /** Where the record and the register stack their rows (or, for the register at 768, still fit as a table). */
 const TABLET_AND_PHONE = [768, PHONE] as const;
 const HEIGHT = 900;
-/** The Week view's card (its section is labelled "Week of <range>"). */
-const WEEK_CARD = 'section[aria-label^="Week of"]';
 
 /** The patient record's tabs, as its `?tab=` takes them ("" is the Overview). */
 const RECORD_TABS = ["", "visits", "prescriptions", "investigations", "follow-ups", "surgeries", "documents", "history"];
@@ -165,19 +163,6 @@ async function busiestRecord(page: Page): Promise<string | null> {
   if ((await links.count()) === 0) return null;
   const href = await links.first().getAttribute("href");
   return href && /^\/patients\/\d+$/.test(href) ? href : null;
-}
-
-/** An appointment page, from this week's list (either side of today), else any listed one. */
-async function someAppointment(page: Page): Promise<string | null> {
-  for (const url of ["/appointments?view=list&range=next7", "/appointments?view=list&range=past7", "/appointments?view=list"]) {
-    await page.goto(url);
-    await pageShown(page);
-    const hrefs = await page
-      .locator('#main-content a[href^="/appointments/"]')
-      .evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? "").filter((h) => /^\/appointments\/\d+$/.test(h)));
-    if (hrefs.length > 0) return hrefs[0];
-  }
-  return null;
 }
 
 /** The first link on a page whose href matches `shape` (a record of a list), or null when the list is empty. */
@@ -577,11 +562,11 @@ test.describe("nothing in a clinical or ward table is cut off", () => {
     expect(problems).toEqual([]);
   });
 
-  // The patient pickers: Casualty Arrival and Book Appointment share Wave 2's PatientPicker; Plan Surgery has its own.
+  // The patient pickers: Casualty Arrival uses Wave 2's PatientPicker (Book Appointment's went with patient
+  // appointments in Step 2); Plan Surgery has its own.
   for (const [role, path] of [
     ["nurse", "/emergency/new"],
     ["doctor", "/surgeries/new"],
-    ["front_desk", "/appointments/new"],
   ] as const) {
     test(`${path}: the patient picker keeps every match's facts in view; on a phone each match is a stacked record`, async ({
       page,
@@ -820,29 +805,6 @@ test.describe("every desk worklist and ledger is a table on a laptop and fits a 
     expect(problems).toEqual([]);
   });
 
-  test("/appointments?view=week: the week fits the card at 1024, 1280 and 1440 with a classic scrollbar", async ({ page }) => {
-    await signInAs(page, "front_desk");
-    // The week box scrolls down by design (its header rows stay pinned), so only its sideways fit is checked here:
-    // every day column inside the box at rest, and the page itself never wider than the window.
-    const problems: string[] = [];
-    for (const w of LAPTOPS) {
-      await page.setViewportSize({ width: w, height: HEIGHT });
-      await page.goto("/appointments?view=week");
-      await pageShown(page);
-      // The timetable itself is shown here (a check on a hidden box would pass on nothing).
-      await expect(page.locator("[data-week-grid]"), `the timetable at ${w}px`).toBeVisible();
-      const r = await page.locator("[data-week-grid]").evaluate((g) => ({
-        hidden: g.scrollWidth - g.clientWidth,
-        page: document.body.scrollWidth - document.documentElement.clientWidth,
-      }));
-      if (r.hidden > 1) problems.push(`/appointments?view=week at ${w}px: the week scrolls sideways by ${r.hidden}px`);
-      if (r.page > 1) problems.push(`/appointments?view=week at ${w}px: the page scrolls sideways by ${r.page}px`);
-      const card = await page.locator(WEEK_CARD).evaluate((c) => c.scrollWidth - c.clientWidth);
-      if (card !== 0) problems.push(`/appointments?view=week at ${w}px: the Week card clips ${card}px sideways`);
-    }
-    expect(problems).toEqual([]);
-  });
-
   /** Everything drawn inside a box sits inside its width, no ellipsis hides words for good, the page never scrolls sideways. */
   async function cutInside(page: Page, selector: string, at: string): Promise<string[]> {
     const r = await page.locator(selector).first().evaluate((box) => {
@@ -866,95 +828,13 @@ test.describe("every desk worklist and ledger is a table on a laptop and fits a 
     return r.map((p) => `${at}: ${p}`);
   }
 
-  test("/appointments?view=week at 768, at 1024 with the rail kept open and at 390: the day-by-day agenda, nothing cut off", async ({
+  // The Calendar replaced the Appointments screens (hospital feedback Step 2, 17 Nov 2026); its Day and Week
+  // lists are held to the same rule the appointment week and department views were.
+  test("/calendar, Day and Week: nothing cut off and nothing sideways at 1440, 1280, 1024 (rail kept open too), 768 and 390", async ({
     page,
     context,
   }) => {
     await signInAs(page, "front_desk");
-    const problems: string[] = [];
-    for (const [w, open] of [
-      [768, false],
-      [1024, true],
-      [PHONE, false],
-    ] as const) {
-      await context.clearCookies({ name: SIDEBAR_COOKIE });
-      if (open) await keepRailOpen(context, page);
-      await page.setViewportSize({ width: w, height: HEIGHT });
-      await page.goto("/appointments?view=week");
-      await pageShown(page);
-      const at = `/appointments?view=week at ${w}px${open ? " (rail kept open)" : ""}`;
-      await expect(page.locator("[data-week-grid]"), `no timetable: ${at}`).toBeHidden();
-      await expect(page.locator(`${WEEK_CARD} > ol`), `the agenda: ${at}`).toBeVisible();
-      problems.push(...(await cutInside(page, WEEK_CARD, at)));
-    }
-    await context.clearCookies({ name: SIDEBAR_COOKIE });
-    expect(problems).toEqual([]);
-  });
-
-  test("/appointments?dept=: the smallest department's doctors and Book slots sit inside the board at 1024 (rail kept open too), 1280 and 1440", async ({
-    page,
-    context,
-  }) => {
-    await signInAs(page, "front_desk");
-    await page.setViewportSize({ width: 1440, height: HEIGHT });
-    await page.goto("/appointments");
-    await pageShown(page);
-    const chips = page.getByRole("navigation", { name: "Department" }).getByRole("link");
-    test.skip((await chips.count()) < 3, "the demo data has one department");
-    // The department with the fewest consultants: the one every laptop card must hold whole.
-    let smallest = { href: "", n: Infinity };
-    for (const href of await chips.evaluateAll((as) => as.slice(1).map((a) => a.getAttribute("href") ?? ""))) {
-      await page.goto(href);
-      const n = await page.locator('[data-day-grid] thead th[scope="col"]').count();
-      if (n > 0 && n < smallest.n) smallest = { href, n };
-    }
-    test.skip(smallest.n > 4, "no department in the demo data has four consultants or fewer");
-    const problems: string[] = [];
-    for (const [w, open] of [
-      [1024, true],
-      [1024, false],
-      [1280, false],
-      [1440, false],
-    ] as const) {
-      await context.clearCookies({ name: SIDEBAR_COOKIE });
-      if (open) await keepRailOpen(context, page);
-      await page.setViewportSize({ width: w, height: HEIGHT });
-      await page.goto(smallest.href);
-      await pageShown(page);
-      const at = `${smallest.href} at ${w}px${open ? " (rail kept open)" : ""}`;
-      const r = await page.locator("[data-day-grid]").evaluate((g) => {
-        const b = g.getBoundingClientRect();
-        const right = b.left + g.clientWidth;
-        const out: string[] = [];
-        if (g.scrollWidth - g.clientWidth > 1) out.push(`the board scrolls sideways by ${g.scrollWidth - g.clientWidth}px`);
-        for (const el of g.querySelectorAll<HTMLElement>('thead th[scope="col"], a[href^="/appointments/new"]')) {
-          const e = el.getBoundingClientRect();
-          if (e.left < b.left - 0.5 || e.right > right + 0.5)
-            out.push(`${el.tagName.toLowerCase()} "${(el.textContent ?? "").trim().slice(0, 32)}" [${e.left.toFixed(0)}..${e.right.toFixed(0)}] is outside the board [${b.left.toFixed(0)}..${right.toFixed(0)}]`);
-        }
-        const page = document.body.scrollWidth - document.documentElement.clientWidth;
-        if (page > 1) out.push(`the page scrolls sideways by ${page}px`);
-        return out;
-      });
-      problems.push(...r.map((p) => `${at}: ${p}`));
-    }
-    await context.clearCookies({ name: SIDEBAR_COOKIE });
-    expect(problems).toEqual([]);
-  });
-
-  test("Batch 9: /appointments?view=week&dept= and ?view=list&dept=: the department chips inside the card at 1440, 1280, 1024 (rail kept open too), 768 and 390, nothing sideways", async ({
-    page,
-    context,
-  }) => {
-    await signInAs(page, "front_desk");
-    await page.setViewportSize({ width: 1440, height: HEIGHT });
-    await page.goto("/appointments?view=week");
-    await pageShown(page);
-    const chips = page.getByRole("navigation", { name: "Department" }).getByRole("link");
-    test.skip((await chips.count()) < 3, "the demo data has one department");
-    // The department with the longest name: the chip most likely to run past a phone's card.
-    const names = await chips.evaluateAll((as) => as.slice(1).map((a) => a.getAttribute("aria-label") ?? ""));
-    const dept = names.reduce((a, b) => (b.length > a.length ? b : a));
     const problems: string[] = [];
     for (const [w, open] of [
       [1440, false],
@@ -967,27 +847,10 @@ test.describe("every desk worklist and ledger is a table on a laptop and fits a 
       await context.clearCookies({ name: SIDEBAR_COOKIE });
       if (open) await keepRailOpen(context, page);
       await page.setViewportSize({ width: w, height: HEIGHT });
-      for (const [path, card] of [
-        [`/appointments?${new URLSearchParams({ view: "week", dept })}`, WEEK_CARD],
-        [`/appointments?${new URLSearchParams({ view: "list", range: "next7", dept })}`, 'section[aria-label="Appointment list"]'],
-      ] as const) {
+      for (const path of ["/calendar", "/calendar?view=week"]) {
         await page.goto(path);
         await pageShown(page);
-        const at = `${path} at ${w}px${open ? " (rail kept open)" : ""}`;
-        const filter = page.locator(card).getByRole("navigation", { name: "Department" });
-        await expect(filter, `the chips inside the card: ${at}`).toBeVisible();
-        await expect(filter.getByRole("link", { name: dept, exact: true }), at).toHaveAttribute("aria-current", "true");
-        // The chips themselves: inside the card, no word cut off.
-        problems.push(...(await cutInside(page, `${card} nav[aria-label="Department"]`, at)));
-        if (card === WEEK_CARD) {
-          const table = await page.locator("[data-week-grid]").isVisible();
-          if (table) {
-            const r = await page.locator("[data-week-grid]").evaluate((g) => g.scrollWidth - g.clientWidth);
-            if (r > 1) problems.push(`${at}: the week scrolls sideways by ${r}px`);
-          } else problems.push(...(await cutInside(page, WEEK_CARD, at)));
-        }
-        const r = await page.evaluate(() => document.body.scrollWidth - document.documentElement.clientWidth);
-        if (r > 1) problems.push(`${at}: the page scrolls sideways by ${r}px`);
+        problems.push(...(await cutInside(page, "#main-content", `${path} at ${w}px${open ? " (rail kept open)" : ""}`)));
       }
     }
     await context.clearCookies({ name: SIDEBAR_COOKIE });
@@ -1051,8 +914,6 @@ test.describe("every desk worklist and ledger is a table on a laptop and fits a 
     { role: "doctor", path: "/doctor/inpatients" },
     { role: "nurse", path: "/nurse/inpatients" },
     { role: "front_desk", path: "/follow-ups?view=all" },
-    // Screen fixes (1 Nov 2026): the Appointments List view, a table from 660px of its box with long names wrapped.
-    { role: "front_desk", path: "/appointments?view=list&range=next7" },
   ];
 
   for (const { role, path } of BATCH8_LISTS) {
@@ -1140,9 +1001,6 @@ test.describe("nothing in a table is cut off", () => {
 
     expect(checked, "links, buttons and badges were found to check").toBeGreaterThan(0);
     expect(problems).toEqual([]);
-    // The row actions keep the names the follow-up journey presses (tests/followups.spec.ts).
-    const book = page.getByRole("link", { name: /^Book appointment for / });
-    if ((await book.count()) > 0) await expect(book.first()).toBeVisible();
   });
 
   test("/opd: the status and Close visit stay in view; on a phone each visit is a stacked row", async ({ page, context }) => {
@@ -1291,36 +1149,6 @@ test.describe("nothing in a table is cut off", () => {
       checked += r.checked;
     }
     expect(checked, "the consultant radios were found to check").toBeGreaterThan(0);
-    expect(problems).toEqual([]);
-  });
-
-  test("/appointments/[id]: nothing cut off, and the summary breaks only between units", async ({ page }) => {
-    await signInAs(page, "front_desk");
-    const appointment = await someAppointment(page);
-    test.skip(!appointment, "no appointment in the current demo data");
-
-    const problems: string[] = [];
-    for (const w of [...LAPTOPS, PHONE]) {
-      const r = await check(page, appointment!, w, w >= 1024);
-      problems.push(...r.problems);
-      // Rule 4: each no-wrap unit (a date, a time, a title and name) is one line, inside its cell.
-      const units = await page.getByRole("region", { name: "Appointment summary" }).evaluate((region) => {
-        const out: string[] = [];
-        for (const u of region.querySelectorAll<HTMLElement>("li .whitespace-nowrap")) {
-          const cell = u.closest("li")!;
-          const c = cell.getBoundingClientRect();
-          const r = u.getBoundingClientRect();
-          const text = (u.textContent ?? "").trim();
-          // One box per text node, not per line (a unit such as "24 Oct 2026 ·" is two text nodes on one line):
-          // the unit breaks only when its boxes sit on different lines.
-          const tops = [...u.getClientRects()].filter((b) => b.width > 0).map((b) => b.top);
-          if (tops.length > 1 && Math.max(...tops) - Math.min(...tops) > 4) out.push(`"${text}" breaks across lines`);
-          if (r.right > c.right + 0.5 || r.left < c.left - 0.5) out.push(`"${text}" runs past its cell`);
-        }
-        return out;
-      });
-      problems.push(...units.map((u) => `${appointment} at ${w}px: Appointment summary: ${u}`));
-    }
     expect(problems).toEqual([]);
   });
 });
