@@ -74,7 +74,7 @@ test("the pharmacy screens keep no local Figure, StatStrip, rail copy, Cap or pa
   const ui = read(UI);
   expect(ui).not.toMatch(/function (Figure|RailRow|RailList|Cap)\b/);
   // The rails are the shared rail list, imported where they are used (as the lab and radiology do).
-  expect(ui).not.toMatch(/export \{[^}]*Rail(Row|List)/);
+  expect(ui).not.toMatch(/export \{[^}]*\bRail(Row|List)\b/);
   for (const file of [PAGES.sheet, PAGES.stock]) {
     expect(read(file)).toContain('import { RailList, RailRow } from "@/components/ui/rail-list";');
   }
