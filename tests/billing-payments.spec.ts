@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { generateFinalBill } from "./support/final-bill";
 import { RUN, bookWalkIn, noteForm, openConsultation, registerPatient, signInAs } from "./support/journey";
 import { fillRemainingRequired, pageShown, parseRupees } from "./support/ui";
@@ -70,9 +70,17 @@ async function flashLeft(page: Page): Promise<string | null> {
   return (JSON.parse(value) as { message: string }).message;
 }
 
-async function actionFieldOf(form: Locator): Promise<string> {
-  const name = await form.locator('input[type="hidden"][name^="$ACTION_ID_"]').first().getAttribute("name");
-  expect(name, "the form's action field").toBeTruthy();
+/**
+ * The `$ACTION_ID_<id>` field of the form marked `marker` (e.g. data-take-receipt) on the current page as the
+ * server sends it (what a form without script carries; once hydrated the page no longer renders it).
+ */
+async function actionFieldOf(page: Page, marker: string): Promise<string> {
+  const html = await page.evaluate((u) => fetch(u, { cache: "no-store" }).then((r) => r.text()), page.url());
+  // Only inside that form's markup (the marker is also in the page's streamed data).
+  const form = html.match(new RegExp(`<form[^>]*${marker}[^>]*>([\\s\\S]*?)</form>`))?.[1] ?? "";
+  expect(form, `the page serves a form ${marker}`).not.toBe("");
+  const name = form.match(/name="(\$ACTION_ID_[^"]+)"/)?.[1];
+  expect(name, `the form's action field in ${form.slice(0, 600)}`).toBeTruthy();
   return name!;
 }
 
@@ -141,9 +149,9 @@ test("1 · the front desk takes deposits with receipt numbers; a UPI deposit nee
 
   // Billing's forms are not offered to the front desk, and the bill itself does not open.
   for (const f of ["form[data-cancel-receipt]", "form[data-give-discount]", "form[data-refund-credit]"]) await expect(page.locator(f)).toHaveCount(0);
-  takeReceiptField = await actionFieldOf(page.locator("form[data-take-receipt]"));
+  takeReceiptField = await actionFieldOf(page, "data-take-receipt");
   await page.goto(bill());
-  await expect(page).toHaveURL(/\/no-access$/);
+  await expect(page.getByRole("heading", { name: "No access to this screen" })).toBeVisible();
 });
 
 test("2 · billing cancels a receipt, refuses a discount above the patient share, applies a small one, and sends one over the limit for approval", async ({ page }) => {
@@ -164,7 +172,7 @@ test("2 · billing cancels a receipt, refuses a discount above the patient share
   cancelledNo = (await row.getAttribute("data-receipt-no"))!;
   await row.getByText("Cancel", { exact: true }).click();
   const cancel = row.locator("form[data-cancel-receipt]");
-  const cancelField = await actionFieldOf(cancel);
+  const cancelField = await actionFieldOf(page, "data-cancel-receipt");
   const receiptId = await cancel.locator('input[name="receiptId"]').inputValue();
   await cancel.locator('input[name="reason"]').fill("Entered against the wrong visit");
   await cancel.getByRole("button", { name: "Cancel Receipt" }).click();
@@ -180,7 +188,7 @@ test("2 · billing cancels a receipt, refuses a discount above the patient share
 
   // A discount above the patient share is refused; nothing reaches the bill.
   const give = page.locator("form[data-give-discount]");
-  const giveField = await actionFieldOf(give);
+  const giveField = await actionFieldOf(page, "data-give-discount");
   expect(
     await crafted(page, bill(), giveField, { encounterId, amount: String(share + 1), percent: "", reason: "Hardship", note: "", back: bill() })
   ).toBe(`Nothing was given. The discount cannot be more than the patient share left, ${"₹" + (share).toLocaleString("en-IN")}.`);
@@ -253,7 +261,7 @@ test("4 · billing applies it, raises the bill, and refunds the credit, never mo
   await page.goto(bill());
   await expect(page.locator("form[data-take-receipt]"), "nothing is due, so no payment is taken").toHaveCount(0);
   const refund = page.locator("form[data-refund-credit]");
-  const refundField = await actionFieldOf(refund);
+  const refundField = await actionFieldOf(page, "data-refund-credit");
   expect(
     await crafted(page, bill(), refundField, { encounterId, amount: String(credit + 1), mode: "cash", reference: "", reason: "Overpaid", back: bill() })
   ).toBe(`Nothing was refunded. The refund cannot be more than the credit, ₹${credit.toLocaleString("en-IN")}.`);
