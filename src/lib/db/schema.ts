@@ -2282,3 +2282,160 @@ export type SalaryStructure = typeof salaryStructure.$inferSelect;
 export type PayrollMonth = typeof payrollMonth.$inferSelect;
 export type PayrollLine = typeof payrollLine.$inferSelect;
 export type PayrollAdjustment = typeof payrollAdjustment.$inferSelect;
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * PAYMENTS (billing: payments, receipts, refunds and discounts; owner approval
+ * 24 Nov 2026; migration 0030). Money received against a visit (a receipt:
+ * a Deposit before the final bill, a Payment against it), money paid back (a
+ * refund, never more than the visit's credit), discounts on the patient's
+ * share (a negative `bill_line` in category Discount with its `bill_discount`
+ * row; one above the approval limit waits as a `discount_request` until the
+ * administrator approves it) and the counter that numbers receipts and refund
+ * vouchers (RCP-2026-000123, RFD-2026-000007; never reused). Receipts,
+ * refunds and discounts are never edited or deleted: a receipt entered in
+ * error is cancelled with a reason and stays on record. Whole rupees. CHECKs
+ * and indexes in SQL only.
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/** What a receipt is for: a Deposit while the visit is open, a Payment against its final bill. */
+export const RECEIPT_KINDS = ["deposit", "payment"] as const;
+/** How money was received or paid back. Every mode but cash carries a reference (card slip, UPI id, UTR). */
+export const PAYMENT_MODES = ["cash", "card", "upi", "bank_transfer"] as const;
+/** Why a discount is given (owner's list). */
+export const DISCOUNT_REASONS = ["Staff", "Senior citizen", "Hardship", "Management approved", "Other"] as const;
+/**
+ * A discount above the approval limit: pending (waits for the administrator),
+ * approved (billing may apply it), rejected (with the administrator's
+ * reason), withdrawn (by billing) or applied (its bill_discount row written).
+ */
+export const DISCOUNT_REQUEST_STATUSES = ["pending", "approved", "rejected", "withdrawn", "applied"] as const;
+/** The numbered series: receipts and refund vouchers. */
+export const DOCUMENT_SERIES = ["RCP", "RFD"] as const;
+
+/**
+ * The last number given in each series and year (IST). Taken with one
+ * INSERT ... ON CONFLICT DO UPDATE ... RETURNING inside the transaction that
+ * writes the receipt or refund, which holds this row's lock until it commits,
+ * so two receipts never get the same number and a rolled-back one gives its
+ * number back to the next.
+ */
+export const documentCounter = pgTable(
+  "document_counter",
+  {
+    id: serial("id").primaryKey(),
+    series: text("series", { enum: DOCUMENT_SERIES }).notNull(),
+    year: integer("year").notNull(),
+    lastNo: integer("last_no").notNull(),
+  },
+  (t) => [unique("document_counter_series_year_unique").on(t.series, t.year)]
+);
+
+/**
+ * Money received against a visit. `receiptNo` is RCP-<year>-<6 digits>. A
+ * receipt is never edited or deleted: one entered in error is cancelled
+ * (`cancelledBy`, `cancelledAt` and `cancelReason`, all set together) and its
+ * amount no longer counts.
+ */
+export const receipt = pgTable("receipt", {
+  id: serial("id").primaryKey(),
+  receiptNo: text("receipt_no").notNull().unique(),
+  encounterId: integer("encounter_id")
+    .notNull()
+    .references(() => encounter.id),
+  kind: text("kind", { enum: RECEIPT_KINDS }).notNull(),
+  mode: text("mode", { enum: PAYMENT_MODES }).notNull(),
+  /** Card slip, UPI id or UTR number; required for every mode but cash. */
+  reference: text("reference"),
+  amount: integer("amount").notNull(),
+  /** Who paid, when not the patient (an attendant), as told at the counter. */
+  paidBy: text("paid_by"),
+  receivedBy: integer("received_by")
+    .notNull()
+    .references(() => appUser.id),
+  receivedAt: ts("received_at").notNull(),
+  cancelledBy: integer("cancelled_by").references(() => appUser.id),
+  cancelledAt: ts("cancelled_at"),
+  cancelReason: text("cancel_reason"),
+});
+
+/** Money paid back to the patient from the visit's credit. `refundNo` is RFD-<year>-<6 digits>. Only ever inserted. */
+export const refund = pgTable("refund", {
+  id: serial("id").primaryKey(),
+  refundNo: text("refund_no").notNull().unique(),
+  encounterId: integer("encounter_id")
+    .notNull()
+    .references(() => encounter.id),
+  mode: text("mode", { enum: PAYMENT_MODES }).notNull(),
+  reference: text("reference"),
+  amount: integer("amount").notNull(),
+  reason: text("reason").notNull(),
+  refundedBy: integer("refunded_by")
+    .notNull()
+    .references(() => appUser.id),
+  refundedAt: ts("refunded_at").notNull(),
+});
+
+/**
+ * A discount above the approval limit (more than ₹5,000, or more than 20% of
+ * the patient's share), raised by billing. Nothing is on the bill until the
+ * administrator approves it and billing applies it (the `bill_discount` row
+ * then names this request). The status moves pending to approved, rejected
+ * or withdrawn, and approved to applied or withdrawn; each move is guarded
+ * on the status it leaves.
+ */
+export const discountRequest = pgTable("discount_request", {
+  id: serial("id").primaryKey(),
+  encounterId: integer("encounter_id")
+    .notNull()
+    .references(() => encounter.id),
+  amount: integer("amount").notNull(),
+  /** The percentage of the patient share asked for, when it was asked as one. */
+  percent: integer("percent"),
+  reason: text("reason", { enum: DISCOUNT_REASONS }).notNull(),
+  note: text("note"),
+  status: text("status", { enum: DISCOUNT_REQUEST_STATUSES }).notNull().default("pending"),
+  requestedBy: integer("requested_by")
+    .notNull()
+    .references(() => appUser.id),
+  requestedAt: ts("requested_at").notNull(),
+  /** The administrator who approved or rejected it, or the billing user who withdrew it. */
+  decidedBy: integer("decided_by").references(() => appUser.id),
+  decidedAt: ts("decided_at"),
+  /** Why it was rejected (required), or a remark on an approval or withdrawal. */
+  decisionNote: text("decision_note"),
+});
+
+/**
+ * A discount on the bill: the negative `bill_line` in category Discount
+ * (`billLineId`, patient share only) and why, how much, the percentage if it
+ * was given as one, who gave it and, above the approval limit, the approved
+ * request. A side table, like `bill_line_reversal`, so `bill_line` keeps its
+ * shape. Only ever inserted.
+ */
+export const billDiscount = pgTable("bill_discount", {
+  id: serial("id").primaryKey(),
+  encounterId: integer("encounter_id")
+    .notNull()
+    .references(() => encounter.id),
+  billLineId: integer("bill_line_id")
+    .notNull()
+    .unique()
+    .references(() => billLine.id),
+  amount: integer("amount").notNull(),
+  percent: integer("percent"),
+  reason: text("reason", { enum: DISCOUNT_REASONS }).notNull(),
+  note: text("note"),
+  requestId: integer("request_id")
+    .unique()
+    .references(() => discountRequest.id),
+  givenBy: integer("given_by")
+    .notNull()
+    .references(() => appUser.id),
+  givenAt: ts("given_at").notNull(),
+});
+
+export type DocumentCounter = typeof documentCounter.$inferSelect;
+export type Receipt = typeof receipt.$inferSelect;
+export type Refund = typeof refund.$inferSelect;
+export type DiscountRequest = typeof discountRequest.$inferSelect;
+export type BillDiscount = typeof billDiscount.$inferSelect;
