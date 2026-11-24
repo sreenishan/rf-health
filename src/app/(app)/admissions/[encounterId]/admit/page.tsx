@@ -40,8 +40,6 @@ export const dynamic = "force-dynamic";
 /** How the stay was initiated. Drives nothing but the printed record and MIS. */
 const ADMISSION_TYPES = ["Emergency", "Planned", "Referral", "Day Care"] as const;
 
-/** The walkthrough collects a ₹20,000 deposit at the counter. */
-const DEFAULT_ADVANCE = 20000;
 
 /**
  * The tariff readout is pure CSS: every radio carries a marker class for its
@@ -109,8 +107,12 @@ function datetimeLocalValue(d: Date): string {
 }
 
 /**
- * Admit Patient: allocate a bed, record the attendant and collect the
- * admission advance, for one visit a consultant advised admission for.
+ * Admit Patient: allocate a bed and record the attendant, for one visit a
+ * consultant advised admission for. The admission advance is no longer typed
+ * here (billing payments, 24 Nov 2026): it is taken as a Deposit receipt on
+ * the visit's Payments page once the patient is admitted, with a receipt
+ * number and a slip. admission.advance_amount stays for stays admitted
+ * before, and is written as 0 from now on (admitPatient).
  *
  * On the shared design system (Wave 4): no page breadcrumb (the header's is
  * the one Breadcrumb navigation; Back to Requests is the header action and the
@@ -290,7 +292,7 @@ export default async function AdmitPage({
     <>
       <PageHeader
         title="Admit Patient"
-        subtitle={`Allocate a bed, record the attendant and collect the admission advance · ${vacantTotal} of ${bedTotal} beds vacant`}
+        subtitle={`Allocate a bed and record the attendant; take the advance as a deposit once admitted · ${vacantTotal} of ${bedTotal} beds vacant`}
         actions={backToRequests}
       />
 
@@ -380,14 +382,14 @@ export default async function AdmitPage({
               </FieldGrid>
             </FormSection>
 
-            <FormSection title="Stay & Advance">
+            <FormSection title="Stay">
               <FieldGrid>
                 {/* UI-B2-PREFILL: the type starts empty and is required, so the
                     clerk chooses it every time (docs/CONVENTIONS.md, Choices
                     start empty); "Planned" is no longer chosen for them.
                     Reserve Selected Bed stays formNoValidate, so a bed can
                     still be held before the type is known. */}
-                <Field label="Admission Type" required span={4}>
+                <Field label="Admission Type" required span={6}>
                   <Select name="admissionType" defaultValue="" required>
                     <option value="" disabled>
                       Choose a type…
@@ -400,25 +402,9 @@ export default async function AdmitPage({
                   </Select>
                 </Field>
                 <Field
-                  label="Advance Collected"
-                  required
-                  span={4}
-                  hint={`Whole rupees. ${inr(DEFAULT_ADVANCE)} is the standard deposit.`}
-                >
-                  <Input
-                    name="advanceAmount"
-                    type="number"
-                    min={0}
-                    step={500}
-                    defaultValue={DEFAULT_ADVANCE}
-                    required
-                    className="tnum"
-                  />
-                </Field>
-                <Field
                   label="Admitted On"
                   required
-                  span={4}
+                  span={6}
                   hint="Defaults to now; back-date it, up to a week, if the patient reached the ward earlier."
                 >
                   <Input
@@ -528,9 +514,12 @@ export default async function AdmitPage({
 
               <RailBlock size="md" label="Where The Advance Goes">
                 <span className="block text-label text-ink-3">
-                  The advance is held against this stay and set off on the final bill at discharge:
-                  room rent, consultations, investigations and pharmacy, less whatever the payer
-                  bears.
+                  Once the patient is admitted, take the advance as a deposit on{" "}
+                  <Link href={`/billing/payments/${encounterId}`} className="font-medium text-accent hover:underline">
+                    this visit&rsquo;s Payments
+                  </Link>
+                  : it gets a receipt number and slip, and is set off on the final bill at discharge
+                  (room rent, consultations, investigations and pharmacy, less whatever the payer bears).
                 </span>
               </RailBlock>
             </RailList>

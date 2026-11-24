@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { NAV_BY_ROLE, canAccess, type Role } from "../src/lib/access";
-import { ACTION_ROLES, ADMIN_REFUSED, BILL_CORRECTIONS, CLINICAL_ACTIONS, canAct, type ActionName } from "../src/lib/action-roles";
+import { ACTION_ROLES, ADMIN_REFUSED, BILL_CORRECTIONS, CLINICAL_ACTIONS, MONEY_ACTIONS, canAct, type ActionName } from "../src/lib/action-roles";
 
 /**
  * The administrator's scope as pure rules (no page, no server, no database).
@@ -14,6 +14,12 @@ import { ACTION_ROLES, ADMIN_REFUSED, BILL_CORRECTIONS, CLINICAL_ACTIONS, canAct
  * own rules), and the bill void and line reversal (the owner's answer to the
  * financial sub-question). It keeps every screen it opened before but the two
  * that only run an action it is refused, and every other action.
+ *
+ * Billing payments (owner decisions, 24 Nov 2026): the administrator is
+ * refused every money action too (taking a deposit or payment, cancelling a
+ * receipt, giving, applying or withdrawing a discount, refunding), as with
+ * void and reversal, and decides a discount above the approval limit
+ * (decideDiscountRequest, the administrator's own; it never applies one).
  */
 
 const ROLES = Object.keys(NAV_BY_ROLE) as Role[];
@@ -171,6 +177,15 @@ const MODULE_ACTIONS: ActionName[] = [
   "withdrawRequest",
   "decideRequest",
 ];
+/** Billing payments (24 Nov 2026): who takes and corrects money; the administrator is refused all six. */
+const MONEY: [ActionName, string[]][] = [
+  ["takeReceipt", ["billing", "front_desk"]],
+  ["cancelReceipt", ["billing"]],
+  ["applyDiscount", ["billing"]],
+  ["applyApprovedDiscount", ["billing"]],
+  ["withdrawDiscountRequest", ["billing"]],
+  ["refundCredit", ["billing"]],
+];
 const PAYROLL_ACTIONS: ActionName[] = [
   "saveSalaryStructure",
   "generatePayrollMonth",
@@ -180,7 +195,7 @@ const PAYROLL_ACTIONS: ActionName[] = [
   "recordPayslipPrinted",
 ];
 
-test("D-09: the administrator is refused exactly the clinical actions and the two bill corrections", () => {
+test("D-09: the administrator is refused exactly the clinical actions, the two bill corrections and the money actions", () => {
   expect(DECISION_TABLE).toHaveLength(34);
   expect(
     [...CLINICAL_ACTIONS].sort(),
@@ -198,9 +213,13 @@ test("D-09: the administrator is refused exactly the clinical actions and the tw
     ].sort()
   );
   expect([...BILL_CORRECTIONS].sort()).toEqual(["reverseBillLine", "voidBill"]);
-  expect([...ADMIN_REFUSED].sort()).toEqual([...CLINICAL_ACTIONS, ...BILL_CORRECTIONS].sort());
+  expect([...MONEY_ACTIONS].sort()).toEqual(MONEY.map(([a]) => a).sort());
+  for (const [a, roles] of MONEY) expect([...ACTION_ROLES[a]].sort(), a).toEqual([...roles].sort());
+  expect(ACTION_ROLES.decideDiscountRequest, "the administrator decides an over-limit discount, alone").toEqual(["admin"]);
+  expect([...ADMIN_REFUSED].sort()).toEqual([...CLINICAL_ACTIONS, ...BILL_CORRECTIONS, ...MONEY_ACTIONS].sort());
   expect(ADMIN_REFUSED.size).toBe(
     38 +
+      MONEY.length +
       CONSENT_ACTIONS.length +
       WARD_ROUND_ACTIONS.length +
       SPECIALTY_EMR_ACTIONS.length +
@@ -216,10 +235,11 @@ test("D-09: the administrator is refused exactly the clinical actions and the tw
   const all = Object.keys(ACTION_ROLES) as ActionName[];
   const adminOnly = all.filter((a) => (ACTION_ROLES[a] as readonly string[]).includes("admin"));
   // The administrator's own: the masters, users, security and Reset Demo (15), and since Step 5 the departments,
-  // staff, module access, leave types and approval limits (6); plus the module actions, which name every login.
+  // staff, module access, leave types and approval limits (6), and since billing payments the decision on an
+  // over-limit discount (1); plus the module actions, which name every login.
   const ownOnly = adminOnly.filter((a) => ACTION_ROLES[a].length === 1);
-  expect(ownOnly, "the masters, users, security, Reset Demo and the Step 5 administration").toHaveLength(21);
-  for (const a of ["saveDepartment", "saveStaff", "grantModuleAccess", "revokeModuleAccess", "saveLeaveType", "setApprovalLimit"] as ActionName[])
+  expect(ownOnly, "the masters, users, security, Reset Demo, the Step 5 administration and the discount decision").toHaveLength(22);
+  for (const a of ["saveDepartment", "saveStaff", "grantModuleAccess", "revokeModuleAccess", "saveLeaveType", "setApprovalLimit", "decideDiscountRequest"] as ActionName[])
     expect(ownOnly, a).toContain(a);
   expect(adminOnly.filter((a) => ACTION_ROLES[a].length > 1).sort()).toEqual([...MODULE_ACTIONS, ...PAYROLL_ACTIONS].sort());
   for (const a of MODULE_ACTIONS) expect([...ACTION_ROLES[a]].sort(), a).toEqual([...ROLES].sort());

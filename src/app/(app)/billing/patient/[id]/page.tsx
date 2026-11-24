@@ -41,10 +41,11 @@ const ROOMY = "@min-[860px]:py-[10px]";
  * (charges posted, no final bill yet), and each voided version of a final
  * bill (bill_void, marked Voided, with its gross, reason and time). Each bill
  * shows the visit's type and dates, its number and date, the gross, the payer
- * and patient shares, the advance and the balance with its settlement, with
- * links to open and print it. The figures are the shared bill totals
- * (getBillTotals, the same sums as the printed bill). No payment, receipt or
- * refund is recorded yet (owner: its own step), and the page says so.
+ * and patient shares, what was paid (receipts, less refunds, and the advance
+ * typed at admission for a stay admitted before receipts) and the balance
+ * with its settlement, with links to open and print it and to its payments.
+ * The figures are the shared bill totals (getBillTotals, the same sums as the
+ * printed bill; billing payments, 24 Nov 2026).
  *
  * Test hooks: `tr[data-bill-row="<encounterId>"]` with `[data-bill-kind]`
  * ("final" or "provisional") and `[data-settlement]`; `tr[data-voided-bill]`.
@@ -101,6 +102,7 @@ export default async function PatientBillsPage({ params }: { params: Promise<{ i
   const [totals, numbers] = await Promise.all([getBillTotals(billedIds), billNos(billedIds)]);
   const stayOf = new Map(stays.map((s) => [s.encounterId, s]));
   const opensBill = canAccess(me.role, "/billing/0");
+  const opensPayments = canAccess(me.role, "/billing/payments/0");
   const printsBill = canAccess(me.role, "/print/bill/0");
 
   return (
@@ -124,7 +126,7 @@ export default async function PatientBillsPage({ params }: { params: Promise<{ i
 
       <Panel
         title="Bills"
-        note="Payments by cash, card or UPI are not recorded yet: the balance is the patient share less the advance"
+        note="The balance is the patient share less discounts and what was paid (receipts, less refunds, and any advance recorded at admission)"
         bodyClassName="p-0"
       >
         {billed.length === 0 ? (
@@ -154,7 +156,7 @@ export default async function PatientBillsPage({ params }: { params: Promise<{ i
                     Patient Share
                   </TH>
                   <TH role="columnheader" numeric className="w-[1%]">
-                    Advance
+                    Paid
                   </TH>
                   <TH role="columnheader" numeric className="w-[1%]">
                     Balance
@@ -201,8 +203,19 @@ export default async function PatientBillsPage({ params }: { params: Promise<{ i
                       <td role="cell" data-label="Patient Share" className={cell(cn(NUM, "text-label text-ink-2"), { label: true })}>
                         {inr(t.patientTotal)}
                       </td>
-                      <td role="cell" data-label="Advance" className={cell(cn(NUM, "text-label text-ink-2"), { label: true })}>
-                        {inr(t.advance)}
+                      <td role="cell" data-label="Paid" className={cell(cn(NUM, "text-label text-ink-2"), { label: true })} data-paid={t.received + t.advance - t.refunded}>
+                        {inr(t.received + t.advance - t.refunded)}
+                        {(t.advance > 0 || t.refunded > 0) && (
+                          <span className="mt-[2px] block text-caption font-normal text-ink-3 @min-[860px]:whitespace-normal">
+                            {[
+                              t.received > 0 ? `${inr(t.received)} received` : null,
+                              t.advance > 0 ? `${inr(t.advance)} advance at admission` : null,
+                              t.refunded > 0 ? `${inr(t.refunded)} refunded` : null,
+                            ]
+                              .filter(Boolean)
+                              .join(", ")}
+                          </span>
+                        )}
                       </td>
                       <td role="cell" data-label="Balance" className={cell(cn(NUM, ROOMY, PILLS_WRAP_NARROW), { label: true })}>
                         <span className={cn("block font-semibold", t.balance < 0 ? "text-ok" : t.balance > 0 ? "text-ink" : "text-ink-3")}>
@@ -211,9 +224,9 @@ export default async function PatientBillsPage({ params }: { params: Promise<{ i
                         </span>
                         <span className="mt-[4px] flex @min-[860px]:justify-end" data-settlement>
                           {t.balance < 0 ? (
-                            <StatusPill tone="ok">Excess advance</StatusPill>
+                            <StatusPill tone="ok">Credit</StatusPill>
                           ) : t.balance > 0 ? (
-                            <StatusPill tone="warn">Balance payable</StatusPill>
+                            <StatusPill tone="warn">Balance due</StatusPill>
                           ) : (
                             <StatusPill tone="ok">Settled</StatusPill>
                           )}
@@ -228,6 +241,15 @@ export default async function PatientBillsPage({ params }: { params: Promise<{ i
                               className={buttonVariants({ variant: "secondary", size: "sm" })}
                             >
                               Open
+                            </Link>
+                          )}
+                          {opensPayments && (
+                            <Link
+                              href={`/billing/payments/${v.id}`}
+                              aria-label={`Payments on bill ${no}`}
+                              className={buttonVariants({ variant: "secondary", size: "sm" })}
+                            >
+                              Payments
                             </Link>
                           )}
                           {printsBill && (

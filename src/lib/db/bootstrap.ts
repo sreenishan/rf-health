@@ -57,6 +57,19 @@ export const WIPE_ORDER = [
   s.billVoid,
   // References bill_line twice (the line reversed and its reversal entry).
   s.billLineReversal,
+  // Payments (0030): a discount points at its bill line, the approved
+  // request and the login that gave it; a request at its visit and the
+  // logins that raised and decided it; receipts and refunds at their visit
+  // and logins. Discounts, then requests, then receipts and refunds, all
+  // before bill_line, encounter and app_user (a restore inserts in the
+  // reverse order). The numbering counter points at nothing: wiped with
+  // the receipts and refunds it numbered, so a fresh demo starts each
+  // series at 000001.
+  s.billDiscount,
+  s.discountRequest,
+  s.receipt,
+  s.refund,
+  s.documentCounter,
   s.billPosting,
   // Medicine requests and ward stock (0024): a request points at the dispense
   // that issued it, a ward stock use at its bill line, so both clear before

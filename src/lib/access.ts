@@ -34,6 +34,11 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
     { href: "/beds", label: "Bed Board", icon: "LayoutGrid" },
     // Consents dashboard (Phase 8, B6): read and filter; each row action checks its own roles.
     { href: "/consents", label: "Consents", icon: "FileSignature" },
+    // Billing payments (owner, 24 Nov 2026): the front desk takes deposits and
+    // payments (/billing/payments and each visit's page under it) and reads
+    // the day's collections; nothing else under /billing opens for it.
+    { href: "/billing/payments", label: "Payments", icon: "IndianRupee" },
+    { href: "/billing/collections", label: "Collections", icon: "Banknote" },
   ],
   doctor: [
     // The doctor's dashboard (owner approval, 15 Nov 2026): the doctor's landing
@@ -116,6 +121,11 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
   billing: [
     { href: "/billing", label: "Billable Encounters", icon: "Receipt" },
     { href: "/billing/history", label: "Bill History", icon: "Files" },
+    // Billing payments (owner, 24 Nov 2026): deposits and payments on any open
+    // or billed visit, discounts awaiting approval, the day-end collections.
+    { href: "/billing/payments", label: "Payments", icon: "IndianRupee" },
+    { href: "/billing/discounts", label: "Discount Approvals", icon: "BadgePercent" },
+    { href: "/billing/collections", label: "Collections", icon: "Banknote" },
     { href: "/insurance/claims", label: "Claims", icon: "FileSpreadsheet" },
     { href: "/patients", label: "Patients", icon: "Users" },
   ],
@@ -140,6 +150,9 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
     // Discharge summaries (step 3): read and print only (drafting and signing are ADMIN_REFUSED).
     { href: "/summaries", label: "Summaries", icon: "ClipboardCheck" },
     { href: "/billing", label: "Billing", icon: "Receipt" },
+    // Billing payments (owner, 24 Nov 2026): the administrator approves or
+    // rejects a discount above the approval limit, and never applies one.
+    { href: "/billing/discounts", label: "Discount Approvals", icon: "BadgePercent" },
     { href: "/masters", label: "Masters", icon: "Settings" },
     // The administration foundation (hospital feedback step 5a, 18 Nov 2026):
     // staff records and reporting lines, and who is granted which
@@ -481,6 +494,8 @@ const NARROWER: { pattern: RegExp; roles: readonly string[] }[] = [
   { pattern: /^\/report-delivery\/\d+$/, roles: REPORT_DELIVERY_VIEW_ROLES },
   // A patient's Bills & Payments (1.3): its own roles, whoever else is given a Billing menu later.
   { pattern: /^\/billing\/patient\/\d+$/, roles: BILL_HISTORY_ROLES },
+  // Discount approvals (billing payments): billing follows its requests, the administrator decides them.
+  { pattern: /^\/billing\/discounts$/, roles: ["billing"] },
 ];
 
 /* ── Need-to-know, stage 1 (owner decision D-10, option B; 19 and 21 Oct 2026; P0-16) ── */
@@ -494,6 +509,16 @@ export const PATIENT_SEARCH_ROLES: readonly Role[] = ["front_desk", "doctor", "b
 
 /** Who may print a bill, provisional or final (/print/bill/*). Not the front desk (owner, 21 Oct 2026). */
 export const BILL_PRINT_ROLES: readonly Role[] = ["billing", "insurance", "admin"];
+
+/**
+ * Billing payments (owner, 24 Nov 2026). A receipt slip (/print/receipt/*) and
+ * the day's collections (/print/collections) print for the desks that take
+ * money (billing, the front desk) and the administrator; a refund voucher
+ * (/print/refund/*) for billing, which pays refunds, and the administrator.
+ */
+export const RECEIPT_PRINT_ROLES: readonly Role[] = ["billing", "front_desk", "admin"];
+export const REFUND_PRINT_ROLES: readonly Role[] = ["billing", "admin"];
+export const COLLECTIONS_PRINT_ROLES: readonly Role[] = RECEIPT_PRINT_ROLES;
 
 /** Who is shown a patient's phone number on the follow-up list (UI-36): the desk that calls them. */
 export const FOLLOW_UP_PHONE_ROLES: readonly Role[] = ["front_desk", "admin"];
@@ -556,6 +581,10 @@ const CONSENT_PRINT = /^\/print\/consent-[^/]+\/[^/]+$/;
 const VALUABLES_PRINT = /^\/print\/valuables-receipt\/[^/]+$/;
 /** A report delivery consent form (OD-14, B5, Phase 7): REPORT_DELIVERY_PRINT_ROLES only. */
 const REPORT_DELIVERY_PRINT = /^\/print\/report-delivery\/[^/]+$/;
+/** A receipt slip, a refund voucher, the day's collections (billing payments): their own roles. */
+const RECEIPT_PRINT = /^\/print\/receipt\/[^/]+$/;
+const REFUND_PRINT = /^\/print\/refund\/[^/]+$/;
+const COLLECTIONS_PRINT = /^\/print\/collections$/;
 /** A clinical document (stage 2, 1.3): CLINICAL_PRINT_ROLES only, so not the billing desk. */
 const CLINICAL_PRINT = /^\/print\/(prescription|discharge-summary|lab-report|radiology-report|ipd-summary)\/[^/]+$/;
 /** Every other printed document: any signed-in role prints it. */
@@ -580,6 +609,9 @@ const PRINTED = /^\/print\//;
  */
 export function canAccess(role: string, pathname: string, modules: readonly string[] = []): boolean {
   if (BILL_PRINT.test(pathname)) return (BILL_PRINT_ROLES as readonly string[]).includes(role);
+  if (RECEIPT_PRINT.test(pathname)) return (RECEIPT_PRINT_ROLES as readonly string[]).includes(role);
+  if (REFUND_PRINT.test(pathname)) return (REFUND_PRINT_ROLES as readonly string[]).includes(role);
+  if (COLLECTIONS_PRINT.test(pathname)) return (COLLECTIONS_PRINT_ROLES as readonly string[]).includes(role);
   if (PROCEDURE_CONSENT_PRINT.test(pathname)) return (PROCEDURE_CONSENT_PRINT_ROLES as readonly string[]).includes(role);
   if (CONSENT_PRINT.test(pathname)) return (CONSENT_PRINT_ROLES as readonly string[]).includes(role);
   if (VALUABLES_PRINT.test(pathname)) return (VALUABLES_PRINT_ROLES as readonly string[]).includes(role);

@@ -59,6 +59,10 @@ import { canSeeRecordClinical } from "@/lib/access";
 import { canAct } from "@/lib/action-roles";
 import { parseId } from "@/lib/ids";
 import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
+import { visitPayments } from "@/lib/payments-data";
+import { OPEN_DISCOUNT_REQUEST } from "@/lib/payments";
+import { isClosedVisit } from "@/lib/visit-closure";
+import { DiscountsPanel, PaymentsPanel } from "../_lib/payments-ui";
 
 export const dynamic = "force-dynamic";
 
@@ -153,8 +157,14 @@ export default async function PostChargesPage({
   const claimFiled = !!(await db.select({ id: claim.id }).from(claim).where(eq(claim.encounterId, encounterId)).then(first));
   const billHistory = await auditEntries({ entity: "bill", entityId: encounterId });
   const hasLines = summary.lines.length > 0;
-  // Null when the server would accept Generate Final Bill; otherwise the reason.
-  const finalRefusal = finalBillRefusal(enc, unbilled.length, summary.lines.length, await missingConsultationTariff(enc));
+  // Receipts, refunds, discounts and discount requests (billing payments, 24 Nov 2026).
+  const money = await visitPayments(encounterId);
+  const openDiscount = money.requests.some((r) => r.status === "pending" || r.status === "approved");
+  // Null when the server would accept Generate Final Bill; otherwise the reason
+  // (an open discount request holds it up too, as generateFinalBill says).
+  const finalRefusal =
+    finalBillRefusal(enc, unbilled.length, summary.lines.length, await missingConsultationTariff(enc)) ??
+    (openDiscount ? OPEN_DISCOUNT_REQUEST : null);
   // The raised bill's number, shown in the heading and in the raised-bill note.
   const billNumber = isBilled ? await billNo(enc.id) : null;
 
@@ -628,6 +638,28 @@ export default async function PostChargesPage({
             )}
           </Panel>
 
+          {/* ── Discounts and money received (billing payments, 24 Nov 2026) ── */}
+          <DiscountsPanel
+            encounterId={encounterId}
+            status={enc.status}
+            closed={isClosedVisit(enc.status)}
+            role={user.role}
+            back={`/billing/${encounterId}`}
+            summary={summary}
+            discounts={money.discounts}
+            requests={money.requests}
+          />
+          <PaymentsPanel
+            encounterId={encounterId}
+            status={enc.status}
+            closed={isClosedVisit(enc.status)}
+            role={user.role}
+            back={`/billing/${encounterId}`}
+            summary={summary}
+            receipts={money.receipts}
+            refunds={money.refunds}
+          />
+
           {/* ── The one-way correction, under the ledger it would reopen ───── */}
           {isBilled && billNumber && (
             <Panel title="Void This Bill" bodyClassName={NOTE_BODY}>
@@ -794,7 +826,7 @@ export default async function PostChargesPage({
                       value={`− ${inr(summary.payerTotal)}`}
                     />
                   )}
-                  <LedgerRow label="Patient share" value={inr(summary.patientTotal)} variant="sub" />
+                  <LedgerRow label="Patient share" value={inr(summary.patientTotal + summary.discounts)} variant="sub" />
                   {summary.roomDifferential > 0 && (
                     <LedgerRow
                       variant="note"
@@ -802,18 +834,29 @@ export default async function PostChargesPage({
                       value={inr(summary.roomDifferential)}
                     />
                   )}
-                  {summary.advance > 0 && (
-                    <LedgerRow variant="less" label="Less: advance received" value={`− ${inr(summary.advance)}`} />
+                  {summary.discounts > 0 && (
+                    <LedgerRow variant="less" label="Less: discount" value={`− ${inr(summary.discounts)}`} />
                   )}
+                  {summary.advance > 0 && (
+                    <LedgerRow
+                      variant="less"
+                      label="Less: advance (recorded at admission, before receipts)"
+                      value={`− ${inr(summary.advance)}`}
+                    />
+                  )}
+                  {summary.received > 0 && (
+                    <LedgerRow variant="less" label="Less: received" value={`− ${inr(summary.received)}`} />
+                  )}
+                  {summary.refunded > 0 && <LedgerRow label="Add: refunded" value={`+ ${inr(summary.refunded)}`} />}
                   <LedgerRow
                     variant="total"
-                    label={isExcess ? "Excess Advance" : "Balance Payable"}
+                    label={isExcess ? "Credit" : "Balance Due"}
                     value={inr(balance)}
                   />
                   {isExcess && (
                     <p className="mt-[6px] text-caption text-ink-3">
-                      The advance held exceeds the patient share by this amount, so nothing is
-                      collectable at the counter.
+                      What the patient paid exceeds the patient share by this amount, so nothing is
+                      collectable at the counter; refund it from Payments once the bill is final.
                     </p>
                   )}
                 </div>
@@ -910,11 +953,11 @@ export default async function PostChargesPage({
                       value={`${ctx.bedMoves} · each day at its ward`}
                     />
                   )}
-                  <RailRow
-                    label="Advance held"
-                    value={inr(admission.advanceAmount)}
-                    tone={admission.advanceAmount > 0 ? "default" : "muted"}
-                  />
+                  {/* The advance typed at admission before receipts existed (24 Nov 2026);
+                      a stay admitted since takes its advance as a Deposit receipt. */}
+                  {admission.advanceAmount > 0 && (
+                    <RailRow label="Advance at admission" value={inr(admission.advanceAmount)} />
+                  )}
                 </>
               ) : (
                 <>

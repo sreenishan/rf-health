@@ -158,7 +158,7 @@ test.describe("UI-B2-PREFILL: the admission type starts empty", () => {
     // The label names the select.
     await expect(form.getByRole("combobox", { name: "Admission Type" })).toHaveCount(1);
 
-    // Everything else filled as the desk fills it; the advance and Admitted On keep their defaults.
+    // Everything else filled as the desk fills it; Admitted On keeps its default (the advance is a deposit receipt after admission).
     const tile = freeTiles(form).first();
     await tile.click();
     await expect(tile.locator('input[name="bedId"]')).toBeChecked();

@@ -39,15 +39,15 @@ const code = (p: string) =>
 
 test("D-43: the final bill's question says what is raised: the gross, the lines and the balance", () => {
   expect(finalBillPrompt({ gross: 4250, lines: 6, balance: 1250, excess: false })).toBe(
-    "Generate the final bill for ₹4,250 (6 lines, balance payable ₹1,250)? Its charges are then final."
+    "Generate the final bill for ₹4,250 (6 lines, balance due ₹1,250)? Its charges are then final."
   );
-  // One line; the advance held exceeds the patient share.
+  // One line; what was paid (receipts, an admission advance) exceeds the patient share (billing payments, 24 Nov 2026).
   expect(finalBillPrompt({ gross: 600, lines: 1, balance: 400, excess: true })).toBe(
-    "Generate the final bill for ₹600 (1 line, excess advance ₹400)? Its charges are then final."
+    "Generate the final bill for ₹600 (1 line, credit ₹400)? Its charges are then final."
   );
   // Indian grouping, and a balance of nothing (the payer bears it all).
   expect(finalBillPrompt({ gross: 125000, lines: 12, balance: 0, excess: false })).toBe(
-    "Generate the final bill for ₹1,25,000 (12 lines, balance payable ₹0)? Its charges are then final."
+    "Generate the final bill for ₹1,25,000 (12 lines, balance due ₹0)? Its charges are then final."
   );
 });
 

@@ -60,7 +60,11 @@ const PHARMACY_LINES = [
   { description: "IV Fluid, Ringer Lactate 500 ml", qty: "6", rate: "65" },
 ];
 
-/** The standard deposit the walkthrough collects at the admission counter. */
+/**
+ * The standard deposit the walkthrough collects once the patient is admitted:
+ * a Deposit receipt on the visit's Payments page (billing payments, 24 Nov
+ * 2026; the admission form no longer takes an advance).
+ */
 const ADVANCE = 20000;
 
 /** As the prescription pad lists it from the drug master. */
@@ -291,7 +295,7 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
   });
 
   /* ── 7 · Front desk admits into a Private bed ──────────────────────────── */
-  await test.step("7 · Front desk admits — Private bed, attendant, ₹20,000 advance", async () => {
+  await test.step("7 · Front desk admits — Private bed, attendant (the advance is a deposit, step 8b)", async () => {
     await backToApp(page);
     await switchRole(page, /Front Desk/, /\/opd$/);
     await sidebar(page).getByRole("link", { name: "Admission Requests" }).click();
@@ -329,9 +333,8 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
     await fillField(form, /^Attendant Phone/, "9848012233");
     await selectField(form, /^Admission Type/, "Emergency");
 
-    // Keep the standard deposit exactly as the counter offers it.
-    const advanceField = control(form, /^Advance Collected/);
-    expect(Number(await advanceField.inputValue()), "standard admission advance").toBe(ADVANCE);
+    // The advance is no longer typed here: it is taken as a deposit receipt after admission (step 8b).
+    await expect(form.locator('input[name="advanceAmount"]'), "no advance field on the admission form").toHaveCount(0);
 
     /* Another workstream is adding an "Admitted On" datetime to this form.
        Set it when it is there; carry on unchanged when it is not. Its max is
@@ -360,6 +363,23 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
     const tile = bedTile(page, bedNumber);
     await expect(tile, `${bedNumber} shows the admitted patient`).toContainText(PATIENT.name);
     await expect(tile).not.toContainText("Vacant");
+  });
+
+  /* ── 8b · The advance, as a deposit receipt ────────────────────────────── */
+  await test.step("8b · Front desk takes the ₹20,000 advance as a deposit receipt", async () => {
+    await sidebar(page).getByRole("link", { name: "Payments", exact: true }).click();
+    await page.waitForURL(/\/billing\/payments$/);
+    await rowFor(page, uhid).getByRole("link", { name: /^Take Deposit / }).first().click();
+    await page.waitForURL(/\/billing\/payments\/\d+$/);
+    const form = page.locator("form[data-take-receipt]");
+    await fillField(form, /^Amount/, String(ADVANCE));
+    await selectField(form, /^Mode/, "Cash");
+    await form.getByRole("button", { name: "Take Deposit" }).click();
+    await expect(page.getByText(new RegExp(`^Deposit of ₹20,000 recorded as receipt RCP-${istYear(new Date())}-\\d{6}\\.$`)).first()).toBeVisible();
+    const row = page.locator("tr[data-receipt-row]").first();
+    await expect(row).toContainText("Deposit");
+    await expect(row).toContainText("₹20,000");
+    await expect(page.locator("[data-balance]")).toHaveAttribute("data-settlement", /^(credit|due|settled)$/);
   });
 
   /* ── 9 · Nurse charts the ward round ───────────────────────────────────── */
@@ -598,7 +618,7 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
   });
 
   /* ── 13 · The printed bill adds up ─────────────────────────────────────── */
-  await test.step("13 · Final bill — shares re-add to the gross and the advance is adjusted", async () => {
+  await test.step("13 · Final bill — shares re-add to the gross and the deposit is set off", async () => {
     await expect(page.getByText("RF Hospital").first()).toBeVisible();
     await expect(page.getByText("FINAL BILL", { exact: true })).toBeVisible();
     await expect(page.getByText(PATIENT.name).first()).toBeVisible();
@@ -607,8 +627,8 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
     const gross = await settlementAmount(page, /^Gross Total$/);
     const payerShare = await settlementAmount(page, /^Less: Covered by/);
     const patientShare = await settlementAmount(page, /^Patient Share$/);
-    const advance = await settlementAmount(page, /^Less: Advance Received$/);
-    const balance = await settlementAmount(page, /^(Balance Payable|Excess Advance)$/);
+    const advance = await settlementAmount(page, /^Less: Paid$/);
+    const balance = await settlementAmount(page, /^(Balance Due|Refund Due)$/);
 
     expect(gross, "a gross total is printed").toBeGreaterThan(0);
     expect(payerShare, "the TPA carries part of the bill").toBeGreaterThan(0);
@@ -620,8 +640,8 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
       `payer ${payerShare} + patient ${patientShare} must re-add to gross ${gross}`
     ).toBe(gross);
 
-    expect(advance, "the ₹20,000 admission advance is adjusted").toBe(ADVANCE);
-    expect(balance, "balance is the patient share net of the advance").toBe(
+    expect(advance, "the ₹20,000 deposit taken after admission is set off").toBe(ADVANCE);
+    expect(balance, "balance is the patient share net of the deposit").toBe(
       Math.abs(patientShare - advance)
     );
 

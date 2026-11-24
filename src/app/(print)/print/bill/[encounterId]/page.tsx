@@ -290,7 +290,7 @@ export default async function FinalBillPage({
           </p>
 
           <h3 className="mb-1 mt-3 text-[9px] font-semibold uppercase tracking-wide text-ink-3">
-            {isRefund ? "Excess Advance in Words" : "Balance Payable in Words"}
+            {isRefund ? "Refund Due in Words" : "Balance Due in Words"}
           </h3>
           <p className="font-semibold text-ink">{amountInWords(balance)}</p>
         </div>
@@ -321,21 +321,28 @@ export default async function FinalBillPage({
                 muted
               />
             )}
-            {summary.advance > 0 && (
-              <TotalRow label="Less: Advance Received" value={`− ${inr(summary.advance)}`} />
+            {summary.discounts > 0 && (
+              <TotalRow label="incl. Discount" value={`− ${inr(summary.discounts)}`} muted />
             )}
+            {summary.advance > 0 && (
+              <TotalRow label="Less: Advance (recorded at admission)" value={`− ${inr(summary.advance)}`} />
+            )}
+            {summary.received > 0 && <TotalRow label="Less: Paid" value={`− ${inr(summary.received)}`} />}
+            {summary.refunded > 0 && <TotalRow label="Add: Refunded" value={`+ ${inr(summary.refunded)}`} />}
             <TotalRow
-              label={isRefund ? "Excess Advance" : "Balance Payable"}
+              label={isRefund ? "Refund Due" : "Balance Due"}
               value={inr(balance)}
               emphasis
             />
           </dl>
           <p className="mt-1 text-right text-[8.5px] leading-snug text-ink-3">
             {isRefund
-              ? "Nothing further is payable by the patient."
-              : summary.advance > 0
-                ? "Payable at the billing counter, net of the advance received."
-                : "Payable at the billing counter."}
+              ? "Nothing further is payable; the excess is refundable to the patient."
+              : balance === 0
+                ? "Paid in full."
+                : summary.advance > 0 || summary.received > 0
+                  ? "Payable at the billing counter, net of what has been paid."
+                  : "Payable at the billing counter."}
           </p>
         </div>
       </section>

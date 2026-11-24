@@ -11,8 +11,8 @@ import { inr } from "@/lib/money";
 
 /**
  * Generate Final Bill: the gross, how many lines, and what the counter then
- * collects (or the advance left over), as the rail's settlement stack says it.
- * "Generate the final bill for ₹4,250 (6 lines, balance payable ₹1,250)? Its
+ * collects (or the credit left over), as the rail's settlement stack says it.
+ * "Generate the final bill for ₹4,250 (6 lines, balance due ₹1,250)? Its
  * charges are then final."
  */
 export function finalBillPrompt(bill: {
@@ -20,13 +20,13 @@ export function finalBillPrompt(bill: {
   gross: number;
   /** How many lines are posted. */
   lines: number;
-  /** The patient's balance as a magnitude (the rail's Balance Payable or Excess Advance). */
+  /** The patient's balance as a magnitude (the rail's Balance Due or Credit). */
   balance: number;
-  /** True when the advance held exceeds the patient share (Excess Advance). */
+  /** True when what the patient paid (receipts, any admission advance) exceeds the patient share (Credit). */
   excess: boolean;
 }): string {
   const lines = `${bill.lines} line${bill.lines === 1 ? "" : "s"}`;
-  const due = bill.excess ? `excess advance ${inr(bill.balance)}` : `balance payable ${inr(bill.balance)}`;
+  const due = bill.excess ? `credit ${inr(bill.balance)}` : `balance due ${inr(bill.balance)}`;
   return `Generate the final bill for ${inr(bill.gross)} (${lines}, ${due})? Its charges are then final.`;
 }
 

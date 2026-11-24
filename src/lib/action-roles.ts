@@ -32,6 +32,18 @@ export const ACTION_ROLES = {
   generateFinalBill: ["billing"],
   voidBill: ["billing"],
   reverseBillLine: ["billing"],
+  // payments.ts (billing payments, owner decisions 24 Nov 2026): billing and
+  // the front desk take deposits and payments; cancelling a receipt,
+  // discounts and refunds are billing's only. The administrator is refused
+  // all of them (MONEY_ACTIONS, ADMIN_REFUSED) and decides a discount above
+  // the approval limit instead (approves, never applies).
+  takeReceipt: ["billing", "front_desk"],
+  cancelReceipt: ["billing"],
+  applyDiscount: ["billing"],
+  applyApprovedDiscount: ["billing"],
+  withdrawDiscountRequest: ["billing"],
+  refundCredit: ["billing"],
+  decideDiscountRequest: ["admin"],
   // consents.ts (OD-2, B5): the front desk, doctors and nurses create, record
   // and revoke a general consent; the administrator is refused (clinical,
   // CLINICAL_ACTIONS; OD-2b). A print is logged for every role that prints a
@@ -362,6 +374,23 @@ export const CLINICAL_ACTIONS = [
 export const BILL_CORRECTIONS = ["voidBill", "reverseBillLine"] as const satisfies readonly ActionName[];
 
 /**
+ * The money actions (billing payments, owner decisions 24 Nov 2026): taking
+ * a deposit or payment, cancelling a receipt, giving, applying or
+ * withdrawing a discount, and refunding credit. The administrator is refused
+ * every one, as with void and reversal (D-09); it decides a discount above
+ * the approval limit (decideDiscountRequest, the administrator's own) and
+ * never applies it.
+ */
+export const MONEY_ACTIONS = [
+  "takeReceipt",
+  "cancelReceipt",
+  "applyDiscount",
+  "applyApprovedDiscount",
+  "withdrawDiscountRequest",
+  "refundCredit",
+] as const satisfies readonly ActionName[];
+
+/**
  * The actions the administrator is refused: the one list. Each of these
  * actions names itself to the role check (`await authorize(["doctor"],
  * "addPrescription")`), which refuses the administrator as it refuses any
@@ -371,7 +400,7 @@ export const BILL_CORRECTIONS = ["voidBill", "reverseBillLine"] as const satisfi
  * opens (clinical ones read-only), the masters, users, audit and reports, and
  * every other action. No break-glass.
  */
-export const ADMIN_REFUSED: ReadonlySet<ActionName> = new Set<ActionName>([...CLINICAL_ACTIONS, ...BILL_CORRECTIONS]);
+export const ADMIN_REFUSED: ReadonlySet<ActionName> = new Set<ActionName>([...CLINICAL_ACTIONS, ...BILL_CORRECTIONS, ...MONEY_ACTIONS]);
 
 /** May this role run this server action? The administrator may, except the ADMIN_REFUSED actions. */
 export function canAct(role: string | null | undefined, action: ActionName): boolean {

@@ -264,6 +264,13 @@ export async function runSeed(db: Db): Promise<void> {
   const { seedPayroll } = await import("./payroll");
   await seedPayroll(db, new Date());
 
+  // Billing payments (owner approval 24 Nov 2026): final bills paid in each
+  // mode (some settled, some with a balance due), a cancelled receipt, a
+  // refund, deposits on stays in hospital, a small discount and one above the
+  // approval limit awaiting the administrator. After every bill is seeded.
+  const { seedPayments } = await import("./payments");
+  await seedPayments(db, new Date());
+
   await seedBedStates(db);
 }
 

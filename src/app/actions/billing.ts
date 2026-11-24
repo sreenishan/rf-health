@@ -2,8 +2,9 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { and, eq, or, sql } from "drizzle-orm";
-import { db, admission, auditLog, billLine, billLineReversal, billPosting, billVoid, claim, encounter, first } from "@/lib/db";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
+import { db, admission, auditLog, billLine, billLineReversal, billPosting, billVoid, claim, discountRequest, encounter, first } from "@/lib/db";
+import { DISCOUNT_CATEGORY, OPEN_DISCOUNT_REQUEST } from "@/lib/payments";
 import { REVERSAL_REASONS, VOID_REASONS } from "@/lib/constants";
 import { inr } from "@/lib/money";
 import {
@@ -339,6 +340,12 @@ export async function addManualLine(formData: FormData): Promise<void> {
     await flash(refused, "error");
     redirect(back);
   }
+  // A discount is given from the Payments panel (applyDiscount), with its
+  // reason and the approval limit; never as a charge line.
+  if (category === DISCOUNT_CATEGORY) {
+    await flash("Nothing was added. A discount is given from the Payments panel, with its reason.", "error");
+    redirect(back);
+  }
   if (ctx && description && category) {
     const shares = computeLineShares(category, qty, rate, ctx.payer);
     const added = await sentOnce(back, () => db.transaction(async (tx) => {
@@ -413,6 +420,15 @@ export async function generateFinalBill(formData: FormData): Promise<void> {
           await missingConsultationTariff(current, tx)
         );
         if (refused || !ready) return refused ?? "This visit cannot be billed.";
+        // A discount is applied before the final bill (owner, 24 Nov 2026), so
+        // one awaiting approval, or approved and not yet applied, holds it up.
+        // applyDiscount and decideDiscountRequest take this row lock too.
+        const openDiscount = await tx
+              .select({ id: discountRequest.id })
+              .from(discountRequest)
+              .where(and(eq(discountRequest.encounterId, encounterId), inArray(discountRequest.status, ["pending", "approved"])))
+              .then(first);
+        if (openDiscount) return OPEN_DISCOUNT_REQUEST;
 
         const closed = await tx
               .update(encounter)
@@ -595,6 +611,23 @@ export async function reverseBillLine(formData: FormData): Promise<void> {
                 .where(and(eq(billLine.id, lineId), eq(billLine.encounterId, encounterId)))
                 .then(first);
           if (!line) throw new Refused("That charge is not on this bill.");
+          // A discount never takes the patient share below nothing (owner, 24
+          // Nov 2026): a charge whose reversal would leave the discounts larger
+          // than the patient share waits until a discount is reversed first.
+          if (line.category !== DISCOUNT_CATEGORY && line.patientShare > 0) {
+            const [{ patient, discounted }] = await tx
+                  .select({
+                    patient: sql<number>`coalesce(sum(${billLine.patientShare}), 0)::int`,
+                    discounted: sql<number>`count(*) filter (where ${billLine.category} = ${DISCOUNT_CATEGORY})::int`,
+                  })
+                  .from(billLine)
+                  .where(eq(billLine.encounterId, encounterId));
+            if (Number(discounted) > 0 && Number(patient) - line.patientShare < 0) {
+              throw new Refused(
+                "Reversing this charge would leave the discounts larger than the patient share. Reverse a discount first, then this charge."
+              );
+            }
+          }
 
           const link = await tx
                 .select({ reversalLineId: billLineReversal.reversalLineId })

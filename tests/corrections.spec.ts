@@ -100,9 +100,15 @@ test("audit log: the administrator sees every correction", async ({ page }) => {
   // Wait for the filtered page itself, not the loading skeleton in between.
   await page.waitForURL(/entity=bill/);
   await expect(page.getByRole("table")).toBeVisible();
-  // Only bill records once filtered, every one of them a void or a charge
-  // reversed on a voided bill (tests/bill-reversal.spec.ts).
+  // Only bill records once filtered: a void or a charge reversed on a voided bill
+  // (tests/bill-reversal.spec.ts), or, since billing payments (24 Nov 2026), a money
+  // action audited on the visit's bill (src/app/actions/payments.ts: receipts received
+  // or cancelled, discounts requested/applied/withdrawn/approved/rejected, refunds issued).
   const rows = page.locator("tbody tr");
   expect(await rows.count()).toBeGreaterThan(0);
-  for (const text of await rows.allInnerTexts()) expect(text).toMatch(/Voided|Reversed/);
+  for (const text of await rows.allInnerTexts()) {
+    expect(text).toMatch(/Voided|Reversed|Received|Cancelled|Requested|Applied|Withdrawn|Approved|Rejected|Issued/);
+  }
+  // The void made above is among them.
+  await expect(rows.filter({ hasText: "Voided" }).first()).toBeVisible();
 });

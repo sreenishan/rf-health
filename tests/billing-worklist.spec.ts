@@ -215,8 +215,8 @@ test.describe("the redesign keeps every hook and uses the shared set", () => {
       "Bills raised",
       "Gross billed",
       "Patient share",
-      "Balance payable",
-      "Advance in excess",
+      "Balance due",
+      "Credit to refund",
     ]);
     expect(await heads(page, "Bills raised")).toEqual(["Bill No.", "Patient", "Gross", "Patient Share", "Balance", "Print"]);
 
@@ -241,7 +241,7 @@ test.describe("the redesign keeps every hook and uses the shared set", () => {
       expect(f.record, `row ${i + 1}: the record from the identity cell`).toMatch(/^\/patients\/\d+$/);
       expect(f.print).toBe(`Print bill ${f.billNo}`);
       expect(f.printHref).toBe(`/print/bill/${id}`);
-      expect(f.balance, `row ${i + 1}: the settlement under the balance`).toMatch(/Advance in excess|Balance payable|Settled in full/);
+      expect(f.balance, `row ${i + 1}: the settlement under the balance`).toMatch(/Credit|Balance due|Settled in full/);
     }
   });
 });
