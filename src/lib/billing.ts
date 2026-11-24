@@ -10,7 +10,7 @@
  * payerShare + patientShare === amount exactly. Nothing here rounds on its own.
  */
 
-import { and, asc, desc, eq, inArray, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import {
   db,
   admission,
@@ -27,6 +27,8 @@ import {
   patient,
   payer,
   prescription,
+  receipt,
+  refund,
   radiologyOrder,
   service,
   ward,
@@ -44,6 +46,7 @@ import { CLOSED_VISIT_STATUSES, isClosedVisit } from "@/lib/visit-closure";
 import { formatBillNo } from "@/lib/numbering";
 import { splitRoomRent, splitShare } from "@/lib/money";
 import { blockRunning, roomRentBlocks } from "@/lib/room-rent";
+import { balanceOf, DISCOUNT_CATEGORY } from "@/lib/payments";
 
 /* ── Status handles ──────────────────────────────────────────────────────────
  * Annotated against EncounterStatus so a rename in @/lib/constants breaks the
@@ -824,12 +827,26 @@ export type BillSummary = {
   gross: number;
   /** What the payer covers across all lines. */
   payerTotal: number;
-  /** What the patient owes before the advance is adjusted. */
+  /**
+   * What the patient owes before the advance and receipts are adjusted: the
+   * patient share of the charges, net of discounts (a discount is a negative
+   * line in category Discount, so the sum already nets it).
+   */
   patientTotal: number;
   /** Part of `patientTotal` that is room rent above the payer's covered rate. */
   roomDifferential: number;
+  /** The discounts on the bill (the Discount lines' patient share, as a positive figure). */
+  discounts: number;
+  /** The advance typed at admission, for a stay admitted before receipts existed (0 otherwise). */
   advance: number;
-  /** patientTotal − advance. Negative means the advance over-covers the bill. */
+  /** Receipts received on the visit and not cancelled (deposits and payments). */
+  received: number;
+  /** Refunds paid on the visit. */
+  refunded: number;
+  /**
+   * patientTotal − advance − received + refunded (`balanceOf` in
+   * @/lib/payments): due when positive, credit when negative.
+   */
   balance: number;
   payer: Payer;
   /** When billing was completed — the newest posted line, else today. */
@@ -850,17 +867,20 @@ export async function getBillSummary(encounterId: number, reader: Reader = db): 
   ]);
   const ctx = await getBillingContext(encounterId, reader);
   const p = ctx?.payer ?? SELF_PAY;
+  const money = (await paymentTotals([encounterId], reader)).get(encounterId) ?? NO_MONEY;
 
   let gross = 0;
   let payerTotal = 0;
   let patientTotal = 0;
   let roomDifferential = 0;
+  let discounts = 0;
 
   for (const l of lines) {
     gross += l.amount;
     payerTotal += l.payerShare;
     patientTotal += l.patientShare;
     if (l.category === ROOM_RENT) roomDifferential += roomDifferentialPerDay(l.rate, p) * l.qty;
+    if (l.category === DISCOUNT_CATEGORY) discounts -= l.patientShare;
   }
 
   const advance = ctx?.admission?.advanceAmount ?? 0;
@@ -872,8 +892,11 @@ export async function getBillSummary(encounterId: number, reader: Reader = db): 
     payerTotal,
     patientTotal,
     roomDifferential,
+    discounts,
     advance,
-    balance: patientTotal - advance,
+    received: money.received,
+    refunded: money.refunded,
+    balance: balanceOf({ patientTotal, advance, ...money }),
     payer: p,
     billDate: lines.length ? lines[lines.length - 1].createdAt : new Date(),
   };
@@ -897,13 +920,14 @@ export async function getBillTotals(encounterIds: number[]): Promise<Map<number,
   const ids = [...new Set(encounterIds)];
   if (ids.length === 0) return out;
 
-  const [sums, payers, stays] = await Promise.all([
+  const [sums, payers, stays, moneyOf] = await Promise.all([
     db
       .select({
         encounterId: billLine.encounterId,
         gross: sql<number>`coalesce(sum(${billLine.amount}), 0)::int`,
         payerTotal: sql<number>`coalesce(sum(${billLine.payerShare}), 0)::int`,
         patientTotal: sql<number>`coalesce(sum(${billLine.patientShare}), 0)::int`,
+        discounts: sql<number>`coalesce(-sum(${billLine.patientShare}) filter (where ${billLine.category} = ${DISCOUNT_CATEGORY}), 0)::int`,
         lastLineAt: sql`(array_agg(${billLine.createdAt} order by ${billLine.id} desc))[1]`.mapWith(
           billLine.createdAt
         ),
@@ -922,6 +946,7 @@ export async function getBillTotals(encounterIds: number[]): Promise<Map<number,
       .from(admission)
       .where(inArray(admission.encounterId, ids))
       .orderBy(asc(admission.admittedAt), asc(admission.id)),
+    paymentTotals(ids),
   ]);
 
   const sumOf = new Map(sums.map((s) => [s.encounterId, s]));
@@ -935,16 +960,55 @@ export async function getBillTotals(encounterIds: number[]): Promise<Map<number,
     const s = sumOf.get(id);
     const patientTotal = Number(s?.patientTotal ?? 0);
     const advance = advanceOf.get(id) ?? 0;
+    const money = moneyOf.get(id) ?? NO_MONEY;
     out.set(id, {
       gross: Number(s?.gross ?? 0),
       payerTotal: Number(s?.payerTotal ?? 0),
       patientTotal,
+      discounts: Number(s?.discounts ?? 0),
       advance,
-      balance: patientTotal - advance,
+      received: money.received,
+      refunded: money.refunded,
+      balance: balanceOf({ patientTotal, advance, ...money }),
       payer: payerOf.get(id) ?? SELF_PAY,
       billDate: s?.lastLineAt ?? now,
     });
   }
+  return out;
+}
+
+/** Money on a visit with no receipt and no refund. */
+const NO_MONEY = { received: 0, refunded: 0 } as const;
+
+/**
+ * Receipts received and not cancelled, and refunds paid, per visit: two
+ * grouped reads for any number of visits. A visit with neither is not in the
+ * map (read it as NO_MONEY). `reader`: a transaction to read inside it (the
+ * payment actions, behind the visit's row lock), else the database.
+ */
+export async function paymentTotals(
+  encounterIds: number[],
+  reader: Reader = db
+): Promise<Map<number, { received: number; refunded: number }>> {
+  const out = new Map<number, { received: number; refunded: number }>();
+  const ids = [...new Set(encounterIds)];
+  if (ids.length === 0) return out;
+  const [received, refunded] = await readAll(reader, [
+    () =>
+      reader
+        .select({ encounterId: receipt.encounterId, total: sql<number>`coalesce(sum(${receipt.amount}), 0)::int` })
+        .from(receipt)
+        .where(and(inArray(receipt.encounterId, ids), isNull(receipt.cancelledAt)))
+        .groupBy(receipt.encounterId),
+    () =>
+      reader
+        .select({ encounterId: refund.encounterId, total: sql<number>`coalesce(sum(${refund.amount}), 0)::int` })
+        .from(refund)
+        .where(inArray(refund.encounterId, ids))
+        .groupBy(refund.encounterId),
+  ]);
+  for (const r of received) out.set(r.encounterId, { received: Number(r.total), refunded: 0 });
+  for (const r of refunded) out.set(r.encounterId, { received: out.get(r.encounterId)?.received ?? 0, refunded: Number(r.total) });
   return out;
 }
 
