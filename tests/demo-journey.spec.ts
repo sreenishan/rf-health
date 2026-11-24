@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { testAadhaar } from "./support/aadhaar";
 import { generateFinalBill } from "./support/final-bill";
 import {
   control,
@@ -103,6 +104,9 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
     await selectField(form, /^Sex/, PATIENT.sex);
     await fillField(form, /^Mobile Number/, PATIENT.phone);
     await fillField(form, /^Address/, PATIENT.address);
+    // Required, and unique across patients: a fresh number on every run.
+    const aadhaar = testAadhaar();
+    await fillField(form, /^Aadhaar Number/, aadhaar);
     await selectField(form, /^Blood Group/, PATIENT.bloodGroup);
     await fillField(form, /^Known Allergies/, PATIENT.allergies);
     // Required and never pre-ticked: the clerk confirms the patient's consent.
@@ -118,6 +122,8 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
     if (page.url().includes("duplicate=")) {
       await expect(page.getByRole("alert").filter({ hasText: "may already be registered" })).toBeVisible();
       await expect(form.getByLabel(/^Full Name/)).toHaveValue(PATIENT.name);
+      // All but the Aadhaar number: that is typed again.
+      await fillField(form, /^Aadhaar Number/, aadhaar);
       await page.getByRole("button", { name: "Register as a new patient" }).click();
     }
 

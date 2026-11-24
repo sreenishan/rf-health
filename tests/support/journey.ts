@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { landingFor, type Role } from "../../src/lib/access";
 import { ROLE_LABEL } from "../../src/lib/role-labels";
+import { testAadhaar } from "./aadhaar";
 import { pageShown, panel, profileButtons, rx } from "./ui";
 
 /**
@@ -90,12 +91,17 @@ export async function registerPatient(page: Page, p: NewPatient): Promise<Regist
   await form.locator('select[name="sex"]').selectOption({ label: p.sex });
   await form.locator('input[name="phone"]').fill(p.phone);
   await form.locator('textarea[name="address"]').fill(p.address);
+  // Required, and unique across patients: a fresh random number per registration.
+  const aadhaar = testAadhaar();
+  await form.locator('input[name="aadhaar"]').fill(aadhaar);
   const consent = form.getByRole("checkbox", { name: CONSENT });
   await expect(consent, "the consent box starts unticked").not.toBeChecked();
   await consent.check();
   await page.getByRole("button", { name: "Register Patient" }).click();
   await page.waitForURL(/\/patients\/(\d+$|new\?duplicate=\d+)/);
   if (page.url().includes("duplicate=")) {
+    // The warning brings the form back without the Aadhaar number: type it again.
+    await form.locator('input[name="aadhaar"]').fill(aadhaar);
     await page.getByRole("button", { name: "Register as a new patient" }).click();
     await page.waitForURL(/\/patients\/\d+$/);
   }
