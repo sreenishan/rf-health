@@ -169,8 +169,11 @@ export async function structuresOf(staffId: number) {
   return await db
     .select({
       structure: salaryStructure,
-      finalisedUses: sql<number>`(select count(*)::int from ${payrollLine} join ${payrollMonth} on ${payrollMonth.id} = ${payrollLine.payrollMonthId} where ${payrollLine.structureId} = ${salaryStructure.id} and ${payrollMonth.status} = 'finalised')`,
-      draftUses: sql<number>`(select count(*)::int from ${payrollLine} join ${payrollMonth} on ${payrollMonth.id} = ${payrollLine.payrollMonthId} where ${payrollLine.structureId} = ${salaryStructure.id} and ${payrollMonth.status} = 'draft')`,
+      // Correlated subqueries name every column with its table: drizzle renders a
+      // column inside sql`` unqualified here, and "id"/"status" would then be
+      // ambiguous between payroll_line, payroll_month and salary_structure.
+      finalisedUses: sql<number>`(select count(*)::int from "payroll_line" pl join "payroll_month" pm on pm."id" = pl."payroll_month_id" where pl."structure_id" = "salary_structure"."id" and pm."status" = 'finalised')`,
+      draftUses: sql<number>`(select count(*)::int from "payroll_line" pl join "payroll_month" pm on pm."id" = pl."payroll_month_id" where pl."structure_id" = "salary_structure"."id" and pm."status" = 'draft')`,
     })
     .from(salaryStructure)
     .where(eq(salaryStructure.staffId, staffId))
