@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { canAccess, navFor } from "../src/lib/access";
 import { pageShown, pickProfile } from "./support/ui";
 
 /**
@@ -6,12 +7,19 @@ import { pageShown, pickProfile } from "./support/ui";
  *
  * Read-only: it signs in with the one-click cards and only GETs pages.
  *
- *   - every link on the dashboard opens a screen (no 404, no error page);
- *   - the Right now cards open the screens they did before;
+ * Minimal layout (owner request, 24 Nov 2026): Overview by default, Analytics
+ * at ?tab=analytics (Right now, Work queues, Activity and its period).
+ *
+ *   - every link on the dashboard, on both tabs, opens a screen (no 404, no error page);
+ *   - the Right now cards open the screens they did before; the four headline
+ *     cards open theirs; Quick access offers exactly the administrator's menu
+ *     (less the dashboard itself), Reports & MIS among it (the welcome
+ *     buttons went with the welcome block; Register Patient is not on the
+ *     administrator's menu, so Quick access does not offer it);
  *   - each period preset and the custom From/To form set the period in the
- *     URL and mark the matching preset as current;
+ *     URL, stay on Analytics, and mark the matching preset as current;
  *   - "Show the N longest" opens and closes from the keyboard;
- *   - no page-level horizontal scroll from a phone to a 4K screen;
+ *   - no page-level horizontal scroll from a phone to a 4K screen, on both tabs;
  *   - roles without the dashboard still do not get it, and keep their header.
  */
 
@@ -26,21 +34,25 @@ const period = (page: Page) => page.getByRole("navigation", { name: "Period" });
 test("every link on the dashboard opens a screen", async ({ page }) => {
   test.setTimeout(240_000);
   await signIn(page, "Administrator");
-  await page.goto("/dashboard");
-  await pageShown(page);
-  const hrefs = await page
-    .locator("main a[href^='/']")
-    .evaluateAll((as) => [...new Set(as.map((a) => (a as HTMLAnchorElement).getAttribute("href")!))]);
-  expect(hrefs.length).toBeGreaterThan(15);
+  const hrefs: string[] = [];
+  for (const tab of ["/dashboard", "/dashboard?tab=analytics"]) {
+    await page.goto(tab);
+    await pageShown(page);
+    const here = await page
+      .locator("main a[href^='/']")
+      .evaluateAll((as) => [...new Set(as.map((a) => (a as HTMLAnchorElement).getAttribute("href")!))]);
+    expect(here.length, tab).toBeGreaterThan(15);
+    for (const h of here) if (!hrefs.includes(h)) hrefs.push(h);
+  }
   for (const href of hrefs) {
     const res = await page.request.get(href);
     expect(res.status(), href).toBeLessThan(400);
   }
 });
 
-test("the Right now cards and the welcome actions open the same screens as before", async ({ page }) => {
+test("the Right now cards, the headline cards and Quick access open the screens they should", async ({ page }) => {
   await signIn(page, "Administrator");
-  await page.goto("/dashboard");
+  await page.goto("/dashboard?tab=analytics");
   await pageShown(page);
   const expected: Record<string, RegExp> = {
     "beds-occupied": /^\/beds$/,
@@ -53,17 +65,33 @@ test("the Right now cards and the welcome actions open the same screens as befor
   for (const [figure, href] of Object.entries(expected)) {
     await expect(page.locator(`a[data-figure="${figure}"]`), figure).toHaveAttribute("href", href);
   }
-  const main = page.locator("main");
-  await expect(main.getByRole("link", { name: "Register Patient" }).first()).toHaveAttribute("href", "/patients/new");
-  await expect(main.getByRole("link", { name: "Reports & MIS" }).first()).toHaveAttribute(
+  // The period's Reports & MIS link (the welcome button's address) is on Analytics, under Activity by specialty.
+  await expect(page.locator("main").getByRole("link", { name: "OPD by department in Reports & MIS" })).toHaveAttribute(
     "href",
     /^\/reports\?from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}$/
   );
+
+  await page.goto("/dashboard");
+  await pageShown(page);
+  const cards: Record<string, RegExp> = {
+    opd: /^\/opd$/,
+    beds: /^\/beds$/,
+    surgeries: /^\/surgeries\?tab=scheduled&from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}$/,
+    collections: /^\/billing\/collections$/,
+  };
+  for (const [name, href] of Object.entries(cards)) await expect(page.locator(`a[data-kpi="${name}"]`), name).toHaveAttribute("href", href);
+
+  // Quick access: the administrator's menu in its order, less this dashboard, every tile one canAccess opens.
+  const quick = await page.locator("[data-quick-access] a[data-quick]").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
+  const menu = navFor("admin").map((i) => i.href).filter((h) => h !== "/dashboard");
+  expect(quick).toEqual(menu);
+  for (const h of quick) expect(canAccess("admin", h!), h!).toBe(true);
+  await expect(page.locator('[data-quick-access] a[data-quick="/reports"]')).toContainText("Reports & MIS");
 });
 
 test("each period preset sets the period and is marked current", async ({ page }) => {
   await signIn(page, "Administrator");
-  await page.goto("/dashboard");
+  await page.goto("/dashboard?tab=analytics");
   await pageShown(page);
   for (const label of ["Yesterday", "7 days", "30 days", "Today"]) {
     const link = period(page).getByRole("link", { name: label });
@@ -71,13 +99,18 @@ test("each period preset sets the period and is marked current", async ({ page }
     await link.click();
     await page.waitForURL((u) => `${u.pathname}${u.search}${u.hash}` === href);
     await expect(period(page).getByRole("link", { name: label })).toHaveAttribute("aria-current", "page");
+    // A period keeps the page on Analytics.
+    await expect(page.getByRole("navigation", { name: "Dashboard views" }).getByRole("link", { name: "Analytics" })).toHaveAttribute(
+      "aria-current",
+      "page"
+    );
     await expect(period(page).locator("[aria-current]")).toHaveCount(1);
   }
 });
 
 test("the custom From/To form applies a period", async ({ page }) => {
   await signIn(page, "Administrator");
-  await page.goto("/dashboard");
+  await page.goto("/dashboard?tab=analytics");
   await pageShown(page);
   const week = new URL((await period(page).getByRole("link", { name: "7 days" }).getAttribute("href")) ?? "", "http://x");
   const from = week.searchParams.get("from")!;
@@ -125,16 +158,18 @@ test("the dashboard never scrolls sideways, from a phone to 4K", async ({ page }
   await signIn(page, "Administrator");
   for (const [width, height] of WIDTHS) {
     await page.setViewportSize({ width, height });
-    await page.goto("/dashboard");
-    await pageShown(page);
-    const { sw, cw } = await page.evaluate(() => ({
-      sw: document.documentElement.scrollWidth,
-      cw: document.documentElement.clientWidth,
-    }));
-    expect(sw, `${width}px`).toBeLessThanOrEqual(cw + 1);
-    // The page title is never squeezed by the welcome actions.
-    const h1 = await page.getByRole("heading", { level: 1 }).boundingBox();
-    expect(h1?.width ?? 0, `${width}px title`).toBeGreaterThan(200);
+    for (const tab of ["/dashboard", "/dashboard?tab=analytics"]) {
+      await page.goto(tab);
+      await pageShown(page);
+      const { sw, cw } = await page.evaluate(() => ({
+        sw: document.documentElement.scrollWidth,
+        cw: document.documentElement.clientWidth,
+      }));
+      expect(sw, `${width}px ${tab}`).toBeLessThanOrEqual(cw + 1);
+      // The page title is never squeezed by the banner's clock.
+      const h1 = await page.getByRole("heading", { level: 1 }).boundingBox();
+      expect(h1?.width ?? 0, `${width}px title`).toBeGreaterThan(200);
+    }
   }
 });
 

@@ -22,6 +22,10 @@ import { pickProfile } from "./support/ui";
 
 const LIST_ROUTES = [
   "/dashboard",
+  // The minimal dashboards (24 Nov 2026): each tab is its own page; the administrator reads the doctor's too.
+  "/dashboard?tab=analytics",
+  "/doctor/dashboard",
+  "/doctor/dashboard?tab=analytics",
   "/patients",
   "/patients/new",
   // Feedback Step 2 (17 Nov 2026): the Calendar replaced the appointment book;

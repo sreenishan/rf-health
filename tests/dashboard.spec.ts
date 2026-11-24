@@ -7,9 +7,18 @@ import { pageShown, pickProfile } from "./support/ui";
  * Read-only: it signs in with the one-click Administrator card and only GETs
  * pages, so it is safe against a database mid-walkthrough.
  *
- *   - the default page is today, with Needs Attention (or the all-clear line)
- *     and three sparklines (the Appointments tile and its trend went with
- *     patient appointments in hospital feedback Step 2, 17 Nov 2026);
+ * Minimal layout (owner request, 24 Nov 2026): the banner, four cards, the
+ * Needs attention strip, then Overview (the default) or Analytics
+ * (`?tab=analytics`, or any `?from=&to=` period), then Quick access.
+ *
+ *   - the default page is the Overview: four cards, and the Needs attention
+ *     strip exactly when Needs Attention flags anything (one strip link per
+ *     flagged row, to the same screen), else neither; Analytics is today, with
+ *     three sparklines (the Appointments tile and its trend went with patient
+ *     appointments in hospital feedback Step 2, 17 Nov 2026);
+ *   - the four cards equal what they read from: OPD today and the OPD today
+ *     panel, Bed occupancy and Bed availability, Surgeries today and Theatre
+ *     today, Collections today and the Collections screen's Net collected;
  *   - for the 30-day period, OPD visits, admissions, discharges and billed
  *     gross equal Reports & MIS for the same dates, each tile's "previous"
  *     equals the tile for the period before, and a daily sparkline adds up to
@@ -29,7 +38,7 @@ const num = (s: string | null | undefined) => Number((s ?? "").replace(/[^\d]/g,
 
 /** The `from`/`to` the dashboard's own "30 days" preset links to. */
 async function thirtyDays(page: Page): Promise<{ from: string; to: string }> {
-  await page.goto("/dashboard");
+  await page.goto("/dashboard?tab=analytics");
   const href = await page.getByRole("navigation", { name: "Period" }).getByRole("link", { name: "30 days" }).getAttribute("href");
   const url = new URL(href ?? "", "http://x");
   return { from: url.searchParams.get("from") ?? "", to: url.searchParams.get("to") ?? "" };
@@ -57,11 +66,44 @@ async function statFigure(scope: Locator, label: string): Promise<string> {
   return ((await row.textContent()) ?? "").trim();
 }
 
-test("the default dashboard is today, with alerts and three week-long sparklines", async ({ page }) => {
+const kpi = (page: Page, name: string): Locator => page.locator(`a[data-kpi="${name}"]`);
+const kpiValue = async (page: Page, name: string) => num(await kpi(page, name).locator("[data-value]").textContent());
+const kpiPart = async (page: Page, part: string) => num(await page.locator(`[data-kpi-part="${part}"]`).textContent());
+
+test("the default dashboard is the Overview: four cards, the strip only with Needs Attention; Analytics is today with three week-long sparklines", async ({ page }) => {
   await signInAsAdmin(page);
   await page.goto("/dashboard");
+  await pageShown(page);
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-  await expect(page.getByRole("heading", { name: "Needs Attention" }).or(page.getByText("All clear."))).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Hospital Dashboard" })).toBeVisible();
+  for (const name of ["opd", "beds", "surgeries", "collections"]) await expect(kpi(page, name), name).toBeVisible();
+  const views = page.getByRole("navigation", { name: "Dashboard views" });
+  await expect(views.getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
+  await expect(views.getByRole("link", { name: "Analytics" })).toHaveAttribute("href", "/dashboard?tab=analytics");
+
+  // The strip and Needs Attention name the same rows, or neither shows (nothing flagged).
+  const strip = page.locator("[data-attention-strip]");
+  const panel = page.getByRole("heading", { name: "Needs Attention", exact: true });
+  const flagged = (await strip.count()) > 0;
+  if (!flagged) {
+    await expect(panel).toHaveCount(0);
+  } else {
+    await expect(strip).toBeVisible();
+    await expect(panel).toBeVisible();
+    const rows = panelOf(page, "Needs Attention").locator("li.relative > a");
+    const items = strip.locator("a[data-attention-item]");
+    expect(await items.count(), "one strip link per flagged row").toBe(await rows.count());
+    const stripHrefs = await items.evaluateAll((as) => as.map((a) => a.getAttribute("href")).sort());
+    const rowHrefs = await rows.evaluateAll((as) => as.map((a) => a.getAttribute("href")).sort());
+    expect(stripHrefs, "each strip link opens the screen its row opens").toEqual(rowHrefs);
+  }
+
+  await page.goto("/dashboard?tab=analytics");
+  await pageShown(page);
+  await expect(page.getByRole("navigation", { name: "Dashboard views" }).getByRole("link", { name: "Analytics" })).toHaveAttribute(
+    "aria-current",
+    "page"
+  );
   await expect(page.getByRole("img", { name: /last 7 days/ })).toHaveCount(3);
   const today = page.getByRole("navigation", { name: "Period" }).getByRole("link", { name: "Today" });
   await expect(today).toHaveAttribute("aria-current", "page");
@@ -69,6 +111,55 @@ test("the default dashboard is today, with alerts and three week-long sparklines
   for (const name of ["Right now", "Work queues", "Activity"]) {
     await expect(page.getByRole("heading", { name, exact: true, level: 2 })).toBeVisible();
   }
+  // The strip stands above the tabs, so it shows on Analytics too.
+  await expect(page.locator("[data-attention-strip]")).toHaveCount(flagged ? 1 : 0);
+});
+
+test("the four cards equal the panels and the screens they read from", async ({ page }) => {
+  await signInAsAdmin(page);
+  await page.goto("/dashboard");
+  await pageShown(page);
+  const opd = await kpiValue(page, "opd");
+  expect((await kpiPart(page, "opd-seen")) + (await kpiPart(page, "opd-open")), "OPD: seen and in the queue add up").toBe(opd);
+  await expect(kpi(page, "opd")).toHaveAttribute("href", "/opd");
+
+  const beds = await kpiValue(page, "beds");
+  const bedsNote = (await panelOf(page, "Bed availability").locator("header").textContent()) ?? "";
+  const occ = bedsNote.match(/(\d+) of (\d+) occupied · (\d+)%/);
+  expect(occ, "Bed availability says occupied of total").not.toBeNull();
+  expect(num(occ?.[1]), "beds occupied, as Bed availability").toBe(beds);
+  await expect(kpi(page, "beds")).toContainText(`of ${num(occ?.[2]).toLocaleString("en-IN")} beds`);
+  expect(await kpiPart(page, "beds-percent"), "occupancy %").toBe(num(occ?.[3]));
+  await expect(kpi(page, "beds")).toHaveAttribute("href", "/beds");
+
+  const surgeries = await kpiValue(page, "surgeries");
+  const remaining = await kpiPart(page, "surgeries-remaining");
+  const completed = await kpiPart(page, "surgeries-completed");
+  expect(remaining + completed, "remaining and completed add up").toBe(surgeries);
+  const theatre = panelOf(page, "Theatre today");
+  if ((await theatre.count()) > 0) {
+    const note = (await theatre.locator("header").textContent()) ?? "";
+    expect(num(note.match(/(\d+) scheduled/)?.[1]), "scheduled, as Theatre today").toBe(remaining);
+    expect(num(note.match(/(\d+) completed/)?.[1]), "completed, as Theatre today").toBe(completed);
+  }
+  await expect(kpi(page, "surgeries")).toHaveAttribute("href", /^\/surgeries\?tab=scheduled&from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}$/);
+
+  const net = ((await kpi(page, "collections").locator("[data-value]").textContent()) ?? "").trim();
+  expect(net).toMatch(/^-?₹[\d,]+$/);
+  await expect(kpi(page, "collections")).toHaveAttribute("href", "/billing/collections");
+
+  // OPD today's bookings (Analytics), and the Collections screen's Net collected (today, every cashier).
+  await page.goto("/dashboard?tab=analytics");
+  await pageShown(page);
+  const opdNote = (await panelOf(page, "OPD today").locator("header").textContent()) ?? "";
+  expect(num(opdNote.match(/(\d+) booked/)?.[1]), "OPD today, as the OPD today panel").toBe(opd);
+  await page.goto("/billing/collections");
+  await pageShown(page);
+  const cell = page
+    .getByRole("region", { name: "Collections summary" })
+    .locator(".microlabel", { hasText: /^Net collected$/ })
+    .locator("xpath=..");
+  expect(((await cell.textContent()) ?? "").match(/-?₹[\d,]+/)?.[0], "Collections today: the screen's Net collected").toBe(net);
 });
 
 test("the 30-day figures equal Reports & MIS for the same dates", async ({ page }) => {
@@ -128,7 +219,7 @@ test("the 30-day figures equal Reports & MIS for the same dates", async ({ page 
 
 test("billable encounters and admission requests equal their own screens", async ({ page }) => {
   await signInAsAdmin(page);
-  await page.goto("/dashboard");
+  await page.goto("/dashboard?tab=analytics");
   await pageShown(page);
   const requests = num(
     (await tile(page, "admission-requests").textContent())?.match(/Admission requests\s*(\d+)/i)?.[1]
@@ -149,7 +240,7 @@ test("billable encounters and admission requests equal their own screens", async
   expect(open ? Number(open) : 0).toBe(billable);
 });
 
-test("the 30-day dashboard fits a 390px phone", async ({ page }) => {
+test("the 30-day dashboard and the Overview fit a 390px phone", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signInAsAdmin(page);
   const { from, to } = await thirtyDays(page);
@@ -160,6 +251,10 @@ test("the 30-day dashboard fits a 390px phone", async ({ page }) => {
     cw: document.documentElement.clientWidth,
   }));
   expect(sw).toBeLessThanOrEqual(cw + 1);
+  await page.goto("/dashboard");
+  await pageShown(page);
+  const o = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
+  expect(o.sw, "Overview").toBeLessThanOrEqual(o.cw + 1);
 });
 
 test("dates that do not exist fall back instead of breaking the page", async ({ page }) => {

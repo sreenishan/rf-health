@@ -578,7 +578,8 @@ test.describe("the rail", () => {
 test("the dashboard's Period control keeps one current link", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await signInAs(page, "admin");
-  await page.goto("/dashboard");
+  // The period control is on the Analytics tab (minimal layout, 24 Nov 2026).
+  await page.goto("/dashboard?tab=analytics");
   await pageShown(page);
   const period = page.getByRole("navigation", { name: "Period" });
   await expect(period.locator('a[aria-current="page"]')).toHaveCount(1);
