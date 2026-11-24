@@ -24,16 +24,11 @@ const LIST_ROUTES = [
   "/dashboard",
   "/patients",
   "/patients/new",
-  "/appointments",
-  "/appointments?view=week",
-  // Batch 8: the Consulting Day narrowed to one department (its chips sit inside the card).
-  "/appointments?dept=Orthopaedics",
-  // Batch 9: the Week and List views narrowed to one department (the same chips, inside each card).
-  "/appointments?view=week&dept=Orthopaedics",
-  "/appointments?view=list&range=next7&dept=Orthopaedics",
-  "/appointments?view=list",
-  "/appointments?view=list&range=next7",
-  "/appointments/new",
+  // Feedback Step 2 (17 Nov 2026): the Calendar replaced the appointment book;
+  // /appointments now only redirects here.
+  "/calendar",
+  "/calendar?view=week",
+  "/calendar/new",
   "/follow-ups",
   "/emergency",
   "/emergency/new",
@@ -71,6 +66,33 @@ const LIST_ROUTES = [
   "/masters/icd",
   "/masters/users",
   "/masters/security",
+  // Steps 3 to 5 (PRs #43 to #50): summaries, medicine requests, ward stock and
+  // the administration modules, each read by the administrator.
+  "/summaries",
+  "/medicine-requests",
+  "/ward-stock",
+  "/pharmacy/requests",
+  "/masters/departments",
+  "/masters/leave-types",
+  "/staff",
+  "/staff/new",
+  "/staff/reporting",
+  "/staff/approval-limits",
+  "/module-access",
+  "/assets",
+  "/assets/new",
+  "/assets/transfers",
+  "/inventory-overview",
+  "/staff-leave",
+  "/staff-leave/balances",
+  "/staff-requests",
+  "/payroll",
+  "/payroll/structures",
+  "/leave",
+  "/leave/approvals",
+  "/leave/calendar",
+  "/requests",
+  "/requests/approvals",
   "/audit",
   "/audit?view=security",
   "/account",
@@ -80,7 +102,10 @@ const LIST_ROUTES = [
 const DETAIL_SHAPES = [
   /^\/patients\/\d+$/,
   /^\/patients\/\d+\/book-opd$/,
-  /^\/appointments\/\d+$/,
+  /^\/calendar\/\d+$/,
+  /^\/summaries\/\d+$/,
+  /^\/staff\/\d+$/,
+  /^\/assets\/\d+$/,
   /^\/admissions\/\d+\/admit$/,
   /^\/beds\/\d+$/,
   /^\/surgeries\/\d+$/,
@@ -314,7 +339,9 @@ for (const vp of VIEWPORTS) {
  * title, so a wide toolbar never squeezes the title to nothing. Checked at the
  * two laptop widths where the toolbar-heavy headers used to collide.
  */
-const D1A_ROUTES = ["/appointments", "/appointments?view=week", "/appointments?view=list", "/reports"];
+// The Calendar replaced the appointment book (feedback Step 2); its Day and Week
+// views carry the same toolbar-heavy header.
+const D1A_ROUTES = ["/calendar", "/calendar?view=week", "/reports"];
 
 for (const vp of [
   { width: 1024, height: 768 },
