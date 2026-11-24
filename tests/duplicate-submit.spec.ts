@@ -1,4 +1,5 @@
 import { expect, test, type APIResponse, type Locator, type Page } from "@playwright/test";
+import { testAadhaar } from "./support/aadhaar";
 import { generateFinalBill } from "./support/final-bill";
 import { ALREADY_SENT, SUBMISSION_FIELD } from "../src/lib/submission-token";
 import { fillRemainingRequired, pageShown, panel, rowFor, rx, startDischarge } from "./support/ui";
@@ -177,6 +178,8 @@ async function filledRegistration(page: Page, p: NewPatient): Promise<Locator> {
   await form.locator('select[name="sex"]').selectOption({ label: p.sex });
   await form.locator('input[name="phone"]').fill(p.phone);
   await form.locator('textarea[name="address"]').fill(p.address);
+  // Required, and unique across patients: a fresh number for every form.
+  await form.locator('input[name="aadhaar"]').fill(testAadhaar());
   await form.locator('input[name="consent"]').check();
   return form;
 }
@@ -219,15 +222,18 @@ test("registration: the same form sent twice registers one patient, on the plain
 
 /** The confirmed "Register as a new patient" form for `p` (a record of the same name and mobile exists), as served. */
 async function confirmedRegistration(page: Page, p: NewPatient): Promise<Fields> {
-  await filledRegistration(page, p);
+  const aadhaar = await (await filledRegistration(page, p)).locator('input[name="aadhaar"]').inputValue();
   await page.getByRole("button", { name: "Register Patient" }).click();
   await page.waitForURL(/\/patients\/new\?duplicate=\d+$/);
   // Loaded as served (a client navigation renders the form without the
-  // fields a form without JavaScript posts); what was typed is held for it.
+  // fields a form without JavaScript posts); what was typed is held for it,
+  // all but the Aadhaar number, which the clerk types again.
   await page.reload();
   await pageShown(page);
   await expect(page.getByRole("button", { name: "Register as a new patient" })).toBeVisible();
-  return fieldsOf(page.locator('form:has(input[name="consent"])'), ["confirmDuplicate", "1"]);
+  const form = page.locator('form:has(input[name="consent"])');
+  await form.locator('input[name="aadhaar"]').fill(aadhaar);
+  return fieldsOf(form, ["confirmDuplicate", "1"]);
 }
 
 test("registration sent again lands on the patient that very form registered, not a later one of the same name and mobile", async ({ page }) => {
