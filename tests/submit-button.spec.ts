@@ -269,7 +269,11 @@ test.describe("without JavaScript", () => {
 
     await page.getByLabel("Username").fill("sujatha");
     await page.getByLabel("Password").fill(password);
-    await signIn.click();
+    // Visible, enabled and not busy are asserted above. Since the sign-in redesign (#51) the first stability check
+    // of the button finds it moving, and with JavaScript off Playwright's retry then stalls (20 to 25 s idle, past the
+    // 30 s action timeout under load) until the element is re-resolved. A forced click skips only that check: it is
+    // still a real click on the button, and the plain form submit is what this test is about.
+    await signIn.click({ force: true });
     await page.waitForURL(/\/opd$/);
   });
 });
