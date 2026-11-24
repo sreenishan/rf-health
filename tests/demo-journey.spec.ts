@@ -150,8 +150,9 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
     await expect(consultantRow).toBeVisible();
 
     // The name sits in a <label> tied to the row's radio; the registration
-    // number is the one slash-formatted token on the row.
-    consultantName = (await consultantRow.locator("label").first().innerText()).trim();
+    // number is the one slash-formatted token on the row. The label's first
+    // line is the name; a note such as "On leave today" may follow (Step 5d).
+    consultantName = (await consultantRow.locator("label").first().innerText()).split(/\r?\n/)[0].trim();
     consultantRegNo = (await consultantRow.innerText()).match(/[A-Z]{2,}\/[A-Z0-9/-]{3,}/)?.[0] ?? "";
     expect(consultantName, "consultant name on the booking table").not.toBe("");
     expect(consultantRegNo, "consultant registration number on the booking table").not.toBe("");

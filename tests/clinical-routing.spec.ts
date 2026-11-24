@@ -36,6 +36,9 @@ test.describe.configure({ mode: "serial" });
  *  an open visit left by another spec or an earlier run. */
 let PATIENT_ID = "";
 
+/** A consultant label's first line, the name: a note such as "On leave today" may follow (Step 5d). */
+const firstLine = (text: string) => text.split(/\r?\n/)[0].trim();
+
 /** The doctor login's own name, read off its sign-in card ("<name>, Doctor"). */
 async function doctorLoginName(page: Page): Promise<string> {
   await page.goto("/login");
@@ -74,13 +77,13 @@ test("an imaging order goes to Radiology, not the lab, is billed once, and the n
     expect(n, "consultants to book with").toBeGreaterThan(0);
     let chosen = rows.first();
     for (let i = 0; i < n; i++) {
-      const name = (await rows.nth(i).locator("label").first().innerText()).trim();
+      const name = firstLine(await rows.nth(i).locator("label").first().innerText());
       if (name !== doctorName) {
         chosen = rows.nth(i);
         break;
       }
     }
-    consultantName = (await chosen.locator("label").first().innerText()).trim();
+    consultantName = firstLine(await chosen.locator("label").first().innerText());
     await chosen.getByRole("radio").check();
     await page.getByRole("button", { name: "Book OPD Visit" }).click();
     await page.waitForURL(/\/opd$/);
