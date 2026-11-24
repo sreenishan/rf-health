@@ -77,8 +77,9 @@ export default async function BillHistoryPage({ searchParams }: { searchParams: 
 
   const gross = rows.reduce((n, r) => n + r.gross, 0);
   const patientShare = rows.reduce((n, r) => n + r.patientShare, 0);
-  // A negative balance is an advance that over-covers the bill, not a debt —
-  // the two are counted apart so neither ever nets the other away.
+  // A negative balance is credit (receipts and any admission advance over the
+  // patient share), not a debt: the two are counted apart so neither ever nets
+  // the other away. The balance is net of every receipt and refund (getBillTotals).
   const due = rows.reduce((n, r) => n + Math.max(0, r.balance), 0);
   const excess = rows.reduce((n, r) => n + Math.max(0, -r.balance), 0);
   const excessCount = rows.filter((r) => r.balance < 0).length;
@@ -88,14 +89,14 @@ export default async function BillHistoryPage({ searchParams }: { searchParams: 
     { label: "Gross billed", value: inr(gross), icon: IndianRupee },
     { label: "Patient share", value: inr(patientShare), icon: Wallet },
     {
-      label: "Balance payable",
+      label: "Balance due",
       value: inr(due),
       icon: Banknote,
       tone: due > 0 ? "warn" : "default",
       note: "collectable at the counter",
     },
     {
-      label: "Advance in excess",
+      label: "Credit to refund",
       value: inr(excess),
       icon: PiggyBank,
       tone: excess > 0 ? "ok" : "default",
@@ -275,9 +276,9 @@ export default async function BillHistoryPage({ searchParams }: { searchParams: 
                       </span>
                       <span className="mt-[4px] flex @min-[660px]:justify-end">
                         {excessOnBill ? (
-                          <StatusPill tone="ok">Advance in excess</StatusPill>
+                          <StatusPill tone="ok">Credit</StatusPill>
                         ) : r.balance > 0 ? (
-                          <StatusPill tone="warn">Balance payable</StatusPill>
+                          <StatusPill tone="warn">Balance due</StatusPill>
                         ) : (
                           <StatusPill tone="ok">Settled in full</StatusPill>
                         )}

@@ -1,4 +1,6 @@
 import {
+  BadgePercent,
+  Banknote,
   BedDouble,
   Boxes,
   Building2,
@@ -21,6 +23,7 @@ import {
   History,
   Hotel,
   IdCard,
+  IndianRupee,
   KeyRound,
   Landmark,
   Layers,
@@ -53,6 +56,8 @@ import {
  * icon set into every route that renders the shell.
  */
 const NAV_ICONS: Record<string, LucideIcon> = {
+  BadgePercent,
+  Banknote,
   BedDouble,
   Boxes,
   Building2,
@@ -74,6 +79,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   History,
   Hotel,
   IdCard,
+  IndianRupee,
   KeyRound,
   Landmark,
   Layers,

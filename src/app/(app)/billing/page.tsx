@@ -2,6 +2,8 @@ import Link from "next/link";
 import { CircleCheck, ClipboardList, Files, IndianRupee, ListPlus, Receipt, ReceiptText } from "lucide-react";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { getBillableEncounters } from "@/lib/billing";
+import { balanceDueBills } from "@/lib/payments-data";
+import { RefUnits } from "@/components/nowrap-units";
 import { inr } from "@/lib/money";
 import { cn, fmtDate } from "@/lib/utils";
 import { Badge, StatusPill } from "@/components/ui/badge";
@@ -53,15 +55,19 @@ const NUM = "tnum tabular-nums @min-[660px]:text-right";
  * Each row has one action, named for the next step and primary only where a
  * final bill is ready (D-49 / UI-40, ./_lib/worklist-action.ts).
  *
+ * Below it, the final bills with a balance due (billing payments, 24 Nov
+ * 2026), oldest bill first, each with Take Payment (/billing/payments/<id>).
+ *
  * Test hooks: each row's links to /patients/<id> and /billing/<encounterId>;
  * `data-closed-at` on each row (its Closed instant, ISO); the summary's
- * "Encounters open" label followed by the row count.
+ * "Encounters open" label followed by the row count; `tr[data-balance-due]`
+ * with `data-bill-date` on the balance-due list.
  */
 export default async function BillingQueuePage() {
   await requirePageAccess();
   await ensureSeeded();
 
-  const rows = await getBillableEncounters();
+  const [rows, owed] = await Promise.all([getBillableEncounters(), balanceDueBills()]);
 
   const pendingItems = rows.reduce((n, r) => n + r.unbilledCount, 0);
   const pendingValue = rows.reduce((n, r) => n + r.unbilledAmount, 0);
@@ -224,6 +230,77 @@ export default async function BillingQueuePage() {
                   <td className={cn(FOOT.cell, "hidden @min-[660px]:table-cell")} />
                 </tr>
               </tfoot>
+            </Table>
+          </div>
+        )}
+      </Panel>
+
+      {/* Final bills with money still owed (billing payments, 24 Nov 2026), oldest bill first. */}
+      <Panel
+        title="Balance Due"
+        note={owed.length ? "final bills with money still owed, oldest bill first" : "every final bill is paid in full"}
+        actions={owed.length ? <StatusPill tone="warn">{inr(owed.reduce((n, v) => n + v.totals.balance, 0))}</StatusPill> : null}
+        bodyClassName="p-0"
+      >
+        {owed.length === 0 ? (
+          <EmptyState variant="line" title="No final bill has a balance due." />
+        ) : (
+          <div className="@container">
+            <Table role="table" aria-label="Bills with a balance due" className={S.table}>
+              <THead role="rowgroup" className={S.head}>
+                <tr role="row">
+                  <TH role="columnheader" className="min-w-[140px]">
+                    Patient
+                  </TH>
+                  <TH role="columnheader" className="w-[1%]">
+                    Bill
+                  </TH>
+                  <TH role="columnheader" numeric className="w-[1%]">
+                    Patient Share
+                  </TH>
+                  <TH role="columnheader" numeric className="w-[1%]">
+                    Balance
+                  </TH>
+                  <TH role="columnheader" className="w-[1%]" srLabel="Action" />
+                </tr>
+              </THead>
+              <TBody role="rowgroup" className={S.body}>
+                {owed.map((v) => (
+                  <TR key={v.encounterId} role="row" className={S.row} data-balance-due={v.encounterId} data-bill-date={v.totals.billDate.toISOString()}>
+                    <td role="cell" className={cell(ROOMY, { full: true })}>
+                      <PatientCell
+                        name={v.patientName}
+                        href={`/patients/${v.patientId}`}
+                        uhid={v.uhid}
+                        meta={<span className={PAYER}>{v.totals.payer.name}</span>}
+                        trailing={<Badge tone="neutral">{v.type.toUpperCase()}</Badge>}
+                        wrapTrailing
+                      />
+                    </td>
+                    <td role="cell" data-label="Bill" className={cell(cn(ROOMY, "whitespace-nowrap"), { label: true })}>
+                      <Link href={`/billing/${v.encounterId}`} className="font-mono text-label font-medium tnum text-accent hover:underline">
+                        <RefUnits value={v.billNo ?? ""} whole />
+                      </Link>
+                      <span className="mt-[2px] block text-caption tnum text-ink-3">{fmtDate(v.totals.billDate)}</span>
+                    </td>
+                    <td role="cell" data-label="Patient Share" className={cell(cn(NUM, "whitespace-nowrap text-label text-ink-2"), { label: true })}>
+                      {inr(v.totals.patientTotal)}
+                    </td>
+                    <td role="cell" data-label="Balance" className={cell(cn(NUM, "whitespace-nowrap font-semibold text-warn"), { label: true })}>
+                      {inr(v.totals.balance)}
+                    </td>
+                    <td role="cell" className={cell(undefined, { end: true })}>
+                      <Link
+                        href={`/billing/payments/${v.encounterId}`}
+                        aria-label={`Take Payment ${v.patientName}, ${v.uhid}`}
+                        className={buttonVariants({ variant: "secondary", size: "sm" })}
+                      >
+                        Take Payment
+                      </Link>
+                    </td>
+                  </TR>
+                ))}
+              </TBody>
             </Table>
           </div>
         )}
