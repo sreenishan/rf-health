@@ -1,6 +1,5 @@
 import fs from "node:fs";
 import path from "node:path";
-import { getTableName } from "drizzle-orm";
 import { expect, test } from "@playwright/test";
 import {
   DISCOUNT_APPROVAL_AMOUNT,
@@ -25,7 +24,6 @@ import {
 } from "../src/lib/payments";
 import { ACTION_ROLES, ADMIN_REFUSED, MONEY_ACTIONS, canAct, type ActionName } from "../src/lib/action-roles";
 import { NAV_BY_ROLE, canAccess, type Role } from "../src/lib/access";
-import { WIPE_ORDER } from "../src/lib/db/bootstrap";
 import { BILL_CATEGORIES } from "../src/lib/constants";
 
 /**
@@ -289,10 +287,22 @@ test("migration 0030: the CHECKs that keep the money right, RLS on, nothing gran
   expect(sql).toMatch(/CONSTRAINT "receipt_cancelled_check" CHECK \(\("cancelled_by" IS NULL AND "cancelled_at" IS NULL AND "cancel_reason" IS NULL\) OR \("cancelled_by" IS NOT NULL AND "cancelled_at" IS NOT NULL AND "cancel_reason" IS NOT NULL AND btrim\("cancel_reason"\) <> '' AND "cancelled_at" >= "received_at"\)\)/);
   expect(sql).toContain(`CREATE UNIQUE INDEX IF NOT EXISTS "discount_request_one_open_idx" ON "discount_request" ("encounter_id") WHERE "status" IN ('pending', 'approved');`);
   const statements = sql.replace(/^--.*$/gm, "");
-  expect(statements, "additive: nothing altered or dropped").not.toMatch(/\b(ALTER TABLE "(?!(document_counter|receipt|refund|discount_request|bill_discount)")|DROP |UPDATE |DELETE )/);
+  // Additive: every statement creates a new table or index, or closes a new table (RLS, REVOKE).
+  for (const st of statements.split("--> statement-breakpoint").map((x) => x.trim()).filter(Boolean)) {
+    expect(st, "additive: nothing altered or dropped").toMatch(
+      /^(CREATE TABLE IF NOT EXISTS "|CREATE (UNIQUE )?INDEX IF NOT EXISTS "|ALTER TABLE "(document_counter|receipt|refund|discount_request|bill_discount)" ENABLE ROW LEVEL SECURITY;|REVOKE ALL ON (TABLE|SEQUENCE) ")/
+    );
+  }
   for (const m of sql.matchAll(/CONSTRAINT "(\w+_fk)"/g)) expect(m[1].length, m[1]).toBeLessThan(63);
 
-  const order: string[] = WIPE_ORDER.map((t) => getTableName(t));
+  // WIPE_ORDER as written (the module imports the server-only database, so it is read from the source).
+  const boot = read("src/lib/db/bootstrap.ts");
+  const start = boot.indexOf("export const WIPE_ORDER = [");
+  expect(start, "WIPE_ORDER is declared").toBeGreaterThan(-1);
+  const list = boot.slice(start, boot.indexOf("] as const;", start));
+  const snake = (x: string) => x.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+  const order: string[] = [...list.replace(/\/\/.*$/gm, "").matchAll(/\bs\.(\w+),/g)].map((m) => snake(m[1]));
+  expect(order.length, "every table of the reset read").toBeGreaterThan(80);
   for (const t of ["bill_discount", "discount_request", "receipt", "refund", "document_counter"]) expect(order, t).toContain(t);
   const at = (t: string) => order.indexOf(t);
   expect(at("bill_discount")).toBeLessThan(at("discount_request"));
