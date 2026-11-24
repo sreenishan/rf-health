@@ -1,15 +1,27 @@
-import Link from "next/link";
 import { eq, sql } from "drizzle-orm";
-import { Building2, CalendarDays, ChartColumn, Clock, UserPlus } from "lucide-react";
+import { BedDouble, IndianRupee, Scissors, Stethoscope } from "lucide-react";
 import { db, encounter } from "@/lib/db";
 import { ensureSeeded } from "@/lib/db/bootstrap";
-import { getCurrentUser, requirePageAccess } from "@/lib/auth";
+import { requirePageAccess } from "@/lib/auth";
+import { modulesOf } from "@/lib/modules";
+import { collections, collectionsFilter } from "@/lib/payments-data";
+import { dayBounds } from "@/lib/scheduling";
+import { inr } from "@/lib/money";
+import { recentActivity } from "@/lib/recent-activity";
 import { getHospitalBrand } from "@/lib/hospital";
 import { getFollowUpCounts } from "@/lib/follow-up";
 import { getBillableEncounters } from "@/lib/billing";
 import { getSpecialties, specialtyRank } from "@/lib/specialties";
-import { cn, fmtTime } from "@/lib/utils";
-import { buttonVariants } from "@/components/ui/button";
+import {
+  ActivityCard,
+  AttentionStrip,
+  DashboardBanner,
+  DashboardTabs,
+  KpiCard,
+  KpiGrid,
+  OverviewColumns,
+  QuickAccess,
+} from "@/components/dashboard-kit";
 import { addDays, dayKey, previousRange, startOfDay } from "../reports/_lib/range";
 import { getMovement, getNewRegistrations, getOpdActivity, getRevenue } from "../reports/_lib/report-data";
 import { boardTotals, loadBedBoard } from "../beds/board-data";
@@ -35,7 +47,24 @@ import { TheatrePanel } from "./_components/theatre-panel";
 export const dynamic = "force-dynamic";
 
 /**
- * The administrator's landing screen.
+ * The administrator's landing screen (minimal layout, owner request 24 Nov 2026).
+ *
+ *   Banner          role, "Hospital Dashboard", the hospital, a live clock
+ *   Four cards      OPD today, Bed occupancy, Surgeries today, Collections today
+ *   Needs attention what Needs Attention flags (critical results, red casualty
+ *                   cases waiting, full wards, overdue vitals, beds waiting on
+ *                   housekeeping): one compact line, only while any is
+ *                   flagged, each a link to the screen where it is dealt with
+ *   Overview        Bed availability | Theatre today, Critical results (while
+ *                   any), Recent activity; then Needs Attention in full (the
+ *                   longest waits behind "Show"), while anything is flagged
+ *   Analytics       Right now, Work queues, Activity (the period), OPD today,
+ *                   Activity by specialty: unchanged in what they count
+ *   Quick access    the screens this login may open (navFor, canAccess)
+ *
+ * The tab is `?tab=analytics`; a period (`?from=&to=`, which the Activity
+ * section's own control sets) opens Analytics too, so its links and bookmarks
+ * keep landing on Activity.
  *
  * Two kinds of figure, never mixed: what stands right now (beds, requests,
  * queues, today's theatre list, critical results of the last 48 hours) and
@@ -44,32 +73,31 @@ export const dynamic = "force-dynamic";
  * which defaults to today.
  *
  * Every figure is read through the function the owning screen uses (Reports,
- * the bed board, OPD, Lab, Radiology, Billing, Medical Records, Surgeries,
- * Follow-ups, Casualty), so a number here is the number on the screen it
- * opens. Every read is independent, so they all run together in one round.
+ * the bed board, OPD, Lab, Radiology, Billing, Collections, Medical Records,
+ * Surgeries, Follow-ups, Casualty), so a number here is the number on the
+ * screen it opens. Every read is independent, so they all run together in one
+ * round.
  */
-
-function greeting(d: Date) {
-  const h = d.getHours();
-  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
-}
-
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ from?: string | string[]; to?: string | string[] }>;
+  searchParams: Promise<{ from?: string | string[]; to?: string | string[]; tab?: string | string[] }>;
 }) {
-  await requirePageAccess();
+  const user = await requirePageAccess();
   await ensureSeeded();
-  const user = await getCurrentUser();
 
   const now = new Date();
   const today = startOfDay(now);
   const tomorrow = addDays(today, 1);
   const todayKey = dayKey(today);
-  const { range, capped, requested } = dashboardRange(await searchParams, now);
+  const sp = await searchParams;
+  const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+  const tab: "overview" | "analytics" = one(sp.tab) === "analytics" || !!one(sp.from) || !!one(sp.to) ? "analytics" : "overview";
+  const { range, capped, requested } = dashboardRange(sp, now);
   const prev = previousRange(range);
   const presets = dashboardPresets(now);
+  // Collections today: the Collections screen's own day (no date asked for) and its own read.
+  const { start: dayStart, end: dayEnd } = dayBounds(collectionsFilter({}).day);
 
   // One day: the week ending on it, so the last point is the tile. Longer: one point per day, summing to the tile.
   const trendFrom = range.days === 1 ? addDays(range.from, -6) : range.from;
@@ -105,6 +133,9 @@ export default async function DashboardPage({
     rank,
     hospital,
     casualty,
+    takings,
+    activity,
+    modules,
   ] = await Promise.all([
     // Census movement only (admissions, discharges, mean stay): every bed figure comes from the bed board.
     getMovement(range),
@@ -123,7 +154,7 @@ export default async function DashboardPage({
     // The OPD queue screen's own read of today's bookings.
     todaysOpdVisits(now),
     db.select({ n: sql<number>`count(*)::int` }).from(encounter).where(eq(encounter.status, "admission_advised")),
-    // The bed board's own read, once: Right now, Bed availability, full wards and the specialty tally.
+    // The bed board's own read, once: the cards, Right now, Bed availability, full wards and the specialty tally.
     loadBedBoard(),
     getAlertFacts(now),
     // Work queues, counted exactly as each module's own screen counts them.
@@ -138,6 +169,10 @@ export default async function DashboardPage({
     getHospitalBrand(),
     // Today's arrivals and earlier ones still to be seen (HMIS-005): the board's own read.
     casualtyBoard(now),
+    // The day's receipts, cancellations and refunds, every cashier: the Collections screen's read.
+    collections(dayStart, dayEnd, null),
+    recentActivity(now, null),
+    modulesOf(user),
   ]);
 
   /* ── Right now ─────────────────────────────────────────────────────────── */
@@ -149,6 +184,14 @@ export default async function DashboardPage({
   const casualtyWaiting = casualty.filter((r) => r.waiting);
   const redWaiting = casualtyWaiting.filter((r) => r.level === "red");
   const longestRed = redWaiting.reduce((m, r) => Math.max(m, r.minutes), 0);
+  const attention = attentionRows(facts, board, now, { redWaiting: redWaiting.length, longestRed });
+
+  /* ── The cards ─────────────────────────────────────────────────────────── */
+  // OPD: still in the queue (waiting, vitals done, in consultation), as OPD today counts it; the rest are seen.
+  const opdOpen = opdCount("waiting") + opdCount("vitals_done") + opdCount("in_consultation");
+  const opdSeen = opdVisits.length - opdOpen;
+  const surgeriesOnList = surgeryToday.scheduled + surgeryToday.completed;
+  const reversed = takings.total.cancelled + takings.total.refunded;
 
   /* ── Activity by specialty: who is in a bed now, by the occupant's department ── */
   const inBeds = new Map<string, number>();
@@ -160,163 +203,188 @@ export default async function DashboardPage({
   const showTheatre =
     specialties.some((s) => s.performsSurgery) || theatreList.length > 0 || surgeryCounts.upcoming7 > 0;
 
-  const firstName = user?.name ?? "";
+  // The Analytics tab keeps a chosen period.
+  const period = one(sp.from) || one(sp.to) ? `&from=${range.fromKey}&to=${range.toKey}` : "";
 
   return (
     <div className="@container/dash flex min-w-0 flex-col gap-section *:mb-0">
-      <WelcomeHeader
-        title={`${greeting(now)}${firstName ? `, ${firstName}` : ""}`}
-        hospital={hospital.name}
-        now={now}
-        reportsHref={reportsHref(range)}
+      <DashboardBanner role="Administrator" title="Hospital Dashboard" subtitle={hospital.name} now={now} />
+
+      {/* ── The four cards ────────────────────────────────────────────────── */}
+      <KpiGrid label="Today">
+        <KpiCard
+          kpi="opd"
+          href="/opd"
+          icon={Stethoscope}
+          value={opdVisits.length.toLocaleString("en-IN")}
+          unit={opdVisits.length === 1 ? "patient" : "patients"}
+          label="OPD today"
+          detail={
+            <>
+              <span data-kpi-part="opd-seen" className="tnum">{opdSeen}</span> seen ·{" "}
+              <span data-kpi-part="opd-open" className="tnum">{opdOpen}</span> in the queue
+            </>
+          }
+        />
+        <KpiCard
+          kpi="beds"
+          href="/beds"
+          icon={BedDouble}
+          value={totals.occupied.toLocaleString("en-IN")}
+          unit={`of ${totals.total.toLocaleString("en-IN")} beds`}
+          label="Bed occupancy"
+          tone={totals.percent >= 90 ? "warn" : "ok"}
+          detail={
+            <>
+              <span data-kpi-part="beds-percent" className="tnum">{totals.percent}%</span> occupied ·{" "}
+              <span data-kpi-part="beds-free" className="tnum">{totals.vacant}</span> free
+            </>
+          }
+        />
+        <KpiCard
+          kpi="surgeries"
+          href={theatreHref}
+          icon={Scissors}
+          value={surgeriesOnList.toLocaleString("en-IN")}
+          unit="scheduled"
+          label="Surgeries today"
+          tone="done"
+          detail={
+            <>
+              <span data-kpi-part="surgeries-remaining" className="tnum">{surgeryToday.scheduled}</span> remaining ·{" "}
+              <span data-kpi-part="surgeries-completed" className="tnum">{surgeryToday.completed}</span> completed
+            </>
+          }
+        />
+        <KpiCard
+          kpi="collections"
+          href="/billing/collections"
+          icon={IndianRupee}
+          value={inr(takings.total.net)}
+          unit="net"
+          label="Collections today"
+          tone="info"
+          detail={
+            <>
+              <span data-kpi-part="collections-received" className="tnum">{inr(takings.total.received)}</span> received
+              {reversed > 0 && (
+                <>
+                  {" · "}
+                  <span data-kpi-part="collections-reversed" className="tnum">{inr(reversed)}</span> cancelled or refunded
+                </>
+              )}
+            </>
+          }
+        />
+      </KpiGrid>
+
+      <AttentionStrip
+        items={attention.map((r) => ({
+          key: r.key,
+          text: r.title,
+          href: r.href,
+          tone: r.severity === "critical" ? ("critical" as const) : ("warn" as const),
+        }))}
       />
 
-      <AttentionPanel
-        rows={attentionRows(facts, board, now, { redWaiting: redWaiting.length, longestRed })}
+      <DashboardTabs
+        overviewHref="/dashboard"
+        analyticsHref={`/dashboard?tab=analytics${period}`}
+        analyticsLabel="Analytics"
+        current={tab}
       />
 
-      <NowStrip
-        now={now}
-        data={{
-          beds: { ...totals, pending },
-          admissionRequests,
-          opd: {
-            waiting: opdCount("waiting"),
-            vitalsDone: opdCount("vitals_done"),
-            inConsultation: opdCount("in_consultation"),
-          },
-          theatre: { scheduled: surgeryToday.scheduled, completed: surgeryToday.completed, href: theatreHref },
-          casualty: { waiting: casualtyWaiting.length, red: redWaiting.length },
-        }}
-      />
+      {tab === "overview" ? (
+        <>
+          <OverviewColumns
+            left={<BedsPanel wards={board} totals={totals} />}
+            right={
+              <>
+                {showTheatre && (
+                  <TheatrePanel
+                    rows={theatreList}
+                    scheduled={surgeryToday.scheduled}
+                    completed={surgeryToday.completed}
+                    upcoming7={surgeryCounts.upcoming7}
+                    href={theatreHref}
+                    nextWeekHref={`/surgeries?tab=scheduled&from=${dayKey(tomorrow)}&to=${dayKey(addDays(tomorrow, 6))}`}
+                  />
+                )}
+                {facts.critical.length > 0 && <CriticalPanel orders={facts.critical} now={now} />}
+                <ActivityCard items={activity} now={now} note="hospital-wide" />
+              </>
+            }
+          />
+          {/* The strip's items in full, with the longest waits behind "Show": only while anything is flagged. */}
+          {attention.length > 0 && <AttentionPanel rows={attention} />}
+        </>
+      ) : (
+        <>
+          <NowStrip
+            now={now}
+            data={{
+              beds: { ...totals, pending },
+              admissionRequests,
+              opd: {
+                waiting: opdCount("waiting"),
+                vitalsDone: opdCount("vitals_done"),
+                inConsultation: opdCount("in_consultation"),
+              },
+              theatre: { scheduled: surgeryToday.scheduled, completed: surgeryToday.completed, href: theatreHref },
+              casualty: { waiting: casualtyWaiting.length, red: redWaiting.length },
+            }}
+          />
 
-      <WorkQueues
-        groups={workQueueGroups(
-          { lab, rad, admissionRequests, surgeries: surgeryCounts, followUps, billable, coding },
-          now
-        )}
-      />
-
-      <ActivitySection
-        range={range}
-        prev={prev}
-        requested={requested}
-        capped={capped}
-        presets={presets}
-        now={now}
-        opd={opd}
-        prevOpd={prevOpd}
-        registrations={registrations}
-        prevRegistrations={prevRegistrations}
-        census={census}
-        prevCensus={prevCensus}
-        surgeriesCompleted={surgeryRange.completed}
-        prevSurgeriesCompleted={surgeryPrev.completed}
-        trends={trends}
-        revenue={revenue}
-      />
-
-      {/* Two stacks that grow independently: no row pairs a short panel with a tall one.
-          OPD today alone is about as tall as the four panels beside it. Activity by specialty
-          heads the right stack, so on a wide screen the other period figure sits just under
-          Activity; on a phone the order is the same, OPD today first. On the widest columns
-          (QHD, 4K) the right stack opens into two balanced columns: Activity by specialty
-          over Critical results, and Bed availability over Theatre today. */}
-      <div className="grid grid-cols-1 items-start gap-stack @dash-lg/dash:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] @dash-3xl/dash:grid-cols-[minmax(0,5fr)_minmax(0,8fr)]">
-        <div className="flex min-w-0 flex-col gap-stack">
-          <OpdToday visits={opdVisits} now={now} />
-        </div>
-        <div className="grid min-w-0 grid-cols-1 items-start gap-stack @dash-3xl/dash:grid-cols-2">
-          <div className="flex min-w-0 flex-col gap-stack">
-            <SpecialtyTable
-              departments={opd.departments}
-              prevDepartments={prevOpd.departments}
-              opdTotal={opd.total}
-              prevOpdTotal={prevOpd.total}
-              inBeds={inBeds}
-              occupied={totals.occupied}
-              activeSpecialties={specialties.map((s) => s.name)}
-              rank={rank}
-              dates={datesText(range)}
-              reports={reportsHref(range)}
-            />
-            <CriticalPanel orders={facts.critical} now={now} />
-          </div>
-          <div className="flex min-w-0 flex-col gap-stack">
-            <BedsPanel wards={board} totals={totals} />
-            {showTheatre && (
-              <TheatrePanel
-                rows={theatreList}
-                scheduled={surgeryToday.scheduled}
-                completed={surgeryToday.completed}
-                upcoming7={surgeryCounts.upcoming7}
-                href={theatreHref}
-                nextWeekHref={`/surgeries?tab=scheduled&from=${dayKey(tomorrow)}&to=${dayKey(addDays(tomorrow, 6))}`}
-              />
+          <WorkQueues
+            groups={workQueueGroups(
+              { lab, rad, admissionRequests, surgeries: surgeryCounts, followUps, billable, coding },
+              now
             )}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
+          />
 
-/**
- * The welcome block: who and where (greeting, hospital), when (today's date
- * and the minute these figures were read), and the two actions an
- * administrator starts from. The actions sit on the title row while it has
- * room and drop under it, side by side at equal width, on a phone.
- *
- * A deliberate dashboard-only exception to the shared PageHeader: it keeps
- * PageHeader's D-37 wrapping classes, but adds the icon meta line, the 2-up
- * phone button grid and the page-title size token, none of which PageHeader
- * (frozen) offers. Listed in the frozen-change notes (.harness/dashboard/DESIGN.md).
- */
-function WelcomeHeader({
-  title,
-  hospital,
-  now,
-  reportsHref,
-}: {
-  title: string;
-  hospital: string;
-  now: Date;
-  reportsHref: string;
-}) {
-  const meta = "inline-flex items-center gap-[6px]";
-  return (
-    <header className="flex flex-col gap-[16px] sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
-      <div className="min-w-0 sm:min-w-[260px] sm:flex-1">
-        <h1 className="text-page-title font-semibold text-ink">{title}</h1>
-        <ul className="mt-[8px] flex flex-wrap items-center gap-x-[16px] gap-y-[6px] text-label text-ink-3">
-          <li className={cn(meta, "font-medium text-ink-2")}>
-            <Building2 size={14} strokeWidth={2} aria-hidden className="shrink-0" />
-            <span>{hospital}</span>
-          </li>
-          <li className={cn(meta, "whitespace-nowrap")}>
-            <CalendarDays size={14} strokeWidth={2} aria-hidden className="shrink-0" />
-            <time dateTime={dayKey(now)}>
-              {now.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
-            </time>
-          </li>
-          <li className={cn(meta, "whitespace-nowrap")}>
-            <Clock size={14} strokeWidth={2} aria-hidden className="shrink-0" />
-            <span>
-              Last updated <time dateTime={now.toISOString()}>{fmtTime(now)}</time>
-            </span>
-          </li>
-        </ul>
-      </div>
-      <div className="grid grid-cols-2 gap-[8px] sm:ml-auto sm:flex sm:flex-wrap sm:items-center">
-        <Link href={reportsHref} className={buttonVariants({ variant: "secondary" })}>
-          <ChartColumn size={15} strokeWidth={2} aria-hidden />
-          Reports &amp; MIS
-        </Link>
-        <Link href="/patients/new" className={buttonVariants()}>
-          <UserPlus size={15} strokeWidth={2} aria-hidden />
-          Register Patient
-        </Link>
-      </div>
-    </header>
+          <ActivitySection
+            range={range}
+            prev={prev}
+            requested={requested}
+            capped={capped}
+            presets={presets}
+            now={now}
+            opd={opd}
+            prevOpd={prevOpd}
+            registrations={registrations}
+            prevRegistrations={prevRegistrations}
+            census={census}
+            prevCensus={prevCensus}
+            surgeriesCompleted={surgeryRange.completed}
+            prevSurgeriesCompleted={surgeryPrev.completed}
+            trends={trends}
+            revenue={revenue}
+          />
+
+          {/* Two stacks that grow independently: OPD today beside Activity by specialty. */}
+          <div className="grid grid-cols-1 items-start gap-stack @dash-lg/dash:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+            <div className="flex min-w-0 flex-col gap-stack">
+              <OpdToday visits={opdVisits} now={now} />
+            </div>
+            <div className="flex min-w-0 flex-col gap-stack">
+              <SpecialtyTable
+                departments={opd.departments}
+                prevDepartments={prevOpd.departments}
+                opdTotal={opd.total}
+                prevOpdTotal={prevOpd.total}
+                inBeds={inBeds}
+                occupied={totals.occupied}
+                activeSpecialties={specialties.map((s) => s.name)}
+                rank={rank}
+                dates={datesText(range)}
+                reports={reportsHref(range)}
+              />
+            </div>
+          </div>
+        </>
+      )}
+
+      <QuickAccess role={user.role} modules={modules} exclude={["/dashboard"]} />
+    </div>
   );
 }
