@@ -93,7 +93,11 @@ export async function admitPatient(formData: FormData) {
   const admissionType = String(formData.get("admissionType") ?? "").trim();
   const attendantName = String(formData.get("attendantName") ?? "").trim();
   const attendantPhone = String(formData.get("attendantPhone") ?? "").trim();
-  const advanceAmount = Math.max(0, Math.round(Number(formData.get("advanceAmount")) || 0));
+  // The advance is taken as a Deposit receipt after admission (billing
+  // payments, owner 24 Nov 2026), never typed here: advance_amount is written
+  // as 0, and a posted advanceAmount is ignored. Stays admitted before keep
+  // theirs, counted in their balance.
+  const advanceAmount = 0;
   const now = new Date();
   const typedAt = parseAdmittedAt(formData.get("admittedAt"), now);
 
