@@ -2,6 +2,7 @@ import { expect, test, type APIResponse, type Locator, type Page } from "@playwr
 import { generateFinalBill } from "./support/final-bill";
 import { ALREADY_SENT, SUBMISSION_FIELD } from "../src/lib/submission-token";
 import { fillRemainingRequired, pageShown, panel, rowFor, rx, startDischarge } from "./support/ui";
+import { draftAndSignSummary } from "./support/a-discharge";
 import { assertPasswordWritesAllowed, freshPassword } from "./support/passwords";
 import { chooseReceiverAndMode } from "./support/casualty";
 import {
@@ -714,18 +715,25 @@ test("inpatient stays: OPD vitals, admission advised, nursing notes, ward vitals
       await expect(rounds()).toHaveCount(1);
     });
 
+    await test.step(`discharge summary drafted and signed, ${s.mode}`, async () => {
+      // Step 3: the discharge needs a signed summary, drafted on its own page.
+      await draftAndSignSummary(page, Number(s.admissionId), {
+        finalDiagnosis: "Community-acquired pneumonia, right lower lobe, resolved.",
+        courseInHospital: "Treated with intravenous antibiotics; afebrile from day 2, crepitations cleared.",
+        conditionAtDischarge: "Recovered; discharged on oral antibiotics with review in one week.",
+      });
+    });
+
     await test.step(`discharge, ${s.mode}`, async () => {
       await open(page, chart);
       // The form sits behind "Start discharge" (D-43).
       await startDischarge(page);
-      const form = page.locator('form:has(select[name="dischargeType"])');
-      await form.locator('select[name="dischargeType"]').selectOption({ index: 1 });
-      await fillRemainingRequired(form, "Recovered; discharged on oral antibiotics with review in one week.");
+      const form = page.locator("form").filter({ has: page.getByRole("button", { name: /Complete Discharge/ }) });
       const pair = await replay(page, s.mode, chart, await fieldsOf(form));
       const done = wroteOnce(s.mode, pair, "discharge", "Patient discharged. The discharge summary is ready to print.");
       expect(done.location).toMatch(new RegExp(`/print/discharge-summary/${s.encounterId}$`));
       await open(page, chart);
-      await expect(page.getByRole("heading", { level: 3, name: "Discharge Summary", exact: true })).toHaveCount(1);
+      await expect(page.getByRole("heading", { name: "Discharged", exact: true })).toHaveCount(1);
     });
   }
 });

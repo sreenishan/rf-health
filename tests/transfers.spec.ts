@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { generateFinalBill } from "./support/final-bill";
-import { fillRemainingRequired, pageShown, panel, rx, startDischarge } from "./support/ui";
+import { fillRemainingRequired, pageShown, panel, rx } from "./support/ui";
+import { dischargeStay } from "./support/a-discharge";
 import {
   RUN,
   bookWalkIn,
@@ -826,13 +827,9 @@ test("after same-day moves the bill has the days of the stay without them, at th
   await pageShown(page);
   const consultantField = await actionFieldOf(panel(page, "Treating Consultant").locator("form[data-consultant-form]"), "the change form's action field");
   const consultantNow = await panel(page, "Treating Consultant").locator('input[name="fromConsultantId"]').inputValue();
-  // The form sits behind "Start discharge" (D-43).
-  await startDischarge(page);
-  const discharge = panel(page, /^Discharge$/);
-  await discharge.locator('select[name="dischargeType"]').selectOption({ index: 1 });
-  await fillRemainingRequired(discharge.locator("form"), "Recovered, afebrile and ambulant.");
-  await discharge.getByRole("button", { name: /Complete Discharge/ }).click();
-  await page.waitForURL(/\/print\/discharge-summary\/\d+$/);
+  // Step 3: the summary drafted and signed on its own page, then Complete
+  // Discharge on the chart, behind "Start discharge" (D-43).
+  await dischargeStay(page, Number(a!.admissionId), { conditionAtDischarge: "Recovered, afebrile and ambulant." });
 
   // A discharged stay: no consultant change, no move.
   expect(

@@ -16,6 +16,7 @@ import {
   switchRole,
 } from "./support/ui";
 import { istYear } from "../src/lib/numbering";
+import { SUMMARY_DRAFT_SAVED, signSummary } from "./support/a-discharge";
 
 /**
  * The §5 demo walkthrough, end to end, in the order a presenter performs it.
@@ -424,10 +425,14 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
     // select's option list, so a name match would pass without an order.
     await expect(labPanel).toContainText(`${Number(raisedBefore) + 1} ordered`);
 
-    // Discharge — the six summary fields, then release the bed. The form sits
-    // behind "Start discharge" (D-43).
-    await startDischarge(page);
-    const dischargePanel = panel(page, /^Discharge$/);
+    // Discharge (hospital feedback step 3): the summary is drafted and signed
+    // on its own page, then the chart completes the discharge behind "Start
+    // discharge" (D-43). Nothing is discharged until the summary is signed.
+    const chartUrl = page.url();
+    const summaryPanel = panel(page, /^Discharge Summary$/);
+    await summaryPanel.getByRole("link", { name: "Write Discharge Summary" }).click();
+    await page.waitForURL(/\/summaries\/\d+$/);
+    const dischargePanel = panel(page, /^Start the Discharge Summary$/);
 
     // Owner decision: nothing on the chart is in the summary until the doctor
     // puts it there. The consultation's provisional diagnosis is shown for
@@ -436,14 +441,14 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
     const finalDiagnosis = control(dischargePanel, /^Final Diagnosis/);
     await expect(control(dischargePanel, /^Discharge Type/)).toHaveValue("");
     await expect(finalDiagnosis).toHaveValue("");
-    await expect(control(dischargePanel, /^Discharge Medication/)).toHaveValue("");
+    await expect(dischargePanel.locator('input[name="f_medDrug_0"]')).toHaveValue("");
     await expect(dischargePanel).toContainText(CONSULT_NOTE.diagnosis);
     await dischargePanel
       .getByRole("button", { name: `Add to Final Diagnosis: ${CONSULT_NOTE.diagnosis}`, exact: true })
       .click();
     await expect(finalDiagnosis).toHaveValue(CONSULT_NOTE.diagnosis);
 
-    await selectField(dischargePanel, /^Discharge Type/, "Routine Discharge");
+    await selectField(dischargePanel, /^Discharge Type/, "Normal");
     await fillField(
       dischargePanel,
       /^Final Diagnosis/,
@@ -466,20 +471,33 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
       /^Condition at Discharge/,
       "Afebrile for 24 hours, haemodynamically stable, ambulant and tolerating orals."
     );
+    // Take-home medicines are prescription-shaped rows since step 3.
+    await dischargePanel.locator('input[name="f_medDrug_0"]').fill(DRUG);
+    await dischargePanel.locator('select[name="f_medDose_0"]').selectOption("1 tab");
+    await dischargePanel.locator('select[name="f_medFrequency_0"]').selectOption("1-0-1");
+    await dischargePanel.locator('select[name="f_medDuration_0"]').selectOption("5 days");
+    await dischargePanel.locator('input[name="f_medDrug_1"]').fill("ORS sachet");
+    await dischargePanel.locator('select[name="f_medFrequency_1"]').selectOption("SOS");
+    await dischargePanel.locator('select[name="f_medDuration_1"]').selectOption("5 days");
+    const doses = await dischargePanel.locator('select[name="f_medDose_1"] option').allTextContents();
+    await dischargePanel.locator('select[name="f_medDose_1"]').selectOption(doses.find((d) => /sachet/i.test(d)) ?? "1 tab");
     await fillField(
       dischargePanel,
-      /^Discharge Medication/,
-      `1. ${DRUG}, 1 tab, 1-0-1, 5 days\n2. ORS sachet, 1 sachet, SOS, 5 days`
+      /^Advice/,
+      "Review in OPD after 7 days with a repeat platelet count. Plenty of oral fluids and rest."
     );
     await fillField(
       dischargePanel,
-      /^Follow-up Advice/,
-      "Review in OPD after 7 days with a repeat platelet count. Plenty of oral fluids and rest. " +
-        "Report immediately if fever recurs, bleeding from any site or reduced urine output."
+      /^Return Immediately If/,
+      "Fever recurs, bleeding from any site or reduced urine output."
     );
-    await fillRemainingRequired(dischargePanel.locator("form"), "Recovered.");
+    await dischargePanel.getByRole("button", { name: "Save Draft" }).click();
+    await expect(page.getByText(SUMMARY_DRAFT_SAVED)).toBeVisible();
+    await signSummary(page);
 
-    await dischargePanel.getByRole("button", { name: /Complete Discharge/ }).click();
+    await page.goto(chartUrl);
+    await startDischarge(page);
+    await panel(page, /^Discharge Summary$/).getByRole("button", { name: /Complete Discharge/ }).click();
     await page.waitForURL(/\/print\/discharge-summary\/\d+$/);
     dischargeSummaryUrl = page.url();
 
@@ -509,14 +527,15 @@ test("§5 demo walkthrough — registration through final bill", async ({ page }
     await expect(page.getByText(PATIENT.name).first()).toBeVisible();
     await expect(page.getByText(uhid).first()).toBeVisible();
 
-    // All six captured sections reached the document.
+    // The captured sections reached the document.
     for (const heading of [
       "Final Diagnosis",
-      "Procedures / Surgery Performed",
+      "Procedures / Surgery",
       "Course in Hospital",
       "Condition at Discharge",
       "Discharge Medication",
-      "Follow-up Advice",
+      "Advice",
+      "Return Immediately If",
     ]) {
       await expect(page.getByText(heading).first(), `${heading} block`).toBeVisible();
     }
