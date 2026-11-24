@@ -1,0 +1,28 @@
+-- Rollback for drizzle/0031_patient_identity.sql. RUN BY HAND ONLY (psql or
+-- the Supabase SQL editor), after a backup, and only together with a deploy
+-- of code that predates 0031: Register Patient, Edit Details, the patient
+-- record's Registration panel, the quick view, Show full Aadhaar and Reset
+-- Demo (WIPE_ORDER) read or write this table, so code from 0031 on fails
+-- against a database without it. The migrator never runs this file (it
+-- reads only the migrations listed in drizzle/meta/_journal.json).
+--
+-- DATA LOSS:
+--   * patient_identity: every Aadhaar number recorded (encrypted), its last
+--     four digits and its duplicate-check HMAC, with who recorded and last
+--     changed it. The numbers cannot be recovered from anywhere else: the
+--     application never stores them in clear. A later re-apply of 0031
+--     starts with every patient "Aadhaar: not recorded".
+--   The audit_log rows (entity 'aadhaar': recorded, changed, viewed,
+--   registered without Aadhaar at casualty) stay; none holds the number.
+--   No other table, column or row is touched.
+-- Take `npm run db:backup` (or db:backup:prod) first.
+--
+-- The history row (drizzle.__drizzle_migrations, created_at = 0031's "when"
+-- in drizzle/meta/_journal.json):
+--   * If 0031 is the newest applied migration, delete that row:
+--       DELETE FROM drizzle.__drizzle_migrations WHERE created_at = <that "when">;
+--     `npm run db:migrate` then applies 0031 again with a later deploy.
+--   * If any later migration is applied, deleting the row does NOT bring 0031
+--     back: the migrator applies only migrations newer than the newest history
+--     row. Roll back the later migrations first.
+DROP TABLE IF EXISTS "patient_identity";
