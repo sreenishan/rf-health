@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
-import { NAV_BY_ROLE } from "../src/lib/access";
+import { NAV_BY_ROLE, navFor } from "../src/lib/access";
 import { ENCOUNTER_STATUS, STATUS_TONE, type EncounterStatus } from "../src/lib/constants";
 import { SIDEBAR_COOKIE } from "../src/lib/shell";
 import { signInAs } from "./support/journey";
@@ -186,12 +186,15 @@ test.describe("tokens on the screens", () => {
     await expect(page.getByRole("navigation", { name: /breadcrumb/i })).toHaveCount(1);
   });
 
-  test("a secondary button and the shared field on Appointments; the Schedule view keeps one current link", async ({ page }) => {
+  // The Calendar replaced the appointment book (feedback Step 2, 17 Nov 2026; /appointments redirects there): its
+  // toolbar carries the same pieces, a secondary button (Show Calendar), the shared field (the Doctor picker) and a
+  // segmented view switch (Day and Week).
+  test("a secondary button and the shared field on the Calendar; the Calendar view keeps one current link", async ({ page }) => {
     await signInAs(page, "front_desk");
-    await page.goto("/appointments");
+    await page.goto("/calendar");
     await pageShown(page);
 
-    const go = page.locator("#main-content").getByRole("button", { name: "Go", exact: true });
+    const go = page.locator("#main-content").getByRole("button", { name: "Show Calendar", exact: true });
     const s = await style(go, ["background-color", "color", "border-top-color", "border-top-left-radius", "font-size", "height"]);
     expect(s).toEqual({
       "background-color": WHITE,
@@ -202,14 +205,14 @@ test.describe("tokens on the screens", () => {
       height: "36px",
     });
 
-    const field = page.getByLabel("Schedule date");
+    const field = page.getByLabel("Doctor", { exact: true });
     const f = await style(field, ["border-top-color", "border-top-left-radius", "background-color", "height"]);
     expect(f["border-top-color"], "a 3:1 control edge at rest").toBe(CONTROL_BORDER);
     expect(f["border-top-left-radius"]).toBe("8px");
     expect(f["background-color"]).toBe(WHITE);
 
-    const views = page.getByRole("navigation", { name: "Schedule view" });
-    await expect(views.getByRole("link")).toHaveCount(3);
+    const views = page.getByRole("navigation", { name: "Calendar view" });
+    await expect(views.getByRole("link")).toHaveCount(2);
     await expect(views.locator('a[aria-current="page"]')).toHaveCount(1);
   });
 
@@ -267,9 +270,10 @@ test.describe("focus", () => {
 
   test("buttons and links: a 2px teal ring that follows their own 8px corners", async ({ page }) => {
     await signInAs(page, "front_desk");
-    await page.goto("/appointments");
+    // The Calendar's Show Calendar (the appointment book's Go button went with it, feedback Step 2).
+    await page.goto("/calendar");
     await pageShown(page);
-    const go = page.locator("#main-content").getByRole("button", { name: "Go", exact: true });
+    const go = page.locator("#main-content").getByRole("button", { name: "Show Calendar", exact: true });
     await keyboardFocus(page, go);
     expect(await style(go, ["outline-style", "outline-width", "outline-color", "outline-offset", "border-top-left-radius"])).toEqual({
       "outline-style": "solid",
@@ -289,9 +293,10 @@ test.describe("focus", () => {
 
   test("a field shows one indicator: teal edge and halo, no outline; forced colours still get an outline", async ({ page }) => {
     await signInAs(page, "front_desk");
-    await page.goto("/appointments");
+    // The Calendar's Doctor picker, the shared field (the appointment book's date field went with it, feedback Step 2).
+    await page.goto("/calendar");
     await pageShown(page);
-    const field = page.getByLabel("Schedule date");
+    const field = page.getByLabel("Doctor", { exact: true });
     await keyboardFocus(page, field);
     const f = await style(field, ["outline-style", "border-top-color", "box-shadow"]);
     expect(f["outline-style"], "no second indicator").toBe("none");
@@ -427,7 +432,9 @@ test.describe("the rail", () => {
   });
 
   test("the same destinations, with the same names, in every mode", async ({ page, context }) => {
-    const expected = NAV_BY_ROLE.admin.map((i) => [i.href, i.label]).sort();
+    // The administrator's menu is navFor: their role's entries (every module's screen among them), then the
+    // self-service screens every login has, My Leave and My Requests (feedback Step 5d and 5e, SELF_SERVICE_NAV).
+    const expected = navFor("admin").map((i) => [i.href, i.label]).sort();
     await page.setViewportSize({ width: 1440, height: 900 });
     await signInAs(page, "admin");
     for (const [saved, w] of [
@@ -585,7 +592,7 @@ test("the dashboard's Period control keeps one current link", async ({ page }) =
 const SCREENS = [
   "/dashboard",
   "/patients",
-  "/appointments",
+  "/calendar",
   "/opd",
   "/doctor",
   "/beds",
