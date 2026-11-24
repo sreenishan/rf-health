@@ -651,7 +651,7 @@ const roundForm = (page: Page) => page.locator("form").filter({ has: page.getByR
 /** The signed round notes on the chart. */
 const roundNotes = (page: Page) => page.getByRole("heading", { level: 3, name: "Ward Round Note", exact: true });
 /** The discharge form on the doctor's inpatient chart: Complete Discharge alone since step 3. */
-const dischargeForm = (page: Page) => page.locator("form").filter({ has: page.getByRole("button", { name: /Complete Discharge/ }) });
+const dischargeForm = (page: Page) => page.locator("form").filter({ has: page.locator("button", { hasText: "Complete Discharge" }) });
 /** The chart's panel once the stay is discharged. */
 const discharged = (page: Page) => page.getByRole("heading", { name: "Discharged", exact: true });
 

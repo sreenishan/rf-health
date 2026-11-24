@@ -473,7 +473,7 @@ function dischargeForm(admissionId: string) {
 }
 
 /** The chart's discharge form (Complete Discharge, offered once the summary is signed). */
-const completeDischargeForm = (p: Page) => p.locator("form").filter({ has: p.getByRole("button", { name: /Complete Discharge/ }) });
+const completeDischargeForm = (p: Page) => p.locator("form").filter({ has: p.locator("button", { hasText: "Complete Discharge" }) });
 
 /** The stay's discharge summary, drafted and signed by `doctor`, so the stay can be discharged. */
 async function signedSummary(doctor: Page, admissionId: string, tag: string): Promise<void> {

@@ -728,7 +728,7 @@ test("inpatient stays: OPD vitals, admission advised, nursing notes, ward vitals
       await open(page, chart);
       // The form sits behind "Start discharge" (D-43).
       await startDischarge(page);
-      const form = page.locator("form").filter({ has: page.getByRole("button", { name: /Complete Discharge/ }) });
+      const form = page.locator("form").filter({ has: page.locator("button", { hasText: "Complete Discharge" }) });
       const pair = await replay(page, s.mode, chart, await fieldsOf(form));
       const done = wroteOnce(s.mode, pair, "discharge", "Patient discharged. The discharge summary is ready to print.");
       expect(done.location).toMatch(new RegExp(`/print/discharge-summary/${s.encounterId}$`));
