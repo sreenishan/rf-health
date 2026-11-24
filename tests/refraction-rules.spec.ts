@@ -95,7 +95,7 @@ test("the refractionist: the Refraction Queue only, a record as a nurse reads it
   expect(canAccess("refractionist", "/refraction")).toBe(true);
   expect(canAccess("refractionist", "/refraction/42")).toBe(true);
   expect(canAccess("refractionist", "/patients/42")).toBe(true);
-  for (const p of ["/patients", "/patients/new", "/nurse", "/doctor", "/opd", "/appointments", "/billing", "/masters", "/consents", "/doctor/consult/42"]) {
+  for (const p of ["/patients", "/patients/new", "/nurse", "/doctor", "/opd", "/calendar", "/billing", "/masters", "/consents", "/doctor/consult/42"]) {
     expect(canAccess("refractionist", p), p).toBe(false);
   }
   expect(canSearchPatients("refractionist")).toBe(false);
@@ -106,8 +106,29 @@ test("the refractionist: the Refraction Queue only, a record as a nurse reads it
   expect(canAct("admin", "recordRefraction")).toBe(false);
   expect(ADMIN_REFUSED.has("recordRefraction")).toBe(true);
   // The refractionist runs no other action.
+  // Except the administration modules' self-service and module actions (feedback Step 5), which every login passes at the
+  // role check and which then ask the login's staff record or hasModule (a module is not a role).
   const others = (Object.keys(ACTION_ROLES) as (keyof typeof ACTION_ROLES)[]).filter((a) => a !== "recordRefraction" && canAct("refractionist", a));
-  expect(others).toEqual([]);
+  expect(others.sort()).toEqual(
+    [
+      "saveAsset",
+      "changeAssetCondition",
+      "disposeAsset",
+      "requestAssetTransfer",
+      "decideAssetTransfer",
+      "receiveAssetTransfer",
+      "applyLeave",
+      "decideLeave",
+      "cancelLeave",
+      "setLeaveBalance",
+      "raiseRequest",
+      "resubmitRequest",
+      "withdrawRequest",
+      "decideRequest",
+    ].sort()
+  );
+  // Never payroll: it is not granted to a clinical role.
+  for (const a of ["saveSalaryStructure", "generatePayrollMonth", "finalisePayrollMonth"] as const) expect(canAct("refractionist", a), a).toBe(false);
   // Every other role's menu is unchanged by the new role: no one else is given the queue.
   for (const [role, items] of Object.entries(NAV_BY_ROLE)) {
     if (role !== "refractionist") expect(items.some((i) => i.href === "/refraction"), role).toBe(false);
@@ -117,14 +138,18 @@ test("the refractionist: the Refraction Queue only, a record as a nurse reads it
 /**
  * Every role's menu and landing page as they were before the Specialty EMR
  * (origin/main at 708e6ff, src/lib/access.ts: NAV_BY_ROLE as [href, label,
- * icon], and LANDING). The refractionist is the only change.
+ * icon], and LANDING). The refractionist is the only change. Updated for the
+ * deliberate menu changes since: the Calendar in place of Appointments (feedback
+ * Step 2), Summaries (Step 3), Medicine Requests and Ward Stock (Step 4) and the
+ * administrator's Step 5 screens (Staff, Module Access, Assets, Inventory
+ * Overview, Staff Leave, All Requests, Payroll). Still no /refraction entry.
  */
 const MAIN_NAV: Record<string, [string, string, string][]> = {
   "front_desk": [
     ["/opd","OPD Queue","ClipboardList"],
     ["/patients","Patients","Users"],
     ["/patients/new","Register Patient","UserPlus"],
-    ["/appointments","Appointments","CalendarDays"],
+    ["/calendar","Calendar","CalendarDays"],
     ["/follow-ups","Follow-ups","CalendarCheck"],
     ["/emergency","Casualty","Siren"],
     ["/admissions","Admission Requests","BedDouble"],
@@ -136,9 +161,12 @@ const MAIN_NAV: Record<string, [string, string, string][]> = {
     ["/doctor/dashboard","Dashboard","LayoutDashboard"],
     ["/doctor","OPD Queue","ClipboardList"],
     ["/doctor/inpatients","Inpatients","BedDouble"],
+    ["/summaries","Summaries","ClipboardCheck"],
+    ["/medicine-requests","Medicine Requests","Pill"],
+    ["/ward-stock","Ward Stock","Layers"],
     ["/emergency","Casualty","Siren"],
     ["/surgeries","Surgeries","Scissors"],
-    ["/appointments","Appointments","CalendarDays"],
+    ["/calendar","Calendar","CalendarDays"],
     ["/follow-ups","Follow-ups","CalendarCheck"],
     ["/patients","Patients","Users"],
     ["/beds","Bed Board","LayoutGrid"],
@@ -148,6 +176,8 @@ const MAIN_NAV: Record<string, [string, string, string][]> = {
     ["/nurse/inpatients","Ward Patients","BedDouble"],
     ["/surgeries","Surgeries","Scissors"],
     ["/emergency","Casualty","Siren"],
+    ["/medicine-requests","Medicine Requests","Pill"],
+    ["/ward-stock","Ward Stock","Layers"],
     ["/pharmacy/indents","Ward Indents","PackageCheck"],
     ["/beds","Bed Board","LayoutGrid"],
     ["/consents","Consents","FileSignature"],
@@ -163,8 +193,10 @@ const MAIN_NAV: Record<string, [string, string, string][]> = {
   ],
   "pharmacy": [
     ["/pharmacy","Dispensing","Pill"],
+    ["/pharmacy/requests","Medicine Requests","ClipboardList"],
     ["/pharmacy/stock","Stock","Boxes"],
     ["/pharmacy/indents","Ward Indents","PackageCheck"],
+    ["/ward-stock","Ward Stock","Layers"],
   ],
   "insurance": [
     ["/insurance","Pre-Authorisation","ShieldCheck"],
@@ -173,6 +205,7 @@ const MAIN_NAV: Record<string, [string, string, string][]> = {
   "mrd": [
     ["/mrd","Coding Worklist","FileSearch"],
     ["/mrd/records","Case Records","Files"],
+    ["/summaries","Summaries","ClipboardCheck"],
     ["/consents","Consents","FileSignature"],
   ],
   "billing": [
@@ -185,7 +218,7 @@ const MAIN_NAV: Record<string, [string, string, string][]> = {
     ["/dashboard","Dashboard","LayoutDashboard"],
     ["/reports","Reports & MIS","ChartColumn"],
     ["/patients","Patients","Users"],
-    ["/appointments","Appointments","CalendarDays"],
+    ["/calendar","Calendar","CalendarDays"],
     ["/follow-ups","Follow-ups","CalendarCheck"],
     ["/opd","OPD Queue","ClipboardList"],
     ["/emergency","Casualty","Siren"],
@@ -195,10 +228,19 @@ const MAIN_NAV: Record<string, [string, string, string][]> = {
     ["/radiology","Radiology","ScanLine"],
     ["/pharmacy","Pharmacy","Pill"],
     ["/pharmacy/indents","Ward Indents","PackageCheck"],
+    ["/ward-stock","Ward Stock","Layers"],
     ["/insurance","Insurance","ShieldCheck"],
     ["/mrd","Medical Records","FileSearch"],
+    ["/summaries","Summaries","ClipboardCheck"],
     ["/billing","Billing","Receipt"],
     ["/masters","Masters","Settings"],
+    ["/staff","Staff","IdCard"],
+    ["/module-access","Module Access","KeyRound"],
+    ["/assets","Assets","Warehouse"],
+    ["/inventory-overview","Inventory Overview","Boxes"],
+    ["/staff-leave","Staff Leave","CalendarRange"],
+    ["/staff-requests","All Requests","ListChecks"],
+    ["/payroll","Payroll","Wallet"],
     ["/audit","Audit Log","History"],
     ["/consents","Consents","FileSignature"],
   ],
