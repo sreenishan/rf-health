@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { testAadhaar } from "./support/aadhaar";
 import { pageShown, panel } from "./support/ui";
 import { RUN, signInAs } from "./support/journey";
 import { formatUhid, istYear } from "../src/lib/numbering";
@@ -87,6 +88,9 @@ test("T5: a serial whose id another year's record holds is passed over; the reco
   await form.locator('select[name="sex"]').selectOption({ label: PERSON.sex });
   await form.locator('input[name="phone"]').fill(PERSON.phone);
   await form.locator('textarea[name="address"]').fill(PERSON.address);
+  // Required, and unique across patients: a fresh number per registration.
+  const aadhaar = testAadhaar();
+  await form.locator('input[name="aadhaar"]').fill(aadhaar);
   await form.locator('input[name="consent"]').check();
   await page.getByRole("button", { name: "Register Patient" }).click();
 

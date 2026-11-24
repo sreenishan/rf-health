@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { testAadhaar } from "./support/aadhaar";
 import { canAccess, type Role } from "../src/lib/access";
 import { inAppReturnPath } from "../src/lib/return-path";
 import { RUN, signInAs } from "./support/journey";
@@ -111,11 +112,16 @@ test("UI-10: an error toast stays until dismissed; a success toast leaves by its
   await reg.locator('select[name="sex"]').selectOption({ label: "Female" });
   await reg.locator('input[name="phone"]').fill(`85${RUN}`);
   await reg.locator('textarea[name="address"]').fill("No. 3, Pillaiyar Koil Street, Mylapore, Chennai 600004");
+  // Required, and unique across patients: a fresh number per registration.
+  const aadhaar = testAadhaar();
+  await reg.locator('input[name="aadhaar"]').fill(aadhaar);
   await reg.getByRole("checkbox", { name: /I confirm that the patient has provided consent/ }).check();
   await page.getByRole("button", { name: "Register Patient" }).click();
   await page.mouse.move(5, 5);
   await page.waitForURL(/\/patients\/(\d+$|new\?duplicate=\d+)/);
   if (page.url().includes("duplicate=")) {
+    // The warning brings the form back without the Aadhaar number: type it again.
+    await reg.locator('input[name="aadhaar"]').fill(aadhaar);
     await page.getByRole("button", { name: "Register as a new patient" }).click();
     await page.mouse.move(5, 5);
     await page.waitForURL(/\/patients\/\d+$/);

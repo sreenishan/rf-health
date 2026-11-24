@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { testAadhaar } from "./support/aadhaar";
 import { generateFinalBill } from "./support/final-bill";
 import { fillField, fillRemainingRequired, loginAs, panel, pickProfile, selectField, switchRole } from "./support/ui";
 import {
@@ -215,10 +216,15 @@ test("a billed visit's uncollected order stays on the lab bench and is collected
     await selectField(form, /^Sex/, PATIENT.sex);
     await fillField(form, /^Mobile Number/, PATIENT.phone);
     await fillField(form, /^Address/, PATIENT.address);
+    // Required, and unique across patients: a fresh number per registration.
+    const aadhaar = testAadhaar();
+    await fillField(form, /^Aadhaar Number/, aadhaar);
     await form.getByRole("checkbox", { name: /I confirm that the patient has provided consent/ }).check();
     await page.getByRole("button", { name: "Register Patient" }).click();
     await page.waitForURL(/\/patients\/(\d+$|new\?duplicate=\d+)/);
     if (page.url().includes("duplicate=")) {
+      // The warning brings the form back without the Aadhaar number: type it again.
+      await fillField(form, /^Aadhaar Number/, aadhaar);
       await page.getByRole("button", { name: "Register as a new patient" }).click();
     }
     await page.waitForURL(/\/patients\/\d+$/);

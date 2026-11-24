@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { testAadhaar } from "./support/aadhaar";
 import { pageShown, panel } from "./support/ui";
 import { RUN, signInAs } from "./support/journey";
 
@@ -87,6 +88,9 @@ test("T4: the expected number shown is the UHID the saved record gets, on the ru
       await form.locator('select[name="sex"]').selectOption({ label: p.sex });
       await form.locator('input[name="phone"]').fill(p.phone);
       await form.locator('textarea[name="address"]').fill(p.address);
+      // Required, and unique across patients: a fresh number per registration.
+      const aadhaar = testAadhaar();
+      await form.locator('input[name="aadhaar"]').fill(aadhaar);
       await form.locator('input[name="consent"]').check();
       await page.getByRole("button", { name: "Register Patient" }).click();
       await page.waitForURL(/\/patients\/\d+$/);

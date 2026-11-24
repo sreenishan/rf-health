@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { testAadhaar } from "./support/aadhaar";
 import {
   RUN,
   bookWalkIn,
@@ -76,12 +77,17 @@ async function registerWithAllergy(
   await form.locator('select[name="sex"]').selectOption({ label: "Female" });
   await form.locator('input[name="phone"]').fill(phone);
   await form.locator('textarea[name="address"]').fill("No. 9, Gandhi Road, Tambaram, Chennai 600045");
+  // Required, and unique across patients: a fresh number per registration.
+  const aadhaar = testAadhaar();
+  await form.locator('input[name="aadhaar"]').fill(aadhaar);
   if (bloodGroup) await form.locator('select[name="bloodGroup"]').selectOption(bloodGroup);
   await form.locator('[name="allergies"]').fill(allergies);
   await form.getByRole("checkbox", { name: /I confirm that the patient has provided consent/ }).check();
   await page.getByRole("button", { name: "Register Patient" }).click();
   await page.waitForURL(/\/patients\/(\d+$|new\?duplicate=\d+)/);
   if (page.url().includes("duplicate=")) {
+    // The warning brings the form back without the Aadhaar number: type it again.
+    await form.locator('input[name="aadhaar"]').fill(aadhaar);
     await page.getByRole("button", { name: "Register as a new patient" }).click();
     await page.waitForURL(/\/patients\/\d+$/);
   }
