@@ -142,5 +142,7 @@ test("the doctor's menu names its lists OPD Queue and Inpatients (D-42)", async 
   const menu = page.locator("[data-app-sidebar]");
   await expect(menu.getByRole("link", { name: "OPD Queue", exact: true })).toHaveAttribute("href", "/doctor");
   await expect(menu.getByRole("link", { name: "Inpatients", exact: true })).toHaveAttribute("href", "/doctor/inpatients");
-  await expect(menu.getByRole("link", { name: /^My / })).toHaveCount(0);
+  // No "My OPD Queue" or "My Inpatients". The only "My …" entries are the
+  // self-service ones every login has since Step 5d/5e (SELF_SERVICE_NAV).
+  await expect(menu.getByRole("link", { name: /^My / })).toHaveText(["My Leave", "My Requests"]);
 });

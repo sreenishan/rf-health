@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { RUN, bookWalkIn, daysFromNow, isoDay, noteForm, openConsultation, registerPatient, signInAs, type Registered } from "./support/journey";
+import { RUN, bookWalkIn, noteForm, openConsultation, registerPatient, signInAs, type Registered } from "./support/journey";
 import { pageShown, panel, profileButtons, rx } from "./support/ui";
 
 /**
@@ -8,9 +8,9 @@ import { pageShown, panel, profileButtons, rx } from "./support/ui";
  *
  * 1. Masters, Consultants: a consultant with a primary specialty, an
  *    additional one, a designation and a status.
- * 2. Book Appointment asks which specialty for that consultant (the primary
- *    first) and files the appointment under the one chosen; Book OPD Visit
- *    lists them under each of their specialties.
+ * 2. Book OPD Visit lists them under each of their specialties. (Book
+ *    Appointment, which asked which specialty, went with patient appointments,
+ *    retired in hospital feedback Step 2.)
  * 3. Before the first note the doctor files the visit under another of the
  *    consultant's specialties and the note follows its template; once a note
  *    is signed, the same (stale) form is refused.
@@ -97,32 +97,6 @@ test("Masters, Consultants: a primary specialty, an additional one, a designatio
   await page.goto("/audit?view=security");
   await pageShown(page);
   await expect(page.getByText(new RegExp(`(Added|Changed) consultant ${rx(CONSULTANT.name)}`)).first()).toBeVisible();
-});
-
-test("Book Appointment asks which specialty for a consultant with several, the primary first", async ({ page }) => {
-  expect(run.consultantId).not.toBe("");
-  await signInAs(page, "front_desk");
-  const p = await newPatient(page, "Shobha Raghavan", 1);
-  const date = isoDay(daysFromNow(2));
-  await page.goto(`/appointments/new?date=${date}&consultantId=${run.consultantId}&patientId=${p.id}`);
-  await pageShown(page);
-  const which = page.getByLabel("Specialty for This Visit");
-  await expect(which).toHaveValue("General Medicine");
-  await expect(which.locator("option")).toHaveText(["General Medicine (primary)", "Ophthalmology"]);
-  await which.selectOption("Ophthalmology");
-  await page.locator('input[name="slot"]:not([disabled])').last().locator("xpath=..").click();
-  await page.locator('input[name="reason"]').fill("Blurred vision for distance, review of glasses");
-  await page.getByRole("button", { name: "Book Slot" }).click();
-  await page.waitForURL(/\/appointments\?.*booked=\d+/);
-  const id = new URL(page.url()).searchParams.get("booked");
-  await page.goto(`/appointments/${id}`);
-  await pageShown(page);
-  await expect(page.getByText("Ophthalmology").first()).toBeVisible();
-
-  // Under the Ophthalmology tab the same consultant is listed.
-  await page.goto(`/appointments/new?date=${date}&department=Ophthalmology&patientId=${p.id}`);
-  await pageShown(page);
-  await expect(page.getByRole("link", { name: new RegExp(rx(CONSULTANT.name)) })).toHaveCount(1);
 });
 
 test("Book OPD Visit lists the consultant under each specialty; the doctor changes the visit's specialty before the first note, not after", async ({ page, context }) => {
@@ -340,10 +314,6 @@ test("an inactive consultant is not offered for booking, and comes back when act
     await pageShown(page);
     await expect(page.getByRole("row").filter({ hasText: CONSULTANT.name }), d).toHaveCount(0);
   }
-  await page.goto(`/appointments/new?date=${isoDay(daysFromNow(2))}&consultantId=${run.consultantId}&patientId=${p.id}`);
-  await pageShown(page);
-  await expect(page.getByLabel("Specialty for This Visit")).toHaveCount(0);
-  await expect(page.locator('input[name="consultantId"]')).not.toHaveValue(run.consultantId);
 
   // Left inactive: no other spec is offered this consultant. Its history stays on the master.
   await signInAs(page, "admin");

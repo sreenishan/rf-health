@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { FEVER, LOW_SPO2, spo2Flag, tempFlag } from "../src/app/(app)/doctor/_lib/vitals-flags";
 import { LAB_STAGE_WORDING } from "../src/lib/investigation-stage";
 import { signInAs } from "./support/journey";
-import { control, pageShown, panel, startDischarge } from "./support/ui";
+import { control, pageShown, panel } from "./support/ui";
 
 /**
  * Wave 3 (track T3) in the browser: the doctor's My Inpatients, the inpatient
@@ -11,9 +11,11 @@ import { control, pageShown, panel, startDischarge } from "./support/ui";
  * tab), and writes nothing to the database. The source rules are
  * tests/clinical-screens-rules.spec.ts.
  *
- *  D-43   (part) The chart opens with the discharge form behind "Start
- *         discharge"; one click opens it; a discharge draft put back opens it
- *         by itself. Save Round Note is one click, as before.
+ *  D-43   (part) The chart opens with Complete Discharge behind "Start
+ *         discharge" (offered once the summary is signed, step 3); one click
+ *         opens it. Save Round Note is one click, as before. The summary's
+ *         draft (its own page since step 3) starts empty and a draft typed in
+ *         the tab is put back.
  *  D-55   No "Advance paid" on the chart.
  *         The page breadcrumb is gone: one navigation named Breadcrumb (the
  *         header's) on My Inpatients, the chart and the consultation.
@@ -40,10 +42,46 @@ async function firstChart(page: Page): Promise<string> {
   return new URL(page.url()).pathname;
 }
 
-test("D-43: the discharge form is behind Start discharge; Save Round Note is one click; a draft put back opens it", async ({
+/** The seeded stay whose discharge summary is signed (src/lib/seed/discharge-summaries.ts). */
+const SIGNED_SUMMARY_PATIENT = "Shanthi Kumari Adepu";
+
+/** As the doctor, the chart of the stay on My Inpatients whose row names `patient`. */
+async function chartOf(page: Page, patient: string): Promise<string> {
+  await signInAs(page, "doctor");
+  await page.goto("/doctor/inpatients");
+  await pageShown(page);
+  const row = page.locator("tr, li, article").filter({ hasText: patient }).filter({
+    has: page.getByRole("link", { name: "Open Chart" }),
+  });
+  await expect(row.first(), `${patient} is admitted in the demo data`).toBeVisible();
+  await row.first().getByRole("link", { name: "Open Chart" }).click();
+  await page.waitForURL(/\/doctor\/inpatients\/\d+$/);
+  await pageShown(page);
+  return new URL(page.url()).pathname;
+}
+
+/** As the doctor, a stay on My Inpatients with no discharge summary yet: its chart offers "Write Discharge Summary". */
+async function chartWithoutSummary(page: Page): Promise<string> {
+  await signInAs(page, "doctor");
+  await page.goto("/doctor/inpatients");
+  await pageShown(page);
+  const hrefs = await page
+    .getByRole("link", { name: "Open Chart" })
+    .evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).getAttribute("href") ?? ""));
+  for (const href of hrefs) {
+    await page.goto(href);
+    await pageShown(page);
+    if ((await panel(page, /^Discharge Summary$/).getByRole("link", { name: "Write Discharge Summary" }).count()) > 0) {
+      return href;
+    }
+  }
+  throw new Error("no admitted stay without a discharge summary in the demo data");
+}
+
+test("D-43: Complete Discharge is behind Start discharge once the summary is signed; Save Round Note is one click", async ({
   page,
 }) => {
-  await firstChart(page);
+  await chartOf(page, SIGNED_SUMMARY_PATIENT);
   const disclosure = page.locator("details[data-start-discharge]");
   const complete = page.getByRole("button", { name: /Complete Discharge/ });
 
@@ -55,14 +93,25 @@ test("D-43: the discharge form is behind Start discharge; Save Round Note is one
   await disclosure.locator("summary", { hasText: "Start discharge" }).click();
   await expect(disclosure).toHaveAttribute("open", "");
   await expect(complete).toBeVisible();
-  const discharge = panel(page, /^Discharge$/);
+});
+
+test("Step 3: without a signed summary the chart offers no discharge; the summary draft starts empty and is kept in the tab", async ({
+  page,
+}) => {
+  await chartWithoutSummary(page);
+  await expect(page.locator("details[data-start-discharge]"), "discharge needs a signed summary").toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Complete Discharge/ })).toHaveCount(0);
+
+  await panel(page, /^Discharge Summary$/).getByRole("link", { name: "Write Discharge Summary" }).click();
+  await page.waitForURL(/\/summaries\/\d+$/);
+  await pageShown(page);
+  const draft = panel(page, /^Start the Discharge Summary$/);
   // Nothing chosen or typed for the doctor, as before.
-  await expect(control(discharge, /^Discharge Type/)).toHaveValue("");
-  const diagnosis = control(discharge, /^Final Diagnosis/);
+  await expect(control(draft, /^Discharge Type/)).toHaveValue("");
+  const diagnosis = control(draft, /^Final Diagnosis/);
   await expect(diagnosis).toHaveValue("");
 
-  // A discharge already under way in this tab (its draft is put back) opens
-  // the form by itself. Typed, never sent: the draft is the tab's own.
+  // Typed, never saved: the draft is the tab's own and is put back on reload.
   const text = "Draft only, not sent (clinical-screens spec).";
   await diagnosis.fill(text);
   // The draft keeper listens once the page is interactive; text typed before
@@ -73,7 +122,7 @@ test("D-43: the discharge form is behind Start discharge; Save Round Note is one
       return page.evaluate((t) => {
         for (let i = 0; i < sessionStorage.length; i++) {
           const key = sessionStorage.key(i) ?? "";
-          if (key.startsWith("rfhms-note-draft:discharge-") && (sessionStorage.getItem(key) ?? "").includes(t)) return true;
+          if (key.startsWith("rfhms-note-draft:summary-") && (sessionStorage.getItem(key) ?? "").includes(t)) return true;
         }
         return false;
       }, text);
@@ -81,9 +130,7 @@ test("D-43: the discharge form is behind Start discharge; Save Round Note is one
     .toBe(true);
   await page.reload();
   await pageShown(page);
-  await expect(disclosure, "opened by the draft put back").toHaveAttribute("open", "");
-  await expect(control(panel(page, /^Discharge$/), /^Final Diagnosis/)).toHaveValue(text);
-  await expect(complete).toBeVisible();
+  await expect(control(panel(page, /^Start the Discharge Summary$/), /^Final Diagnosis/)).toHaveValue(text);
 });
 
 test("D-45: the chart's vitals history says Fever and Low SpO₂ in words, exactly where the rule flags them", async ({
@@ -130,10 +177,13 @@ test("UI-22: every laboratory test on the chart's order pad says where it stands
 test("UI-B2-PREFILL: the round note and the discharge summary show prompts, in italic, never an example value", async ({
   page,
 }) => {
-  await firstChart(page);
+  const chart = await chartWithoutSummary(page);
   const round = panel(page, /^Ward Round Note$/).locator("form");
-  await startDischarge(page);
-  const discharge = panel(page, /^Discharge$/).locator("form");
+  // The discharge summary is drafted on its own page since step 3.
+  const summary = await page.context().newPage();
+  await summary.goto(chart.replace(/^\/doctor\/inpatients\//, "/summaries/"));
+  await pageShown(summary);
+  const discharge = panel(summary, /^Start the Discharge Summary$/).locator("form");
   for (const form of [round, discharge]) {
     const fields = form.locator('input[name^="f_"][placeholder], textarea[name^="f_"][placeholder]');
     expect(await fields.count(), "the note asks with prompts").toBeGreaterThan(0);
