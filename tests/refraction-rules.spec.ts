@@ -142,7 +142,8 @@ test("the refractionist: the Refraction Queue only, a record as a nurse reads it
  * deliberate menu changes since: the Calendar in place of Appointments (feedback
  * Step 2), Summaries (Step 3), Medicine Requests and Ward Stock (Step 4) and the
  * administrator's Step 5 screens (Staff, Module Access, Assets, Inventory
- * Overview, Staff Leave, All Requests, Payroll). Still no /refraction entry.
+ * Overview, Staff Leave, All Requests, Payroll) and billing payments (Payments,
+ * Collections, Discount Approvals). Still no /refraction entry.
  */
 const MAIN_NAV: Record<string, [string, string, string][]> = {
   "front_desk": [
@@ -156,6 +157,8 @@ const MAIN_NAV: Record<string, [string, string, string][]> = {
     ["/surgeries","Surgeries","Scissors"],
     ["/beds","Bed Board","LayoutGrid"],
     ["/consents","Consents","FileSignature"],
+    ["/billing/payments","Payments","IndianRupee"],
+    ["/billing/collections","Collections","Banknote"],
   ],
   "doctor": [
     ["/doctor/dashboard","Dashboard","LayoutDashboard"],
@@ -211,6 +214,9 @@ const MAIN_NAV: Record<string, [string, string, string][]> = {
   "billing": [
     ["/billing","Billable Encounters","Receipt"],
     ["/billing/history","Bill History","Files"],
+    ["/billing/payments","Payments","IndianRupee"],
+    ["/billing/discounts","Discount Approvals","BadgePercent"],
+    ["/billing/collections","Collections","Banknote"],
     ["/insurance/claims","Claims","FileSpreadsheet"],
     ["/patients","Patients","Users"],
   ],
@@ -233,6 +239,7 @@ const MAIN_NAV: Record<string, [string, string, string][]> = {
     ["/mrd","Medical Records","FileSearch"],
     ["/summaries","Summaries","ClipboardCheck"],
     ["/billing","Billing","Receipt"],
+    ["/billing/discounts","Discount Approvals","BadgePercent"],
     ["/masters","Masters","Settings"],
     ["/staff","Staff","IdCard"],
     ["/module-access","Module Access","KeyRound"],

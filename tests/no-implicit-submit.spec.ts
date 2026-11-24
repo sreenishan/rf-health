@@ -379,8 +379,9 @@ test("the guarded forms are exactly the ones listed (a new one is a deliberate d
   // 28 with the nurse's Enter a Ward Round Note (hospital feedback round 1, 1.4), owner 13 Nov 2026.
   // 30 with Save Refraction on the Refraction Queue's form and on the eye consultation (Specialty EMR Phase 3).
   // 29 once the discharge form lost its one-line field (Step 3: the type comes from the signed summary), then 50 with the
-  // 21 forms of hospital feedback Steps 2 to 5 (ward stock's two Save forms share one action).
-  expect(GUARDED).toHaveLength(50);
+  // 21 forms of hospital feedback Steps 2 to 5 (ward stock's two Save forms share one action), then 55 with the five
+  // money forms of billing payments (Take Deposit/Payment, Cancel Receipt, Refund, Give Discount, Reject Discount; 24 Nov 2026).
+  expect(GUARDED).toHaveLength(55);
   // Every consequential action is still posted by a form somewhere.
   const posted = new Set(forms().flatMap(enterActions));
   expect(Object.keys(CONSEQUENTIAL).filter((a) => !posted.has(a)), "CONSEQUENTIAL actions no form posts").toEqual([]);
