@@ -449,7 +449,7 @@ test("claim outcome: Enter in Settled or Disallowed records nothing; Record Sett
 
 /* ── Admission ───────────────────────────────────────────────────────────── */
 
-test("admission: Enter in the attendant or advance fields reserves no bed and admits no one; Confirm Admission admits", async ({
+test("admission: Enter in the attendant fields reserves no bed and admits no one; Confirm Admission admits", async ({
   page,
 }) => {
   const { patient: p, encounterId } = await advisedAdmission(
@@ -468,12 +468,13 @@ test("admission: Enter in the attendant or advance fields reserves no bed and ad
   await expect(bed.locator('input[name="bedId"]')).toBeChecked();
   const attendant = form.locator('input[name="attendantName"]');
   const phone = form.locator('input[name="attendantPhone"]');
-  const advance = form.locator('input[name="advanceAmount"]');
+  // The advance is no longer typed on the admission form (billing payments, 24 Nov 2026): it is a deposit
+  // receipt taken after admission, so the form has no advance field to press Enter in.
+  await expect(form.locator('input[name="advanceAmount"]')).toHaveCount(0);
   await attendant.fill("Murali Krishnan");
   await enterSendsNothing(page, attendant, "Attendant Name");
   await phone.fill("9840012345");
   await enterSendsNothing(page, phone, "Attendant Phone");
-  await enterSendsNothing(page, advance, "Advance Collected");
 
   // From the server: no bed reserved for the patient, and no stay opened.
   await open(page, here);

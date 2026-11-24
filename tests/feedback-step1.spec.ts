@@ -248,9 +248,10 @@ test("1.3: Bills & Payments for billing and the administrator, the Bill History 
   const bill = page.locator(`tr[data-bill-row="${encounterHref.split("/")[2]}"]`);
   await expect(bill).toBeVisible();
   await expect(bill.locator("[data-bill-kind]")).toHaveAttribute("data-bill-kind", "final");
-  await expect(bill.locator("[data-settlement]")).toHaveText(/^(Settled|Balance payable|Excess advance)$/);
+  await expect(bill.locator("[data-settlement]")).toHaveText(/^(Settled|Balance due|Credit)$/);
   await expect(bill.getByRole("link", { name: /^Print bill / })).toHaveAttribute("href", /^\/print\/bill\/\d+$/);
-  await expect(page.getByText(/Payments by cash, card or UPI are not recorded yet/)).toBeVisible();
+  // Billing payments (24 Nov 2026): payments are recorded, and the panel says what the balance nets.
+  await expect(page.getByText(/^The balance is the patient share less discounts and what was paid/)).toBeVisible();
   // Reached from the record too.
   await open(page, `/patients/${pid}`);
   await expect(page.getByRole("link", { name: "Bills & Payments" })).toHaveAttribute("href", `/billing/patient/${pid}`);

@@ -60,11 +60,11 @@ async function screenFigures(page: Page): Promise<{ gross: number; lines: number
   const posted = panel(page, /^Posted Charges/);
   const gross = parseRupees(await posted.locator("tfoot td").nth(4).innerText());
   const lines = await posted.locator("tr[data-line-id]").count();
-  const total = page.locator("[data-settlement] > div").filter({ hasText: /^(Balance Payable|Excess Advance)/ });
+  const total = page.locator("[data-settlement] > div").filter({ hasText: /^(Balance Due|Credit)/ });
   await expect(total).toHaveCount(1);
   const label = (await total.locator("span").nth(0).innerText()).trim();
   const balance = parseRupees(await total.locator("span").nth(1).innerText());
-  return { gross, lines, balance, excess: /excess/i.test(label) };
+  return { gross, lines, balance, excess: /credit/i.test(label) };
 }
 
 test("a consulted OPD visit with its charges posted, on the billing screen", async ({ page }) => {

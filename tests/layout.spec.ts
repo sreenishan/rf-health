@@ -42,6 +42,10 @@ const LIST_ROUTES = [
   "/nurse/inpatients",
   "/billing",
   "/billing/history",
+  // Billing payments (24 Nov 2026): the payments worklist, discount approvals and the day's collections.
+  "/billing/payments",
+  "/billing/discounts",
+  "/billing/collections",
   "/lab",
   "/lab/results",
   "/lab/reports",
@@ -114,6 +118,7 @@ const DETAIL_SHAPES = [
   /^\/nurse\/vitals\/\d+$/,
   /^\/nurse\/inpatients\/\d+$/,
   /^\/billing\/\d+$/,
+  /^\/billing\/payments\/\d+$/,
   /^\/lab\/results\/\d+$/,
   /^\/radiology\/report\/\d+$/,
   /^\/pharmacy\/\d+$/,
@@ -121,6 +126,8 @@ const DETAIL_SHAPES = [
   /^\/insurance\/claims\/\d+$/,
   /^\/mrd\/\d+$/,
   /^\/print\/bill\/\d+$/,
+  /^\/print\/receipt\/\d+$/,
+  /^\/print\/refund\/\d+$/,
   /^\/print\/prescription\/\d+$/,
   /^\/print\/discharge-summary\/\d+$/,
   /^\/print\/lab-report\/\d+$/,
@@ -158,6 +165,8 @@ const CHECKED_AS: { pattern: RegExp; card: RegExp }[] = [
   { pattern: /^\/pharmacy\/\d+$/, card: /, Pharmacy$/ },
   { pattern: /^\/mrd\/\d+$/, card: /, Medical Records$/ },
   { pattern: /^\/billing\/\d+$/, card: /, Billing$/ },
+  // A visit's payments: its forms are billing's (and the front desk's); the administrator reads it only.
+  { pattern: /^\/billing\/payments\/\d+$/, card: /, Billing$/ },
 ];
 
 /**

@@ -122,6 +122,12 @@ const CONSEQUENTIAL: Record<string, string> = {
   saveSalaryStructure: "saves a salary structure, every amount audited",
   generatePayrollMonth: "generates the month's salary register (Generate Month)",
   addPayrollAdjustment: "adds an insert-only payroll adjustment (Add Adjustment)",
+  // Billing payments (owner approval, 24 Nov 2026): every money form was released on NoImplicitSubmit.
+  takeReceipt: "records a deposit or payment with its receipt number, never edited (Take Deposit, Take Payment)",
+  cancelReceipt: "cancels a receipt for good, with a reason (Cancel Receipt)",
+  refundCredit: "pays money back and prints a voucher (Refund)",
+  applyDiscount: "gives a discount on the patient share, or sends one for approval (Give Discount)",
+  decideDiscountRequest: "rejects a discount above the approval limit, with a reason (Reject Discount)",
 };
 
 /**
@@ -185,6 +191,12 @@ const GUARDED = [
   "src/app/(app)/payroll/line/[id]/page.tsx › addPayrollAdjustment",
   "src/app/(app)/payroll/page.tsx › generatePayrollMonth",
   "src/app/(app)/payroll/structures/[id]/page.tsx › saveSalaryStructure",
+  // Billing payments (24 Nov 2026): the Payments and Discounts panels and the administrator's rejection.
+  "src/app/(app)/billing/_lib/payments-ui.tsx › applyDiscount",
+  "src/app/(app)/billing/_lib/payments-ui.tsx › cancelReceipt",
+  "src/app/(app)/billing/_lib/payments-ui.tsx › decideDiscountRequest",
+  "src/app/(app)/billing/_lib/payments-ui.tsx › refundCredit",
+  "src/app/(app)/billing/_lib/payments-ui.tsx › takeReceipt",
 ];
 
 /**
