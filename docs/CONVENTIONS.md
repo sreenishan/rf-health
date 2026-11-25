@@ -536,10 +536,10 @@ Hand-written SQL stays the norm. `npm run db:generate` (drizzle-kit) is used
 only to draft: it writes the SQL file, its journal entry (dated now, after
 every earlier one; the migrator skips an entry dated before the newest one
 applied) and its snapshot together. The latest snapshot,
-`drizzle/meta/0030_snapshot.json`, describes the schema after 0030, so
+`drizzle/meta/0031_snapshot.json`, describes the schema after 0031, so
 generate on an unchanged `schema.ts` finds no changes (G-11; 0017 itself was
 written by hand under OD-17 and its snapshot generated afterwards; 0018 to
-0030 were started from generate).
+0031 were started from generate).
 
 - **Start every migration with generate**, never by writing a journal entry or
   a snapshot by hand, and never edit a snapshot afterwards.
@@ -553,7 +553,7 @@ written by hand under OD-17 and its snapshot generated afterwards; 0018 to
     did not change. Then write the SQL.
 - **Review everything generate drafts.** It knows only what `schema.ts`
   declares: tables, columns, primary and foreign keys and plain unique
-  constraints. The CHECKs (100 as of 0017, 103 as of 0018, 116 as of 0021, 120 as of 0022, 127 as of 0023, 136 as of 0024, 145 as of 0025, 158 as of 0026, 171 as of 0027, 192 as of 0028, 210 as of 0029, 236 as of 0030), the indexes (94 as of 0017 and 0018, 98 as of 0021, 99 as of 0022, 101 as of 0023, 107 as of 0024, 111 as of 0025, 116 as of 0026, 119 as of 0027, 125 as of 0028, 128 as of 0029, 136 as of 0030,
+  constraints. The CHECKs (100 as of 0017, 103 as of 0018, 116 as of 0021, 120 as of 0022, 127 as of 0023, 136 as of 0024, 145 as of 0025, 158 as of 0026, 171 as of 0027, 192 as of 0028, 210 as of 0029, 236 as of 0030, 243 as of 0031), the indexes (94 as of 0017 and 0018, 98 as of 0021, 99 as of 0022, 101 as of 0023, 107 as of 0024, 111 as of 0025, 116 as of 0026, 119 as of 0027, 125 as of 0028, 128 as of 0029, 136 as of 0030 and 0031,
   partial, unique and expression ones among them), RLS and the REVOKEs live
   only in the SQL files (tooling report TL-I1), so generate never writes
   them, nor IF NOT EXISTS, nor a `DO $$` guard around an `ADD CONSTRAINT`.
@@ -603,7 +603,8 @@ written by hand under OD-17 and its snapshot generated afterwards; 0018 to
   approval requests' two (0028 `approval_request`, `approval_request_step`; 0028
   also adds the nullable `staff.approval_limit` with its CHECK, in its `ADD COLUMN`) and
   payroll's four (0029 `salary_structure`, `payroll_month`, `payroll_line`, `payroll_adjustment`) and
-  billing payments' five (0030 `document_counter`, `receipt`, `refund`, `discount_request`, `bill_discount`).
+  billing payments' five (0030 `document_counter`, `receipt`, `refund`, `discount_request`, `bill_discount`) and
+  the Aadhaar side table (0031 `patient_identity`).
 - **A migration creates only tables (`CREATE TABLE name (...)`) and
   indexes.** Every other kind of object is refused by the check until it is
   extended to cover that kind: `CREATE TABLE ... AS`, `SELECT ... INTO`,

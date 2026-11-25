@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { testAadhaar } from "./support/aadhaar";
 import { pickProfile } from "./support/ui";
 import { ensurePassword } from "./support/passwords";
 
@@ -70,6 +71,8 @@ async function fillRegistration(page: Page, { withName = true } = {}) {
   await form.locator('select[name="sex"]').selectOption({ label: PATIENT.sex });
   await form.locator('input[name="phone"]').fill(PATIENT.phone);
   await form.locator('textarea[name="address"]').fill(PATIENT.address);
+  // A valid number, so the consent box is the only reason the server refuses.
+  await form.locator('input[name="aadhaar"]').fill(testAadhaar());
 }
 
 /** Let the save past the browser's check so the server's own consent refusal answers it. */

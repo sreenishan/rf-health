@@ -152,6 +152,9 @@ export const WIPE_ORDER = [
   // Points at both the patient and the user who recorded it, so it clears
   // before either (a restore inserts in the reverse order, users first).
   s.patientConsent,
+  // The Aadhaar side table (0031) points at the patient and the logins that
+  // recorded and changed it, so it clears before both.
+  s.patientIdentity,
   // Payroll (0029): an adjustment points at its line and the login that
   // made it; a line at its month, its staff record and the salary structure
   // it was paid from; a month at the logins that generated and finalised it;

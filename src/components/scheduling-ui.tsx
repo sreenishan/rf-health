@@ -82,6 +82,7 @@ export async function PatientPicker({
   selected,
   note,
   canRegister,
+  registerHref = "/patients/new",
 }: {
   /** The step's place in the form (1 on both forms). Kept for the callers; the panels' order says it. */
   step: number;
@@ -94,6 +95,8 @@ export async function PatientPicker({
   note?: string;
   /** The signed-in role may open /patients/new. */
   canRegister: boolean;
+  /** Where "Register Patient" goes: the casualty intake sends `/patients/new?casualty=1` (Aadhaar optional there). */
+  registerHref?: string;
 }) {
   if (selected) {
     return (
@@ -135,7 +138,7 @@ export async function PatientPicker({
           {/* D-46: on offer while the search lists patients too (with no match it
               is the empty state's action below instead). */}
           {canRegister && results.length > 0 && (
-            <Link href="/patients/new" className={buttonVariants({ variant: "outline", size: "sm" })}>
+            <Link href={registerHref} className={buttonVariants({ variant: "outline", size: "sm" })}>
               <UserPlus size={13} strokeWidth={2} aria-hidden />
               Register Patient
             </Link>
@@ -187,7 +190,7 @@ export async function PatientPicker({
           }
           action={
             canRegister ? (
-              <Link href="/patients/new" className={buttonVariants({ size: "md" })}>
+              <Link href={registerHref} className={buttonVariants({ size: "md" })}>
                 <UserPlus size={14} strokeWidth={2} aria-hidden />
                 Register Patient
               </Link>

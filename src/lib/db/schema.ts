@@ -57,6 +57,37 @@ export const patientConsent = pgTable("patient_consent", {
   recordedBy: integer("recorded_by").references(() => appUser.id),
 });
 
+/**
+ * The patient's Aadhaar number (owner decisions, 24 Nov 2026; migration 0031).
+ * Additive: a side table, so `patient` keeps its shape. At most one row per
+ * patient, written only when a number is recorded (registration, or Edit
+ * Details for an existing patient); a patient with no row has no Aadhaar on
+ * record. The number itself is never stored in clear: AES-256-GCM ciphertext
+ * with its random IV and auth tag and the version of the key that sealed it
+ * (@/lib/aadhaar-crypto), the last four digits for the masked display
+ * (XXXX XXXX 1234), and a keyed HMAC-SHA256 of the normalised number, unique,
+ * for the duplicate check. CHECKs live in the SQL file.
+ */
+export const patientIdentity = pgTable("patient_identity", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id")
+    .notNull()
+    .unique()
+    .references(() => patient.id),
+  aadhaarCiphertext: text("aadhaar_ciphertext").notNull(),
+  aadhaarIv: text("aadhaar_iv").notNull(),
+  aadhaarTag: text("aadhaar_tag").notNull(),
+  keyVersion: integer("key_version").notNull(),
+  aadhaarLast4: text("aadhaar_last4").notNull(),
+  aadhaarHmac: text("aadhaar_hmac").notNull().unique(),
+  recordedBy: integer("recorded_by")
+    .notNull()
+    .references(() => appUser.id),
+  recordedAt: ts("recorded_at").notNull(),
+  updatedBy: integer("updated_by").references(() => appUser.id),
+  updatedAt: ts("updated_at"),
+});
+
 export const encounter = pgTable("encounter", {
   id: serial("id").primaryKey(),
   patientId: integer("patient_id")

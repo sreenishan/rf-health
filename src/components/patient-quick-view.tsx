@@ -27,6 +27,8 @@ type Summary = {
     age: number;
     sex: string;
     phone: string;
+    /** The masked Aadhaar number (XXXX XXXX 1234), null for none on record; absent from an older server. */
+    aadhaar?: string | null;
     /** Left out for a role not shown the clinical flags (the billing desk; CLINICAL_FLAG_ROLES). */
     bloodGroup?: string | null;
     allergies?: string | null;
@@ -197,6 +199,11 @@ export function PatientQuickView({ role }: { role: string }) {
                   <Phone size={13} strokeWidth={1.75} aria-hidden className="text-ink-3" />
                   {p.phone}
                 </p>
+                {p.aadhaar !== undefined && (
+                  <p data-aadhaar-status className="mt-[4px] text-[13px] text-ink-2 tnum">
+                    {p.aadhaar ? `Aadhaar: ${p.aadhaar}` : "Aadhaar: not recorded"}
+                  </p>
+                )}
                 {data.location && (
                   <p
                     className={cn(

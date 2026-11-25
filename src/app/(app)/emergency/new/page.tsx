@@ -63,6 +63,13 @@ const PAYER_TYPE_LABEL: Record<string, string> = {
   corporate: "Corporate",
 };
 
+/**
+ * The casualty quick registration: the ordinary Register Patient form, which
+ * here lets the Aadhaar number wait (emergency care is never held up for it,
+ * owner 24 Nov 2026) and returns to this intake with the new patient chosen.
+ */
+const CASUALTY_REGISTER = "/patients/new?casualty=1";
+
 export default async function CasualtyIntakePage({
   searchParams,
 }: {
@@ -161,6 +168,7 @@ export default async function CasualtyIntakePage({
           q={q}
           note="· identify the arrival before triaging"
           canRegister={canRegister}
+          registerHref={CASUALTY_REGISTER}
         />
       ) : (
         <form action={registerCasualtyArrival}>
@@ -173,6 +181,7 @@ export default async function CasualtyIntakePage({
             q={q}
             selected={selectedPatient}
             canRegister={canRegister}
+          registerHref={CASUALTY_REGISTER}
           />
 
           {/* An inpatient right now: warned, not refused (owner roadmap P0-13). */}

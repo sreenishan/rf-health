@@ -290,10 +290,15 @@ test.describe("casualty intake", () => {
 
     const picker = read("src/components/scheduling-ui.tsx");
     expect(picker).toContain('export const ASK_FRONT_DESK = "Ask the front desk to register the patient.";');
-    expect(picker).toMatch(/canRegister \? \(\s*<Link href="\/patients\/new"/);
+    // The link goes to registerHref: Register Patient by default; the casualty
+    // intake passes its own quick registration (Aadhaar optional there).
+    expect(picker).toContain('registerHref = "/patients/new",');
+    expect(picker).toMatch(/canRegister \? \(\s*<Link href=\{registerHref\}/);
     // (Book Appointment, the picker's other page, was retired with patient appointments: feedback Step 2.)
     for (const page of ["src/app/(app)/emergency/new/page.tsx"]) {
       expect(read(page), page).toContain('const canRegister = canAccess(user.role, "/patients/new");');
+      expect(read(page), page).toContain('const CASUALTY_REGISTER = "/patients/new?casualty=1";');
+      expect(read(page).match(/registerHref=\{CASUALTY_REGISTER\}/g), page).toHaveLength(2);
     }
   });
 
@@ -301,12 +306,13 @@ test.describe("casualty intake", () => {
     const source = read("src/components/scheduling-ui.tsx");
     const picker = source.slice(source.indexOf("export async function PatientPicker("));
     // While the search lists patients: in the panel header.
-    expect(picker).toMatch(/canRegister && results\.length > 0 && \(\s*<Link href="\/patients\/new"/);
+    expect(picker).toMatch(/canRegister && results\.length > 0 && \(\s*<Link href=\{registerHref\}/);
     // When it finds nobody: the empty state's action (the CD-1 branch above).
     expect(picker).toMatch(/results\.length === 0 \?/);
-    expect(picker).toMatch(/canRegister \? \(\s*<Link href="\/patients\/new"/);
+    expect(picker).toMatch(/canRegister \? \(\s*<Link href=\{registerHref\}/);
     // No other way to the form from the picker: a nurse is never offered it.
-    expect(picker.match(/href="\/patients\/new"/g)).toHaveLength(2);
+    expect(picker.match(/href=\{registerHref\}/g)).toHaveLength(2);
+    expect(picker).not.toMatch(/href="\/patients\/new/);
   });
 
   test("a refused arrival carries its complaint in a short-lived http-only cookie, never in a URL (D-21)", () => {

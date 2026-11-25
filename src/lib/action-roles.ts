@@ -158,6 +158,10 @@ export const ACTION_ROLES = {
   registerPatient: ["front_desk"],
   bookOpdVisit: ["front_desk"],
   updatePatient: ["front_desk"],
+  // aadhaar.ts (owner decisions, 24 Nov 2026): the full Aadhaar number is
+  // shown to the administrator alone, on an explicit request that is audited.
+  // Every other role sees it masked (XXXX XXXX 1234) and cannot reveal it.
+  revealAadhaar: ["admin"],
   // pharmacy.ts
   dispenseLine: ["pharmacy"],
   mapPrescriptionDrug: ["pharmacy"],

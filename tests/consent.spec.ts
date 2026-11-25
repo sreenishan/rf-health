@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { testAadhaar } from "./support/aadhaar";
 import { pickProfile } from "./support/ui";
 
 /**
@@ -47,6 +48,8 @@ async function fillRegistration(page: Page) {
   await form.locator('select[name="sex"]').selectOption({ label: PATIENT.sex });
   await form.locator('input[name="phone"]').fill(PATIENT.phone);
   await form.locator('textarea[name="address"]').fill(PATIENT.address);
+  // Required, and unique across patients: a fresh number for every form.
+  await form.locator('input[name="aadhaar"]').fill(testAadhaar());
 }
 
 test("registration without the consent box is refused and creates no patient", async ({ page }) => {

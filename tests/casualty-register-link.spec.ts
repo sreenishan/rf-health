@@ -34,7 +34,7 @@ async function searchNobody(page: Page, path: string) {
 test("a nurse searching casualty intake for an unregistered arrival is told to ask the front desk, with no link to registration", async ({ page }) => {
   await signInAs(page, "nurse");
   await searchNobody(page, "/emergency/new");
-  await expect(page.locator('a[href="/patients/new"]')).toHaveCount(0);
+  await expect(page.locator('a[href^="/patients/new"]')).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Register Patient" })).toHaveCount(0);
   await expect(page.getByText(HINT, { exact: true })).toBeVisible();
   // The search itself is still there to try again.
@@ -48,7 +48,8 @@ test("the front desk is offered Register Patient on casualty intake, and it open
       await searchNobody(page, path);
       const link = page.getByRole("main").getByRole("link", { name: "Register Patient" });
       await expect(link).toHaveCount(1);
-      await expect(link).toHaveAttribute("href", "/patients/new");
+      // Casualty intake's own link: the saved patient comes back to the arrival form.
+      await expect(link).toHaveAttribute("href", "/patients/new?casualty=1");
       await expect(page.getByText(HINT, { exact: true })).toHaveCount(0);
     });
   }
@@ -74,7 +75,8 @@ test("D-46: with patients listed, the front desk is still offered Register Patie
       await expect(picker.getByRole("link", { name: "Register Patient" })).toHaveCount(1);
       const link = page.getByRole("main").getByRole("link", { name: "Register Patient" });
       await expect(link).toHaveCount(1);
-      await expect(link).toHaveAttribute("href", "/patients/new");
+      // Casualty intake's own link: the saved patient comes back to the arrival form.
+      await expect(link).toHaveAttribute("href", "/patients/new?casualty=1");
     });
   }
   await page.getByRole("main").getByRole("link", { name: "Register Patient" }).click();
@@ -85,6 +87,6 @@ test("D-46: with patients listed, the front desk is still offered Register Patie
 test("D-46: with patients listed, a nurse on casualty intake is still never offered registration", async ({ page }) => {
   await signInAs(page, "nurse");
   await pickerWithMatches(page, "/emergency/new");
-  await expect(page.locator('a[href="/patients/new"]')).toHaveCount(0);
+  await expect(page.locator('a[href^="/patients/new"]')).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Register Patient" })).toHaveCount(0);
 });

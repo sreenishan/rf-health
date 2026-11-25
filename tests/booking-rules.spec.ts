@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { testAadhaar } from "./support/aadhaar";
 import { fillField, loginAs, rowFor, selectField } from "./support/ui";
 
 /**
@@ -59,10 +60,15 @@ async function register(page: Page, p: (typeof PATIENTS)[number]): Promise<Regis
   await selectField(form, /^Sex/, p.sex);
   await fillField(form, /^Mobile Number/, p.phone);
   await fillField(form, /^Address/, p.address);
+  // Required, and unique across patients: a fresh number per registration.
+  const aadhaar = testAadhaar();
+  await fillField(form, /^Aadhaar Number/, aadhaar);
   await form.getByRole("checkbox", { name: /I confirm that the patient has provided consent/ }).check();
   await page.getByRole("button", { name: "Register Patient" }).click();
   await page.waitForURL(/\/patients\/(\d+$|new\?duplicate=\d+)/);
   if (page.url().includes("duplicate=")) {
+    // The warning brings the form back without the Aadhaar number: type it again.
+    await fillField(form, /^Aadhaar Number/, aadhaar);
     await page.getByRole("button", { name: "Register as a new patient" }).click();
   }
   await page.waitForURL(/\/patients\/\d+$/);
