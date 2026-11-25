@@ -220,6 +220,8 @@ test("the red arrival raises a casualty alert for the doctor and the nurse; the 
 test("the administrator's dashboard counts the red case waiting", async ({ page }) => {
   expect(red, "the red arrival registered by the first test").toBeTruthy();
   await signInAs(page, "admin");
+  // The Right now figure cards are on the dashboard's Analytics tab (#54); the strip is on both.
+  await page.goto("/dashboard?tab=analytics");
   await expect(page.locator('[data-figure="casualty-waiting"]')).toContainText(/[1-9]\d* red/);
   await expect(page.getByText(/[1-9]\d* red (case|cases) waiting in Casualty/).first()).toBeVisible();
   const alerts = await alertsFor(page);
