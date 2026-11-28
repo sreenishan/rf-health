@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { Building2, FileHeart, ShieldCheck, Users } from "lucide-react";
 import { BrandMark } from "./login-card";
 
@@ -13,10 +12,10 @@ const FEATURES = [
  * The sign-in page's left panel (lg and up): RF Health's brand, drawn in
  * code. A deep navy ground with a slow-moving blue light, a faint network of
  * nodes, the product name, the headline and promise, four feature tiles, and
- * an illustrated hospital at the foot that blends into the ground. A curved
+ * a photograph of the hospital at the foot that blends into the ground. A curved
  * edge on the right melts into the light sign-in side. Nothing in it is
  * interactive but the RAPDFLY link; motion stops under prefers-reduced-motion.
- * Short windows shed the illustration first, then the feature tiles, so the
+ * Short windows shed the photograph first, then the feature tiles, so the
  * panel never scrolls.
  */
 export function BrandVisual() {
@@ -24,7 +23,7 @@ export function BrandVisual() {
     <aside aria-label="RF Health" className="login-hero login-hero-edge relative z-10 -mr-[6px] hidden h-full min-h-0 flex-col overflow-hidden text-white lg:flex">
       <div aria-hidden className="login-hero-light" />
       <NetworkField />
-      <HospitalScene />
+      <HospitalPhoto />
       <CurvedEdge />
 
       <div className="login-rise relative z-10 flex h-full min-h-0 flex-col pl-[clamp(40px,4.5vw,96px)] pr-[clamp(48px,5vw,110px)] pt-[44px] pb-[32px] h-760:pt-[28px] h-760:pb-[20px]">
@@ -145,131 +144,27 @@ function NetworkField() {
 }
 
 /**
- * The hospital: a modern multi-wing building at dusk, lit windows, a glowing
- * cross, trees and a lit forecourt, with a flowing data line above it. Pure
- * SVG in the panel's blues; it fades into the ground at the top.
+ * The hospital: a photograph of RF Multi Speciality Hospital (owner supplied,
+ * 28 Nov 2026), filling the foot of the panel and fading into the navy above
+ * it, so the brand, headline and tiles stay on the plain ground. A soft shade
+ * at the very bottom keeps the footer line legible over the forecourt.
+ * Decorative (the panel is labelled RF Health); hidden on short windows with
+ * the scene rule in login.css.
  */
-function HospitalScene() {
-  const windows = (x0: number, y0: number, cols: number, rows: number, w: number, h: number, gx: number, gy: number, seed: number) => {
-    const out: ReactNode[] = [];
-    for (let r = 0; r < rows; r++)
-      for (let c = 0; c < cols; c++) {
-        const lit = (r * 7 + c * 3 + seed) % 5 !== 0;
-        out.push(
-          <rect
-            key={`${x0}-${r}-${c}`}
-            x={x0 + c * (w + gx)}
-            y={y0 + r * (h + gy)}
-            width={w}
-            height={h}
-            rx="1"
-            fill={lit ? "url(#lh-window)" : "rgb(40 70 120 / 0.55)"}
-          />
-        );
-      }
-    return out;
-  };
+function HospitalPhoto() {
   return (
-    <svg
-      aria-hidden
-      focusable="false"
-      viewBox="0 0 900 420"
-      preserveAspectRatio="xMidYMax slice"
-      className="login-scene pointer-events-none absolute inset-x-0 bottom-[64px] h-[clamp(180px,34vh,460px)] w-full"
-    >
-      <defs>
-        <linearGradient id="lh-window" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#d9efff" />
-          <stop offset="100%" stopColor="#7cc2ff" />
-        </linearGradient>
-        <linearGradient id="lh-wall" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#3b5f99" />
-          <stop offset="100%" stopColor="#1a2f5c" />
-        </linearGradient>
-        <linearGradient id="lh-wall-dark" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#2a4680" />
-          <stop offset="100%" stopColor="#13234a" />
-        </linearGradient>
-        <linearGradient id="lh-glass" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#9fd4ff" stopOpacity="0.9" />
-          <stop offset="100%" stopColor="#3f7fd0" stopOpacity="0.8" />
-        </linearGradient>
-        <radialGradient id="lh-glow" cx="50%" cy="100%" r="60%">
-          <stop offset="0%" stopColor="#4aa8ff" stopOpacity="0.45" />
-          <stop offset="100%" stopColor="#4aa8ff" stopOpacity="0" />
-        </radialGradient>
-        <radialGradient id="lh-cross-glow" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#8fdcff" stopOpacity="0.9" />
-          <stop offset="100%" stopColor="#8fdcff" stopOpacity="0" />
-        </radialGradient>
-        <linearGradient id="lh-fade" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#fff" stopOpacity="0" />
-          <stop offset="22%" stopColor="#fff" stopOpacity="1" />
-        </linearGradient>
-        <mask id="lh-mask">
-          <rect width="900" height="420" fill="url(#lh-fade)" />
-        </mask>
-      </defs>
-
-      <g mask="url(#lh-mask)">
-        <ellipse cx="470" cy="420" rx="520" ry="150" fill="url(#lh-glow)" />
-
-        {/* Data line flowing over the roofs. */}
-        <path
-          className="login-dataline"
-          d="M0 120 C120 70 220 150 340 110 S560 40 680 95 S840 150 900 110"
-          fill="none"
-          stroke="#6cc6ff"
-          strokeOpacity="0.55"
-          strokeWidth="1.5"
-        />
-        <circle cx="340" cy="110" r="3" fill="#bfe8ff" className="login-node" />
-        <circle cx="680" cy="95" r="3" fill="#bfe8ff" className="login-node" style={{ animationDelay: "1.4s" }} />
-
-        {/* Rear wing (left). */}
-        <rect x="150" y="215" width="210" height="150" fill="url(#lh-wall-dark)" />
-        {windows(162, 228, 9, 5, 14, 14, 8, 12, 1)}
-
-        {/* Main tower (centre). */}
-        <rect x="330" y="150" width="250" height="215" fill="url(#lh-wall)" />
-        <rect x="330" y="150" width="250" height="8" fill="#5b82c0" />
-        {windows(346, 172, 10, 7, 14, 16, 8, 10, 2)}
-        {/* Glazed atrium with the entrance. */}
-        <rect x="415" y="250" width="80" height="115" fill="url(#lh-glass)" />
-        <path d="M415 250h80M435 250v115M455 250v115M475 250v115M415 290h80M415 330h80" stroke="#cfeaff" strokeOpacity="0.5" strokeWidth="1" />
-        <rect x="400" y="342" width="110" height="10" fill="#5b82c0" />
-
-        {/* The glowing cross on the tower. */}
-        <circle cx="455" cy="200" r="34" fill="url(#lh-cross-glow)" className="login-cross-glow" />
-        <path d="M447 182h16v10h10v16h-10v10h-16v-10h-10v-16h10z" fill="#e8f7ff" />
-
-        {/* Right wing, stepped. */}
-        <rect x="580" y="190" width="200" height="175" fill="url(#lh-wall-dark)" />
-        <rect x="580" y="190" width="200" height="6" fill="#4a6fae" />
-        {windows(594, 208, 8, 6, 14, 14, 9, 11, 3)}
-        <rect x="780" y="250" width="90" height="115" fill="url(#lh-wall-dark)" opacity="0.85" />
-        {windows(790, 264, 3, 4, 14, 14, 10, 12, 4)}
-
-        {/* Forecourt and road. */}
-        <rect x="0" y="365" width="900" height="55" fill="#0b1a3a" />
-        <path d="M0 392 C250 380 650 380 900 392" stroke="#4aa8ff" strokeOpacity="0.35" strokeWidth="2" fill="none" />
-
-        {/* Trees. */}
-        {[40, 95, 120, 610, 820, 860].map((x, i) => (
-          <g key={x} transform={`translate(${x} ${360 - (i % 2) * 6})`}>
-            <rect x="-2" y="0" width="4" height="12" fill="#0d1f3d" />
-            <ellipse cx="0" cy="-10" rx={16 - (i % 3) * 2} ry={22 - (i % 3) * 3} fill="#0f2a4f" />
-          </g>
-        ))}
-        {/* Street lights. */}
-        {[200, 300, 560, 700].map((x) => (
-          <g key={x}>
-            <rect x={x} y="340" width="2" height="26" fill="#2b4a7a" />
-            <circle cx={x + 1} cy="339" r="2.5" fill="#cdeeff" />
-            <circle cx={x + 1} cy="339" r="9" fill="#8fdcff" opacity="0.2" />
-          </g>
-        ))}
-      </g>
-    </svg>
+    <div aria-hidden className="login-scene pointer-events-none absolute inset-x-0 bottom-0 h-[clamp(240px,50vh,640px)]">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/brand/rf-hospital.webp"
+        alt=""
+        width={1600}
+        height={900}
+        decoding="async"
+        fetchPriority="high"
+        className="h-full w-full object-cover object-[50%_30%] [mask-image:linear-gradient(to_bottom,transparent_0%,black_26%)]"
+      />
+      <div className="absolute inset-x-0 bottom-0 h-[96px] bg-gradient-to-t from-[rgb(6_22_52/0.85)] to-transparent" />
+    </div>
   );
 }
