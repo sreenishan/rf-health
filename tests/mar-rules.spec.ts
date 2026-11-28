@@ -582,9 +582,27 @@ test("marLine: only prescriptions ordered at or after the admission (the OPD con
   expect(marLine({ orderedAt: ist("2026-11-28T11:00") }, stay)).toBe(true);
   expect(marLine({ orderedAt: ist("2026-11-28T11:00:00.001") }, stay)).toBe(true);
   expect(marLine({ orderedAt: ist("2026-12-05T08:00") }, stay)).toBe(true);
-  // The chart's own reading uses the same boundary (gte on ordered_at), and the actions check marLine.
+  // The chart's own reading uses the same rule, and the actions check marLine with the consultation time.
   expect(read("src/lib/mar-data.ts")).toMatch(/gte\(prescription\.orderedAt, adm\.admittedAt\)/);
-  expect(read("src/app/actions/mar.ts")).toMatch(/!marLine\(rx, adm\)/);
+  expect(read("src/lib/mar-data.ts")).toMatch(/\.filter\(\(rx\) => marLine\(rx, stay, consulted\)\)/);
+  expect(read("src/app/actions/mar.ts")).toMatch(/!marLine\(rx, adm, await consultedAt\(tx, adm\.encounterId\)\)/);
+});
+
+test("marLine: a take-home line written in the admission's minute, or before a backdated admission, stays off; rounds do not count", () => {
+  // The admit form types whole minutes: admitted 11:00 while the OPD note was signed at 11:00:40.
+  const stay = { admittedAt: ist("2026-11-28T11:00") };
+  const signed = ist("2026-11-28T11:00:40");
+  expect(marLine({ orderedAt: ist("2026-11-28T11:00:20") }, stay, signed)).toBe(false);
+  expect(marLine({ orderedAt: signed }, stay, signed)).toBe(false);
+  expect(marLine({ orderedAt: ist("2026-11-28T11:00:41") }, stay, signed)).toBe(true);
+  // Backdated to 09:00, the consultation signed at 10:30: the 10:15 take-home line stays off.
+  const backdated = { admittedAt: ist("2026-11-28T09:00") };
+  expect(marLine({ orderedAt: ist("2026-11-28T10:15") }, backdated, ist("2026-11-28T10:30"))).toBe(false);
+  expect(marLine({ orderedAt: ist("2026-11-28T10:45") }, backdated, ist("2026-11-28T10:30"))).toBe(true);
+  // No consultation note (a direct admission): the admission alone bounds it.
+  expect(marLine({ orderedAt: ist("2026-11-28T09:00") }, backdated, null)).toBe(true);
+  // The consultation time is the last note that is not a ward round.
+  expect(read("src/lib/mar-data.ts")).toMatch(/->> '_mode'\) is distinct from 'round'/);
 });
 
 /* ── Who may record and stop ─────────────────────────────────────────────── */

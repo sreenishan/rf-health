@@ -14,7 +14,8 @@
  *    moves no stock (the ward's stock and medicine requests do that, as before).
  *
  * Which medicines: the prescription lines on the stay's encounter ordered at
- * or after the admission (marLine). Lines from the OPD consultation that led
+ * or after the admission and after the OPD consultation was signed
+ * (marLine). Lines from the OPD consultation that led
  * to the admission are the take-home prescription and stay off the chart.
  *
  * Due times run from the order for the duration ("5 days" is 5 x 24 hours
@@ -85,9 +86,16 @@ export function courseDays(duration: string): number | null {
 export type MarLineInput = { orderedAt: Date; frequency: string; duration: string };
 export type MarStay = { admittedAt: Date; dischargedAt: Date | null };
 
-/** On the chart: a line ordered at or after the admission. */
-export function marLine(line: { orderedAt: Date }, stay: { admittedAt: Date }): boolean {
-  return line.orderedAt.getTime() >= stay.admittedAt.getTime();
+/**
+ * On the chart: a line ordered at or after the admission and after the OPD
+ * consultation was signed (`consultedAt`, the visit's last consultation note,
+ * null if it had none). Both bounds count: the admission time is typed in
+ * whole minutes and may be backdated, so a take-home line written a few
+ * seconds before the admission, or before a backdated one, is still off.
+ */
+export function marLine(line: { orderedAt: Date }, stay: { admittedAt: Date }, consultedAt: Date | null = null): boolean {
+  const t = line.orderedAt.getTime();
+  return t >= stay.admittedAt.getTime() && (consultedAt === null || t > consultedAt.getTime());
 }
 
 /** When the course ends by its duration (exclusive), or null. STAT ends with its one dose. */

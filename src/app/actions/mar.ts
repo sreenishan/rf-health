@@ -8,6 +8,7 @@ import { flash } from "@/lib/flash";
 import { authorize } from "@/lib/auth";
 import { alreadySent, alreadySubmitted, claimSubmission, sentOnce, submissionOf } from "@/lib/submission";
 import { checkDose, checkStopReason, istDayKey, lineStatus, marKind, marLine, OUTCOME_LABEL } from "@/lib/mar";
+import { consultedAt } from "@/lib/mar-data";
 import { fmtTime } from "@/lib/utils";
 
 /**
@@ -54,7 +55,7 @@ async function lockLine(tx: Tx, admissionId: number, prescriptionId: number) {
   if (!adm) return "missing" as const;
   if (adm.dischargedAt) return "closed" as const;
   const rx = await tx.select().from(prescription).where(eq(prescription.id, prescriptionId)).then(first);
-  if (!rx || rx.encounterId !== adm.encounterId || !marLine(rx, adm)) return "not_on_chart" as const;
+  if (!rx || rx.encounterId !== adm.encounterId || !marLine(rx, adm, await consultedAt(tx, adm.encounterId))) return "not_on_chart" as const;
   const stop = await tx.select().from(medicationStop).where(eq(medicationStop.prescriptionId, prescriptionId)).then(first);
   return { adm, rx, stop: stop ?? null };
 }

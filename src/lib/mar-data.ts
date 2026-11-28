@@ -1,5 +1,5 @@
-import { and, asc, eq, gte, inArray } from "drizzle-orm";
-import { db, medicationAdministration, medicationStop, prescription } from "@/lib/db";
+import { and, asc, eq, gte, inArray, max, sql } from "drizzle-orm";
+import { clinicalNote, db, medicationAdministration, medicationStop, prescription } from "@/lib/db";
 import type { MedicationAdministration, MedicationStop, Prescription } from "@/lib/db/schema";
 import { recorderNames } from "@/lib/signers";
 import {
@@ -11,6 +11,7 @@ import {
   istDayStart,
   lineStatus,
   marKind,
+  marLine,
   type DoseState,
   type LineStatus,
   type MarKind,
@@ -60,6 +61,19 @@ export function marDay(asked: string | undefined, stay: MarStay, now: Date): str
   return last;
 }
 
+/**
+ * When the visit's OPD consultation was signed: its last consultation note
+ * (ward-round notes, marked `_mode: round`, do not count), or null. Prescription
+ * lines up to then are the take-home prescription and stay off the chart.
+ */
+export async function consultedAt(exec: Pick<typeof db, "select">, encounterId: number): Promise<Date | null> {
+  const row = await exec
+    .select({ at: max(clinicalNote.createdAt) })
+    .from(clinicalNote)
+    .where(and(eq(clinicalNote.encounterId, encounterId), sql`(${clinicalNote.payload} ->> '_mode') is distinct from 'round'`));
+  return row[0]?.at ?? null;
+}
+
 export async function marChart(
   adm: { id: number; admittedAt: Date; dischargedAt: Date | null },
   encounterId: number,
@@ -67,11 +81,14 @@ export async function marChart(
   day: string,
 ): Promise<MarChart> {
   const stay: MarStay = { admittedAt: adm.admittedAt, dischargedAt: adm.dischargedAt };
-  const rxs = await db
-    .select()
-    .from(prescription)
-    .where(and(eq(prescription.encounterId, encounterId), gte(prescription.orderedAt, adm.admittedAt)))
-    .orderBy(asc(prescription.orderedAt), asc(prescription.id));
+  const consulted = await consultedAt(db, encounterId);
+  const rxs = (
+    await db
+      .select()
+      .from(prescription)
+      .where(and(eq(prescription.encounterId, encounterId), gte(prescription.orderedAt, adm.admittedAt)))
+      .orderBy(asc(prescription.orderedAt), asc(prescription.id))
+  ).filter((rx) => marLine(rx, stay, consulted));
   const ids = rxs.map((r) => r.id);
   const stops = ids.length ? await db.select().from(medicationStop).where(inArray(medicationStop.prescriptionId, ids)) : [];
   const records = await db
