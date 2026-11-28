@@ -69,7 +69,7 @@ export async function seedMar(db: Db, now: Date): Promise<void> {
         if (at < now)
           await db.insert(s.medicationAdministration).values({
             prescriptionId: rx.id, admissionId: adm.id, dueAt: null, outcome: "given", administeredAt: at,
-            note: "Given for complaint of pain", recordedBy: nurse.id, recordedAt: new Date(at.getTime() + 4 * MIN),
+            note: null, recordedBy: nurse.id, recordedAt: new Date(at.getTime() + 4 * MIN),
           });
         continue;
       }
