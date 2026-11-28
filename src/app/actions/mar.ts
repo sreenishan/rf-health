@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { db, admission, auditLog, encounter, medicationAdministration, medicationStop, prescription, first } from "@/lib/db";
 import { flash } from "@/lib/flash";
 import { authorize } from "@/lib/auth";
-import { claimSubmission, sentOnce, submissionOf } from "@/lib/submission";
+import { alreadySent, alreadySubmitted, claimSubmission, sentOnce, submissionOf } from "@/lib/submission";
 import { checkDose, checkStopReason, istDayKey, lineStatus, marKind, marLine, OUTCOME_LABEL } from "@/lib/mar";
 import { fmtTime } from "@/lib/utils";
 
@@ -129,7 +129,8 @@ export async function stopMedication(formData: FormData) {
       const found = await lockLine(tx, admissionId, prescriptionId);
       if (typeof found === "string") return { refused: REFUSED[found] };
       const now = new Date();
-      if (found.stop) return { refused: "This medicine has already been stopped." };
+      // The same stop form sent again is "already sent", not a refusal.
+      if (found.stop) return (await alreadySubmitted(sent)) ? { resent: true } : { refused: "This medicine has already been stopped." };
       if (marKind(found.rx.frequency) === "stat") return { refused: "A STAT dose is a single dose and is not stopped." };
       if (lineStatus(found.rx, found.adm, null, now) !== "active")
         return { refused: "This medicine's course has already ended." };
@@ -155,6 +156,7 @@ export async function stopMedication(formData: FormData) {
       return { done: found.rx.drugName, day: istDayKey(now) };
     }),
   );
+  if ("resent" in outcome) await alreadySent(chart);
   if (typeof outcome.refused === "string") await refuse(outcome.refused, chart);
 
   revalidatePath(`/nurse/inpatients/${admissionId}`);

@@ -1,6 +1,6 @@
 import { and, asc, eq, gte, isNull } from "drizzle-orm";
 import * as s from "@/lib/db/schema";
-import { dueTimes, marKind, lineStatus } from "@/lib/mar";
+import { dueTimes, lineEnd, marKind, lineStatus } from "@/lib/mar";
 import type { Db } from "./index";
 
 /**
@@ -65,8 +65,10 @@ export async function seedMar(db: Db, now: Date): Promise<void> {
       }
 
       if (kind === "prn") {
-        const at = new Date(Math.max(rx.orderedAt.getTime() + 2 * HOUR, now.getTime() - 5 * HOUR));
-        if (at < now)
+        // Within the line's course (an ended SOS line gets its dose before its end).
+        const end = lineEnd(rx, stay, null);
+        const at = new Date(Math.min(Math.max(rx.orderedAt.getTime() + 2 * HOUR, now.getTime() - 5 * HOUR), (end?.getTime() ?? Infinity) - HOUR));
+        if (at < now && at > rx.orderedAt)
           await db.insert(s.medicationAdministration).values({
             prescriptionId: rx.id, admissionId: adm.id, dueAt: null, outcome: "given", administeredAt: at,
             note: null, recordedBy: nurse.id, recordedAt: new Date(at.getTime() + 4 * MIN),
@@ -84,7 +86,7 @@ export async function seedMar(db: Db, now: Date): Promise<void> {
           leftOverdue = true;
           continue;
         }
-        const recordedAt = new Date(Math.min(dueAt.getTime() + 20 * MIN, now.getTime() - MIN));
+        const recordedAt = new Date(Math.min(dueAt.getTime() + 25 * MIN, now.getTime() - MIN));
         if (n % 13 === 0)
           rows.push({ prescriptionId: rx.id, admissionId: adm.id, dueAt, outcome: "held" as const, administeredAt: null, reason: "Nil by mouth before a procedure", note: null, recordedBy: nurse.id, recordedAt });
         else if (n % 19 === 0)

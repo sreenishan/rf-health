@@ -391,6 +391,7 @@ export default async function WardChartPage({
         now={now}
         stayOpen={stayOpen}
         firstDay={istDayKey(row.adm.admittedAt)}
+        lastDay={istDayKey(row.adm.dischargedAt ?? now)}
         canRecord={canAct(user.role, "recordDose")}
         canStop={canAct(user.role, "stopMedication")}
       />

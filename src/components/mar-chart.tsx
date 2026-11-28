@@ -77,6 +77,7 @@ export function MarChart({
   now,
   stayOpen,
   firstDay,
+  lastDay,
   canRecord,
   canStop,
 }: {
@@ -87,13 +88,14 @@ export function MarChart({
   stayOpen: boolean;
   /** The stay's first IST day (the admission's). */
   firstDay: string;
+  /** The stay's last IST day: today while it is open, else the discharge day. */
+  lastDay: string;
   canRecord: boolean;
   canStop: boolean;
 }) {
   const today = istDayKey(now);
   const prev = shiftDayKey(chart.day, -1);
   const next = shiftDayKey(chart.day, 1);
-  const lastDay = stayOpen ? today : null;
   const dayHref = (d: string) => `${chartPath}?day=${d}#mar`;
   const records = canRecord && stayOpen;
   const dayStart = istDayStart(chart.day)!;
@@ -115,12 +117,12 @@ export function MarChart({
                 Previous Day
               </Link>
             )}
-            {chart.day !== (lastDay ?? chart.day) && (
-              <Link href={dayHref(today)} className={buttonVariants({ variant: "secondary", size: "sm" })}>
-                Today
+            {chart.day !== lastDay && (
+              <Link href={dayHref(lastDay)} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+                {stayOpen ? "Today" : "Discharge Day"}
               </Link>
             )}
-            {lastDay && chart.day < lastDay && (
+            {chart.day < lastDay && (
               <Link href={dayHref(next)} className={buttonVariants({ variant: "secondary", size: "sm" })}>
                 Next Day
                 <ChevronRight size={12} aria-hidden />
@@ -305,7 +307,9 @@ function MarLine({
                         id={`dose-${rx.id}-${d.dueAt.getTime()}-at`}
                         type="datetime-local"
                         name="administeredAt"
-                        defaultValue={istLocalValue(now)}
+                        // Now for a dose due now; typed by hand for an older one, so a late
+                        // record is never stamped with today's time by default.
+                        defaultValue={d.state === "due" ? istLocalValue(now) : undefined}
                         className="h-[30px] text-label"
                       />
                     </div>

@@ -301,10 +301,13 @@ export function checkDose(
           ? `The time given is too early for this dose (from ${RECORD_EARLY_MIN} minutes before it was due).`
           : "The time given is before the medicine was ordered.",
     };
-  if (!dueAt) {
-    const end = lineEnd(line, stay, stoppedAt);
-    if (end && at.getTime() >= end.getTime()) return { ok: false, error: "This medicine had ended or been stopped by then." };
-  }
+  // Never at or after a stop or the discharge: a dose left unrecorded before a stop is still
+  // recorded, but as given before the stop. A scheduled or STAT dose due within its course may be
+  // given after the course's end (its last dose a little late); a dose when required may not.
+  const end = dueAt
+    ? ([stoppedAt, stay.dischargedAt].filter((d): d is Date => d !== null).sort((x, y) => x.getTime() - y.getTime())[0] ?? null)
+    : lineEnd(line, stay, stoppedAt);
+  if (end && at.getTime() >= end.getTime()) return { ok: false, error: "This medicine had ended or been stopped by then." };
   return { ok: true, value: { dueAt, outcome, administeredAt: at, reason: null, note: note || null } };
 }
 

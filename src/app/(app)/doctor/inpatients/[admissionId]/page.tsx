@@ -615,6 +615,7 @@ export default async function InpatientChartPage({
         now={marNow}
         stayOpen={!discharged}
         firstDay={istDayKey(adm.admittedAt)}
+        lastDay={istDayKey(adm.dischargedAt ?? marNow)}
         canRecord={canAct(user.role, "recordDose")}
         canStop={canAct(user.role, "stopMedication")}
       />

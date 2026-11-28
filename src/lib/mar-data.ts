@@ -94,10 +94,17 @@ export async function marChart(
     const stop = stopOf.get(rx.id) ?? null;
     const stoppedAt = stop?.stoppedAt ?? null;
     const kind = marKind(rx.frequency);
-    const doses = dueTimes(rx, stay, stoppedAt, start, end).map((dueAt) => {
+    const doses: MarDose[] = dueTimes(rx, stay, stoppedAt, start, end).map((dueAt) => {
       const record = scheduled.get(`${rx.id}@${dueAt.getTime()}`) ?? null;
       return { dueAt, record, state: doseState(dueAt, record?.outcome, now) };
     });
+    // A dose recorded ahead of its time (up to an hour early) stays on the chart when the
+    // line is stopped, or the patient discharged, before the time it was due.
+    const listed = new Set(doses.map((d) => d.dueAt.getTime()));
+    for (const r of records)
+      if (r.prescriptionId === rx.id && r.dueAt && r.dueAt >= start && r.dueAt < end && !listed.has(r.dueAt.getTime()))
+        doses.push({ dueAt: r.dueAt, record: r, state: r.outcome });
+    doses.sort((a, b) => a.dueAt.getTime() - b.dueAt.getTime());
     const prnGiven = records.filter(
       (r) => r.prescriptionId === rx.id && !r.dueAt && r.administeredAt && r.administeredAt >= start && r.administeredAt < end,
     );

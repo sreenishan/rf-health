@@ -721,3 +721,18 @@ test("Reset Demo clears both tables before prescription, admission and app_user;
   expect(conventions).toContain("`drizzle/meta/0032_snapshot.json`, describes the schema after 0032");
   expect(conventions).toContain("0032 `medication_administration`, `medication_stop`");
 });
+
+test("checkDose: a scheduled dose left unrecorded before a stop is recorded as given before the stop, never after it (review, 28 Nov 2026)", () => {
+  const stay: MarStay = { admittedAt: ist("2026-11-28T06:00"), dischargedAt: null };
+  const tds = line("1-1-1", ist("2026-11-28T07:00"), "5 days");
+  const stoppedAt = ist("2026-11-28T13:30");
+  const now = ist("2026-11-28T15:00");
+  const at = (administeredAt: string) =>
+    errorOf(checkDose(dose({ dueAt: ist("2026-11-28T08:00").toISOString(), administeredAt }), tds, stay, stoppedAt, now));
+  // The 08:00 dose (before the stop) is still on the chart and recordable ...
+  expect(at("2026-11-28T08:10")).toBe("ok");
+  expect(at("2026-11-28T13:29")).toBe("ok");
+  // ... but not as given at or after the stop.
+  expect(at("2026-11-28T13:30")).toBe("This medicine had ended or been stopped by then.");
+  expect(at("2026-11-28T14:50")).toBe("This medicine had ended or been stopped by then.");
+});
