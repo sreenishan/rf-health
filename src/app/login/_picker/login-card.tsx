@@ -4,14 +4,10 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { RoleChips, type RoleGroup } from "./role-chips";
 import { PasswordInput } from "./password-input";
 
-/** The RF Health logo, used as supplied, on a white tile with a hairline edge. */
+/** The RF Health logo, used as supplied (owner, 28 Nov 2026): its own green rounded tile, so no frame around it. */
 export function BrandMark({ size = 32 }: { size?: number }) {
   return (
-    <span
-      aria-hidden
-      style={{ width: size, height: size }}
-      className="flex shrink-0 items-center justify-center overflow-hidden rounded-[8px] border border-brand-line bg-white"
-    >
+    <span aria-hidden style={{ width: size, height: size }} className="flex shrink-0 items-center justify-center">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/brand/rf-health-mark.png" alt="" width={size} height={size} style={{ width: size, height: size }} />
     </span>
