@@ -288,14 +288,18 @@ export function checkDose(
   const at = parseIstLocal(input.administeredAt);
   if (!at) return { ok: false, error: "Enter the date and time the dose was given." };
   if (at.getTime() > now.getTime() + CLOCK_SKEW_MIN * MIN) return { ok: false, error: "The time given cannot be in the future." };
-  const earliest = dueAt ? Math.max(dueAt.getTime() - RECORD_EARLY_MIN * MIN, stay.admittedAt.getTime()) : line.orderedAt.getTime();
+  // Never before the order (a STAT dose is due at its order), nor more than RECORD_EARLY_MIN before the due time.
+  const earliest = dueAt
+    ? Math.max(dueAt.getTime() - RECORD_EARLY_MIN * MIN, stay.admittedAt.getTime(), line.orderedAt.getTime())
+    : line.orderedAt.getTime();
   // Compared to the minute: the box holds whole minutes, the order its exact time.
   if (at.getTime() < Math.floor(earliest / MIN) * MIN)
     return {
       ok: false,
-      error: dueAt
-        ? `The time given is too early for this dose (from ${RECORD_EARLY_MIN} minutes before it was due).`
-        : "The time given is before the medicine was ordered.",
+      error:
+        dueAt && dueAt.getTime() - RECORD_EARLY_MIN * MIN >= line.orderedAt.getTime()
+          ? `The time given is too early for this dose (from ${RECORD_EARLY_MIN} minutes before it was due).`
+          : "The time given is before the medicine was ordered.",
     };
   if (!dueAt) {
     const end = lineEnd(line, stay, stoppedAt);

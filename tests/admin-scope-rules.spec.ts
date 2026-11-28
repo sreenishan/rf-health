@@ -157,6 +157,11 @@ const MEDICINE_REQUEST_ACTIONS: ActionName[] = [
   "giveFromWardStock",
 ];
 /**
+ * The medication administration record (MAR, owner decisions 28 Nov 2026, migration 0032): nurses and
+ * doctors record doses, only a doctor stops a medicine early. Clinical, so refused to the administrator.
+ */
+const MAR_ACTIONS: ActionName[] = ["recordDose", "stopMedication"];
+/**
  * The administration modules (feedback Step 5, 18 Nov 2026): a module is not a role, so these actions let
  * every login (or, for Payroll, every non-clinical role) through the role check, the administrator included,
  * and then ask hasModule. Payroll never lists a clinical role.
@@ -199,7 +204,7 @@ test("D-09: the administrator is refused exactly the clinical actions, the two b
   expect(DECISION_TABLE).toHaveLength(34);
   expect(
     [...CLINICAL_ACTIONS].sort(),
-    "the decision's 34, the fitness decision and visit closure, the consent actions (OD-2b), the ward round actions (1.4), the Specialty EMR's, the discharge summary's (Step 3) and the medicine requests' (Step 4)"
+    "the decision's 34, the fitness decision and visit closure, the consent actions (OD-2b), the ward round actions (1.4), the Specialty EMR's, the discharge summary's (Step 3), the medicine requests' (Step 4) and the medication chart's (MAR, 0032)"
   ).toEqual(
     [
       ...DECISION_TABLE,
@@ -210,6 +215,7 @@ test("D-09: the administrator is refused exactly the clinical actions, the two b
       ...SPECIALTY_EMR_ACTIONS,
       ...DISCHARGE_SUMMARY_ACTIONS,
       ...MEDICINE_REQUEST_ACTIONS,
+      ...MAR_ACTIONS,
     ].sort()
   );
   expect([...BILL_CORRECTIONS].sort()).toEqual(["reverseBillLine", "voidBill"]);
@@ -224,13 +230,17 @@ test("D-09: the administrator is refused exactly the clinical actions, the two b
       WARD_ROUND_ACTIONS.length +
       SPECIALTY_EMR_ACTIONS.length +
       DISCHARGE_SUMMARY_ACTIONS.length +
-      MEDICINE_REQUEST_ACTIONS.length
+      MEDICINE_REQUEST_ACTIONS.length +
+      MAR_ACTIONS.length
   );
   for (const a of DISCHARGE_SUMMARY_ACTIONS) expect(ACTION_ROLES[a], a).toEqual(["doctor"]);
   expect(ACTION_ROLES.changeVisitSpecialty).toEqual(["doctor"]);
   expect(ACTION_ROLES.recordRefraction).toEqual(["refractionist", "doctor"]);
   expect(ACTION_ROLES.enterRoundNote).toEqual(["nurse"]);
   expect(ACTION_ROLES.confirmRoundNote).toEqual(["doctor"]);
+  // MAR (0032): nurses and doctors record a dose; only a doctor stops a medicine.
+  expect([...ACTION_ROLES.recordDose].sort()).toEqual(["doctor", "nurse"]);
+  expect(ACTION_ROLES.stopMedication).toEqual(["doctor"]);
 
   const all = Object.keys(ACTION_ROLES) as ActionName[];
   const adminOnly = all.filter((a) => (ACTION_ROLES[a] as readonly string[]).includes("admin"));

@@ -231,9 +231,16 @@ test("migration 0031: additive, IF NOT EXISTS, RLS on and the API roles revoked,
   expect(down.split("\n").filter((l) => !l.startsWith("--") && l.trim()).length).toBe(1);
 
   const journal = JSON.parse(read("drizzle/meta/_journal.json")) as { entries: { idx: number; tag: string; when: number }[] };
-  const last = journal.entries[journal.entries.length - 1];
-  expect(last.tag).toBe("0031_patient_identity");
-  expect(last.when).toBeGreaterThan(journal.entries[journal.entries.length - 2].when);
+  // 0031 was the last entry until the medication administration record (MAR, 0032) followed it:
+  // it stays right after 0030, dated after it, and every later entry is dated after it.
+  const tags = journal.entries.map((e) => e.tag);
+  const at = tags.indexOf("0031_patient_identity");
+  expect(at, "0031_patient_identity is in the journal").toBeGreaterThan(0);
+  expect(journal.entries[at].idx).toBe(31);
+  expect(tags[at - 1]).toMatch(/^0030_/);
+  expect(journal.entries[at].when).toBeGreaterThan(journal.entries[at - 1].when);
+  expect(tags[at + 1], "MAR (0032) follows it").toBe("0032_medication_administration");
+  for (const later of journal.entries.slice(at + 1)) expect(later.when, later.tag).toBeGreaterThan(journal.entries[at].when);
 });
 
 test("the full number: the administrator alone may reveal it, and no other role", () => {
