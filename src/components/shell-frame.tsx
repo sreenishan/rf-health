@@ -372,9 +372,9 @@ function SidebarBody({
           {...tip.props(`RF Health home, ${hospital.name}`)}
           className="flex min-w-0 items-center gap-[12px] rounded-control"
         >
-          {/* The RF Health logo is dark green; the white tile keeps it legible
-              on the navy rail without recolouring the mark. */}
-          <span className="flex h-[32px] w-[32px] shrink-0 items-center justify-center overflow-hidden rounded-control bg-white">
+          {/* The RF Health logo (owner supplied, 28 Nov 2026) is its own green
+              rounded tile with a transparent edge, so it sits on the navy rail as is. */}
+          <span className="flex h-[32px] w-[32px] shrink-0 items-center justify-center">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/brand/rf-health-mark.png" alt="" width={32} height={32} className="h-[32px] w-[32px]" />
           </span>
