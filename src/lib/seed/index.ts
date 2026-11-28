@@ -271,6 +271,12 @@ export async function runSeed(db: Db): Promise<void> {
   const { seedPayments } = await import("./payments");
   await seedPayments(db, new Date());
 
+  // The medication chart (MAR, owner decisions 28 Nov 2026): doses recorded
+  // on the stays in hospital, one medicine stopped, one dose left overdue.
+  // After the admissions and their prescriptions.
+  const { seedMar } = await import("./mar");
+  await seedMar(db, new Date());
+
   await seedBedStates(db);
 }
 

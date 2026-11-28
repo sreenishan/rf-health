@@ -62,6 +62,9 @@ import { VOIDED_VISIT_NOTE, reopenedForBilling } from "@/lib/void-reopen";
 import { handoverConsultants, stayMovements } from "@/lib/stay-movements";
 import { ChangeConsultantForm, StayMovementsList } from "@/components/stay-transfers";
 import { parseId } from "@/lib/ids";
+import { MarChart } from "@/components/mar-chart";
+import { marChart, marDay } from "@/lib/mar-data";
+import { istDayKey } from "@/lib/mar";
 
 export const dynamic = "force-dynamic";
 
@@ -82,11 +85,12 @@ export default async function InpatientChartPage({
   searchParams,
 }: {
   params: Promise<{ admissionId: string }>;
-  searchParams: Promise<{ notes?: string }>;
+  searchParams: Promise<{ notes?: string; day?: string }>;
 }) {
   const user = await requirePageAccess();
   const { admissionId } = await params;
-  const filter = wardNotesFilter((await searchParams).notes);
+  const sp = await searchParams;
+  const filter = wardNotesFilter(sp.notes);
   const id = parseId(admissionId);
   if (!id) notFound();
 
@@ -150,6 +154,10 @@ export default async function InpatientChartPage({
 
   const here = `/doctor/inpatients/${id}`;
   const discharged = adm.dischargedAt !== null;
+  // The medication chart (MAR, owner decisions 28 Nov 2026): doctors record doses and stop medicines too.
+  const marNow = new Date();
+  const marStay = { admittedAt: adm.admittedAt, dischargedAt: adm.dischargedAt };
+  const mar = await marChart(adm, enc.id, marNow, marDay(sp.day, marStay, marNow));
   // Orders and prescriptions are taken until the stay ends; the server refuses
   // them on a billed or ended encounter in any case.
   const chartOpen = !discharged && enc.status !== "billed" && !enc.endedAt;
@@ -599,6 +607,17 @@ export default async function InpatientChartPage({
           </Panel>
         </div>
       </div>
+
+      <MarChart
+        chart={mar}
+        admissionId={adm.id}
+        chartPath={here}
+        now={marNow}
+        stayOpen={!discharged}
+        firstDay={istDayKey(adm.admittedAt)}
+        canRecord={canAct(user.role, "recordDose")}
+        canStop={canAct(user.role, "stopMedication")}
+      />
     </>
   );
 }

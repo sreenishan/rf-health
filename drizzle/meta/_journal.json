@@ -225,6 +225,13 @@
       "when": 1795528248219,
       "tag": "0031_patient_identity",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1795864510822,
+      "tag": "0032_medication_administration",
+      "breakpoints": true
     }
   ]
 }

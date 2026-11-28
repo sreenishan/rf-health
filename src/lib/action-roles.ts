@@ -150,6 +150,11 @@ export const ACTION_ROLES = {
   resetDemo: ["admin"],
   // mrd.ts
   codeEncounter: ["mrd"],
+  // mar.ts (medication administration record, owner decisions 28 Nov 2026):
+  // nurses and doctors record doses; only a doctor stops a medicine early.
+  // Clinical, so the administrator is refused both (CLINICAL_ACTIONS).
+  recordDose: ["nurse", "doctor"],
+  stopMedication: ["doctor"],
   // nursing.ts
   recordOpdVitals: ["nurse"],
   addNursingNote: ["nurse"],
@@ -362,6 +367,9 @@ export const CLINICAL_ACTIONS = [
   "issueMedicineRequest",
   "markMedicineRequestNotAvailable",
   "giveFromWardStock",
+  // mar.ts
+  "recordDose",
+  "stopMedication",
   // nursing.ts
   "recordOpdVitals",
   "addWardVitals",
