@@ -57,7 +57,8 @@ import { NAV_BY_ROLE, type Role } from "../src/lib/access";
  */
 
 const REPO = path.resolve(__dirname, "..");
-const read = (p: string) => fs.readFileSync(path.join(REPO, p), "utf8");
+/** A repo file as text, CRLF read as LF, so the line-based checks below hold on a Windows checkout (core.autocrlf=true). */
+const read = (p: string) => fs.readFileSync(path.join(REPO, p), "utf8").replace(/\r\n/g, "\n");
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -625,8 +626,8 @@ test("nurses and doctors record doses; only a doctor stops a medicine; the admin
 
 test("migration 0032: two tables, exactly six named CHECKs and two indexes, RLS on and the API roles revoked, additive", () => {
   const sql = read("drizzle/0032_medication_administration.sql");
-  const header = sql.split("\n").filter((l) => l.startsWith("--")).join("\n");
-  const body = sql.split("\n").filter((l) => !l.startsWith("--")).join("\n");
+  const header = sql.split(/\r?\n/).filter((l) => l.startsWith("--")).join("\n");
+  const body = sql.split(/\r?\n/).filter((l) => !l.startsWith("--")).join("\n");
 
   expect(body.match(/CREATE TABLE IF NOT EXISTS "(\w+)"/g)).toEqual([
     'CREATE TABLE IF NOT EXISTS "medication_administration"',
@@ -684,7 +685,7 @@ test("migration 0032: two tables, exactly six named CHECKs and two indexes, RLS 
 
 test("migration 0032: the rollback drops both tables and nothing else; the journal lists it last; a snapshot after it", () => {
   const down = read("drizzle/rollback/0032_medication_administration.down.sql");
-  const statements = down.split("\n").filter((l) => !l.startsWith("--") && l.trim());
+  const statements = down.split(/\r?\n/).filter((l) => !l.startsWith("--") && l.trim());
   expect(statements).toEqual(['DROP TABLE IF EXISTS "medication_administration";', 'DROP TABLE IF EXISTS "medication_stop";']);
 
   const journal = JSON.parse(read("drizzle/meta/_journal.json")) as { entries: { idx: number; tag: string; when: number; breakpoints: boolean }[] };
