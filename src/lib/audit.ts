@@ -65,6 +65,9 @@ export type AuditEntity =
   // (raised, resubmitted, replacement confirmed or found repairable by the
   // maintenance team, approved, rejected, returned, withdrawn).
   | "department_request"
+  // Maintenance (0033): a plan (created, updated) and a ticket opened from a department request found repairable (reported).
+  | "maintenance_plan"
+  | "maintenance_ticket"
   // Payroll (0029): a salary structure (created, corrected, with every
   // amount), a month of the register (generated, regenerated, finalised,
   // exported) and a line (adjusted, payslip printed). PAYROLL_ENTITIES: shown
@@ -158,7 +161,8 @@ export type AuditAction =
   | "registered_without"
   // Department requests (0033): the maintenance team's check of a replacement.
   | "replace_confirmed"
-  | "repairable";
+  | "repairable"
+  | "reported";
 
 export async function recordAudit(entry: {
   entity: AuditEntity;
@@ -226,6 +230,7 @@ export const ENTITY_LABEL: Record<string, string> = {
   asset: "Asset",
   asset_transfer: "Asset transfer",
   maintenance_plan: "Maintenance plan",
+  maintenance_ticket: "Maintenance ticket",
   leave_type: "Leave type",
   leave_balance: "Leave balance",
   leave_request: "Leave request",
@@ -297,6 +302,7 @@ export const ACTION_LABEL: Record<string, string> = {
   viewed: "Viewed",
   registered_without: "Registered without Aadhaar",
   replace_confirmed: "Replacement confirmed",
+  reported: "Reported",
   repairable: "Found repairable",
 };
 

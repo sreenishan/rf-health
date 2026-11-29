@@ -224,9 +224,9 @@ test("the Departments screen warns where a named head or deputy cannot act, a he
 test("hodRoleOf is exported from @/lib/hod with the shape the department requests use", () => {
   const src = read("src/lib/hod.ts");
   expect(src).toContain('import "server-only";');
-  expect(src).toMatch(
-    /export async function hodRoleOf\(userId: number\): Promise<\{ departmentId: number; departmentName: string; role: HodRole \}\[\]>/
-  );
+  // The shape is named HodAssignment (merged with the department requests, 29 Nov 2026).
+  expect(src).toContain("export type HodAssignment = { departmentId: number; departmentName: string; role: HodRole };");
+  expect(src).toContain("export async function hodRoleOf(userId: number): Promise<HodAssignment[]>");
   expect(src).toContain("return hodRolesOf(person, named);");
   expect(read("src/lib/hod-rules.ts")).toContain('export type HodRole = "head" | "deputy";');
 });
