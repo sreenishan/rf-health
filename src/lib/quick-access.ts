@@ -28,6 +28,7 @@ export const QUICK_ACCESS_NOTE: Record<string, string> = {
   "/doctor": "Today's consultations",
   "/doctor/dashboard": "Your day at a glance",
   "/doctor/inpatients": "Admitted patients and charts",
+  "/doctor/ai-assist": "Preview of AI features, sample data",
   "/emergency": "Casualty board and triage",
   "/follow-ups": "Reviews due and overdue",
   "/insurance": "Pre-authorisations",
