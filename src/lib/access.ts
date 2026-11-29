@@ -204,6 +204,9 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
     // holds which module, in one read-only matrix. The administrator's only.
     { href: "/roles-permissions", label: "Roles & Permissions", icon: "ShieldCheck" },
     { href: "/audit", label: "Audit Log", icon: "History" },
+    // Background Jobs (jobs lane, 30 Nov 2026): each scheduled job, its last
+    // run and the alerts it raised. Read only; the administrator's only.
+    { href: "/background-jobs", label: "Background Jobs", icon: "Timer" },
     // Consents dashboard (Phase 8, B6): read and filter; each row action checks its own roles.
     { href: "/consents", label: "Consents", icon: "FileSignature" },
   ],

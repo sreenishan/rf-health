@@ -265,6 +265,8 @@ const MAIN_NAV: Record<string, [string, string, string][]> = {
     ["/all-department-requests","All Dept Requests","PackageSearch"],
     ["/roles-permissions","Roles & Permissions","ShieldCheck"],
     ["/audit","Audit Log","History"],
+    // Background Jobs (jobs lane, 30 Nov 2026): the administrator's read-only list of scheduled jobs.
+    ["/background-jobs","Background Jobs","Timer"],
     ["/consents","Consents","FileSignature"],
   ],
 };

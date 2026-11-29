@@ -641,7 +641,7 @@ test("every page route x every role and signed out: what the role may open rende
 test("every API route x every role and signed out, every method", async ({ browser }) => {
   await discoverIds(browser);
   // The expectations below are per route: a new endpoint must be added here.
-  expect(apiRoutes(), "the API routes").toEqual(["/api/alerts", "/api/cron/reset-demo", "/api/patients/[id]/summary", "/api/search"]);
+  expect(apiRoutes(), "the API routes").toEqual(["/api/alerts", "/api/cron/jobs/[job]", "/api/cron/reset-demo", "/api/patients/[id]/summary", "/api/search"]);
   const patientId = ids.get("/patients/[id]")!.path.split("/")[2];
   expect(ids.get("/patients/[id]")!.real, "a patient on record").toBe(true);
 
@@ -709,6 +709,22 @@ test("every API route x every role and signed out, every method", async ({ brows
       const res = await send(r, "/api/cron/reset-demo", { method, headers: { Origin: new URL(baseURL()).origin }, data: method === "HEAD" ? undefined : "{}" });
       check(`${s} ${method} /api/cron/reset-demo`, res.status() === 405, String(res.status()));
       await res.dispose();
+    }
+
+    // The background jobs (jobs lane): no session opens a job either, a known
+    // name or not; without the bearer it is 401 and carries nothing; HEAD never runs one.
+    for (const job of ["overdue-doses", "nightly-backup", "no-such-job"]) {
+      for (const auth of [undefined, "Bearer guess"]) {
+        const res = await send(r, `/api/cron/jobs/${job}`, auth ? { headers: { Authorization: auth } } : {});
+        const body = await res.text();
+        check(`${s} GET /api/cron/jobs/${job} (${auth ? "a wrong bearer" : "no bearer"})`, res.status() === 401 && !/RFH\/|\d{10}|"ok"/.test(body), `${res.status()} ${body.slice(0, 80)}`);
+        await res.dispose();
+      }
+      for (const method of ["POST", "HEAD"]) {
+        const res = await send(r, `/api/cron/jobs/${job}`, { method, headers: { Origin: new URL(baseURL()).origin }, data: method === "HEAD" ? undefined : "{}" });
+        check(`${s} ${method} /api/cron/jobs/${job}`, res.status() === 405, String(res.status()));
+        await res.dispose();
+      }
     }
 
     // No route takes a write; HEAD answers as GET does; OPTIONS lists methods only.
