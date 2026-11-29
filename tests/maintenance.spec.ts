@@ -86,8 +86,10 @@ test("a nurse reports a fault on her department's equipment, once", async ({ pag
   await expect(mine.locator("tr[data-ticket]").filter({ hasText: "Same fault again." })).toHaveCount(0);
 
   // The module is the maintenance team's: the nurse is turned away.
+  // The shell shows the refusal in place (the address stays), as access-matrix reads it.
   await page.goto("/maintenance");
-  await expect(page).toHaveURL(/\/no-access/);
+  await expect(page.getByRole("heading", { name: "No access to this screen" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Maintenance", exact: true })).toHaveCount(0);
 });
 
 test("the maintenance login starts the job and resolves it with a cost; the asset follows", async ({ page }) => {
