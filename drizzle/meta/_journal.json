@@ -246,6 +246,13 @@
       "when": 1795986977777,
       "tag": "0034_background_jobs",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1795990463729,
+      "tag": "0035_ai_assistants",
+      "breakpoints": true
     }
   ]
 }

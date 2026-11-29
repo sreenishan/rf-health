@@ -12,6 +12,8 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { Input } from "@/components/ui/field";
 import { RailList, RailRow } from "@/components/ui/rail-list";
 import { codeEncounter } from "@/app/actions/mrd";
+import { aiOffered } from "@/lib/ai/server";
+import { AiIcdForCoder } from "@/components/ai-assist";
 import { getCodingContext, icdCodesByIds, noteExcerpts, searchIcd, type NoteExcerpt } from "../_lib/data";
 import { DiagnosisTypeBadge, IcdCodeLine, CaseSheetList } from "../_lib/ui";
 import {
@@ -88,6 +90,9 @@ export default async function CodeEncounterPage({
   );
   const choices = choiceList(results, chosen, selection);
 
+  // The AI coding helper (drafts only): suggestions from the master that tick a code below; the coder saves.
+  const aiCodes = coding && (await aiOffered(user.role, "icd_coding"));
+
   // What the coder codes from: above the search while coding (UI-20), after the codes on a coded case.
   const source = excerpts.length > 0 && <SourceNotes excerpts={excerpts} />;
 
@@ -144,6 +149,7 @@ export default async function CodeEncounterPage({
           ) : (
             <>
               {source}
+              {aiCodes && <AiIcdForCoder encounterId={ctx.encounter.id} baseHref={`/mrd/${ctx.encounter.id}`} formId={CODING_FORM} />}
               <Panel title="Search the ICD-10 Master">
                 <form method="get" className="flex gap-[8px]">
                   <Input

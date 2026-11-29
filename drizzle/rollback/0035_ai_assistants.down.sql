@@ -1,0 +1,30 @@
+-- Rollback for drizzle/0035_ai_assistants.sql. RUN BY HAND ONLY (psql or the
+-- Supabase SQL editor), after a backup, and only together with a deploy of
+-- code that predates 0035: Reset Demo (WIPE_ORDER) truncates these tables, so
+-- code from 0035 on fails against a database without them (Reset Demo's
+-- TRUNCATE fails outright; the AI assistants treat the tables as absent and
+-- stay off, and Masters > AI Assistants says the migration is not applied).
+-- The migrator never runs this file (it reads only the migrations listed in
+-- drizzle/meta/_journal.json).
+--
+-- DATA LOSS:
+--   * ai_suggestion: the audit log of every AI request (who asked, which
+--     assistant, provider and model, the de-identified answer, and what the
+--     clinician did with it). It cannot be rebuilt.
+--   * ai_setting: the administrator's online-AI patient data consent (and who
+--     last changed it, when). After a later re-apply it reads as "not
+--     allowed" until the administrator saves it again; the security event
+--     that recorded each change stays in the security log.
+--   No other table, column or row is touched. Nothing an assistant drafted
+--   was saved by it, so the clinical record is unchanged.
+-- Take `npm run db:backup` (or db:backup:prod) first.
+--
+-- The history row (drizzle.__drizzle_migrations, created_at = 0035's "when"
+-- in drizzle/meta/_journal.json):
+--   * If 0035 is the newest applied migration, delete that row:
+--       DELETE FROM drizzle.__drizzle_migrations WHERE created_at = <that "when">;
+--     `npm run db:migrate` then applies 0035 again with a later deploy.
+--   * If any later migration is applied, deleting the row does NOT bring 0035
+--     back: roll back the later migrations first.
+DROP TABLE IF EXISTS "ai_suggestion";
+DROP TABLE IF EXISTS "ai_setting";

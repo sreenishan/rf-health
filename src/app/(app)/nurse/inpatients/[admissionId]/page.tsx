@@ -28,6 +28,8 @@ import { Field, FieldGrid, Select, Textarea } from "@/components/ui/field";
 import { PatientHeader } from "@/components/patient-header";
 import { BackLink } from "@/components/back-link";
 import { addNursingNote, addWardVitals } from "@/app/actions/nursing";
+import { aiOffered } from "@/lib/ai/server";
+import { AiTidyNote } from "@/components/ai-assist";
 import { enterRoundNote } from "@/app/actions/clinical";
 import { NoImplicitSubmit } from "@/components/no-implicit-submit";
 import { TemplateForm } from "@/components/template-form";
@@ -170,6 +172,8 @@ export default async function WardChartPage({
   // Notes and vitals are the nurses' to chart; anyone else (the administrator,
   // D-09) reads the chart with no form on it.
   const charts = canAct(user.role, "addNursingNote");
+  // AI tidy-up of the observation being typed (drafts only; replaced on a click, saved with Save Note).
+  const aiTidy = charts && (await aiOffered(user.role, "note_tidy"));
   const takesVitals = canAct(user.role, "addWardVitals");
   // A ward round note on a doctor's behalf (1.4): the nurses', on an open stay.
   const entersRound = stayOpen && canAct(user.role, "enterRoundNote");
@@ -334,6 +338,7 @@ export default async function WardChartPage({
                       </Field>
                     </FieldGrid>
                   </div>
+                  {aiTidy && <AiTidyNote encounterId={row.enc.id} names={["note"]} />}
                   <NoteActionBar
                     sticky={false}
                     note={

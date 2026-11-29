@@ -293,6 +293,23 @@ export const ACTION_ROLES = {
   addPayrollAdjustment: PAYROLL_LOGINS,
   finalisePayrollMonth: PAYROLL_LOGINS,
   recordPayslipPrinted: PAYROLL_LOGINS,
+  // ai.ts (AI assistants lane, draft for owner review). Each assistant is a
+  // server action that returns a DRAFT; nothing is saved into the record by
+  // it (the clinician puts the draft into the screen's own form and saves it
+  // there). Clinical drafting, so every assistant is refused to the
+  // administrator (AI_ASSIST_ACTIONS, ADMIN_REFUSED). recordAiOutcome logs
+  // what the asker did with their own suggestion. saveAiSettings: the
+  // administrator's consent that de-identified patient data may leave the
+  // hospital for the online model.
+  aiDraftDischargeSummary: ["doctor"],
+  aiSuggestIcdCodes: ["doctor", "mrd"],
+  aiTidyNote: ["doctor", "nurse"],
+  aiSuggestTriage: ["nurse"],
+  aiExplainInteractions: ["doctor", "pharmacy"],
+  aiExplainLabReport: ["doctor", "lab"],
+  aiReviewClaimPack: ["insurance"],
+  recordAiOutcome: ["doctor", "nurse", "mrd", "pharmacy", "lab", "insurance"],
+  saveAiSettings: ["admin"],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type ActionName = keyof typeof ACTION_ROLES;
@@ -422,6 +439,22 @@ export const MONEY_ACTIONS = [
 ] as const satisfies readonly ActionName[];
 
 /**
+ * The AI assistants that read patient data (AI assistants lane): refused to
+ * the administrator, as clinical drafting is clinical work (D-09). The
+ * administrator keeps saveAiSettings, its own.
+ */
+export const AI_ASSIST_ACTIONS = [
+  "aiDraftDischargeSummary",
+  "aiSuggestIcdCodes",
+  "aiTidyNote",
+  "aiSuggestTriage",
+  "aiExplainInteractions",
+  "aiExplainLabReport",
+  "aiReviewClaimPack",
+  "recordAiOutcome",
+] as const satisfies readonly ActionName[];
+
+/**
  * The actions the administrator is refused: the one list. Each of these
  * actions names itself to the role check (`await authorize(["doctor"],
  * "addPrescription")`), which refuses the administrator as it refuses any
@@ -431,7 +464,7 @@ export const MONEY_ACTIONS = [
  * opens (clinical ones read-only), the masters, users, audit and reports, and
  * every other action. No break-glass.
  */
-export const ADMIN_REFUSED: ReadonlySet<ActionName> = new Set<ActionName>([...CLINICAL_ACTIONS, ...BILL_CORRECTIONS, ...MONEY_ACTIONS]);
+export const ADMIN_REFUSED: ReadonlySet<ActionName> = new Set<ActionName>([...CLINICAL_ACTIONS, ...BILL_CORRECTIONS, ...MONEY_ACTIONS, ...AI_ASSIST_ACTIONS]);
 
 /** May this role run this server action? The administrator may, except the ADMIN_REFUSED actions. */
 export function canAct(role: string | null | undefined, action: ActionName): boolean {

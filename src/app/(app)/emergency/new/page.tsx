@@ -18,6 +18,8 @@ import { EmptyState, PageHeader, Panel } from "@/components/ui/panel";
 import { InpatientNotice } from "@/components/inpatient-notice";
 import { FormFooter, PatientPicker } from "@/components/scheduling-ui";
 import { canAccess, requirePageAccess } from "@/lib/auth";
+import { aiOffered } from "@/lib/ai/server";
+import { AiTriage } from "@/components/ai-assist";
 import { readCasualtyComplaint } from "@/lib/casualty-draft";
 import { parseId } from "@/lib/ids";
 import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
@@ -87,6 +89,8 @@ export default async function CasualtyIntakePage({
   // Nurses open the intake but not registration: the picker offers "Register
   // Patient" only where it opens, and tells anyone else to ask the front desk (CD-1).
   const canRegister = canAccess(user.role, "/patients/new");
+  // AI triage suggestion (nurse; a suggestion only, the nurse chooses the level).
+  const aiTriage = await aiOffered(user.role, "triage");
 
   const now = new Date();
   const q = (sp.q ?? "").trim();
@@ -226,6 +230,7 @@ export default async function CasualtyIntakePage({
                 </Select>
               </Field>
             </FieldGrid>
+            {aiTriage && <AiTriage />}
           </Panel>
 
           {/* The consultant is chosen on the page (D-35): the panel and the closing

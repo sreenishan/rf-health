@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { NAV_BY_ROLE, canAccess, type Role } from "../src/lib/access";
-import { ACTION_ROLES, ADMIN_REFUSED, BILL_CORRECTIONS, CLINICAL_ACTIONS, MONEY_ACTIONS, canAct, type ActionName } from "../src/lib/action-roles";
+import { ACTION_ROLES, ADMIN_REFUSED, AI_ASSIST_ACTIONS, BILL_CORRECTIONS, CLINICAL_ACTIONS, MONEY_ACTIONS, canAct, type ActionName } from "../src/lib/action-roles";
 
 /**
  * The administrator's scope as pure rules (no page, no server, no database).
@@ -235,9 +235,14 @@ test("D-09: the administrator is refused exactly the clinical actions, the two b
   expect([...MONEY_ACTIONS].sort()).toEqual(MONEY.map(([a]) => a).sort());
   for (const [a, roles] of MONEY) expect([...ACTION_ROLES[a]].sort(), a).toEqual([...roles].sort());
   expect(ACTION_ROLES.decideDiscountRequest, "the administrator decides an over-limit discount, alone").toEqual(["admin"]);
-  expect([...ADMIN_REFUSED].sort()).toEqual([...CLINICAL_ACTIONS, ...BILL_CORRECTIONS, ...MONEY_ACTIONS].sort());
+  // AI assistants lane: every assistant that reads patient data, and the outcome log, are refused too.
+  expect([...AI_ASSIST_ACTIONS].sort()).toEqual(
+    ["aiDraftDischargeSummary", "aiExplainInteractions", "aiExplainLabReport", "aiReviewClaimPack", "aiSuggestIcdCodes", "aiSuggestTriage", "aiTidyNote", "recordAiOutcome"]
+  );
+  expect([...ADMIN_REFUSED].sort()).toEqual([...CLINICAL_ACTIONS, ...BILL_CORRECTIONS, ...MONEY_ACTIONS, ...AI_ASSIST_ACTIONS].sort());
   expect(ADMIN_REFUSED.size).toBe(
     38 +
+      AI_ASSIST_ACTIONS.length +
       MONEY.length +
       CONSENT_ACTIONS.length +
       WARD_ROUND_ACTIONS.length +
@@ -260,10 +265,11 @@ test("D-09: the administrator is refused exactly the clinical actions, the two b
   // The administrator's own: the masters, users, security and Reset Demo (15), and since Step 5 the departments,
   // staff, module access, leave types and approval limits (6), and since billing payments the decision on an
   // over-limit discount (1), and since Aadhaar the reveal of a patient's full Aadhaar number (1), and since 0033 naming
-  // a department's head and deputy (1); plus the module actions, which name every login.
+  // a department's head and deputy (1), and since the AI assistants lane the online-AI consent (1); plus the module
+  // actions, which name every login.
   const ownOnly = adminOnly.filter((a) => ACTION_ROLES[a].length === 1);
-  expect(ownOnly, "the masters, users, security, Reset Demo, the Step 5 administration, the discount decision, the Aadhaar reveal and the department heads").toHaveLength(24);
-  for (const a of ["saveDepartment", "saveDepartmentHeads", "saveStaff", "grantModuleAccess", "revokeModuleAccess", "saveLeaveType", "setApprovalLimit", "decideDiscountRequest", "revealAadhaar"] as ActionName[])
+  expect(ownOnly, "the masters, users, security, Reset Demo, the Step 5 administration, the discount decision, the Aadhaar reveal, the department heads and the AI settings").toHaveLength(25);
+  for (const a of ["saveDepartment", "saveDepartmentHeads", "saveStaff", "grantModuleAccess", "revokeModuleAccess", "saveLeaveType", "setApprovalLimit", "decideDiscountRequest", "revealAadhaar", "saveAiSettings"] as ActionName[])
     expect(ownOnly, a).toContain(a);
   expect(adminOnly.filter((a) => ACTION_ROLES[a].length > 1).sort()).toEqual([...MODULE_ACTIONS, ...PAYROLL_ACTIONS].sort());
   for (const a of MODULE_ACTIONS) expect([...ACTION_ROLES[a]].sort(), a).toEqual([...ROLES].sort());

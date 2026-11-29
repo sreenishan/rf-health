@@ -35,6 +35,8 @@ import { Field, FieldGrid, Input, Select, Textarea } from "@/components/ui/field
 import { PageHeader, Panel } from "@/components/ui/panel";
 import { CardLink } from "@/components/ui/card";
 import { adviseAdmission, changeVisitSpecialty, saveConsultationNote } from "@/app/actions/clinical";
+import { aiOffered } from "@/lib/ai/server";
+import { AiInteractionExplainer, AiTidyNote } from "@/components/ai-assist";
 import { specialtiesOf } from "@/lib/consultant-specialties";
 import { isEyeClinic, refractionsFor } from "@/lib/refraction-data";
 import { notePrefill } from "@/lib/refraction";
@@ -141,6 +143,8 @@ export default async function ConsultationPage({
   // The note is the doctor's to write and sign; anyone else (the
   // administrator, D-09) reads the visit with no form on it.
   const writesNote = canAct(user.role, "saveConsultationNote");
+  // AI assistants (drafts only; shown when switched on and the role may ask).
+  const [aiTidy, aiExplain] = await Promise.all([aiOffered(user.role, "note_tidy"), aiOffered(user.role, "interactions")]);
   // Not on a visit that has ended: a voided bill reopens it for billing only
   // (D-06), and adviseAdmission refuses it too.
   const canAdvise = canAdviseAdmission(enc) && canAct(user.role, "adviseAdmission");
@@ -403,6 +407,8 @@ export default async function ConsultationPage({
                   <NoteBands>
                     <TemplateForm template={template} mode="consult" specialty={specialtySection} />
                   </NoteBands>
+                  {/* Tidies one field of the unsigned note on a click; the doctor still signs it. */}
+                  {aiTidy && <AiTidyNote encounterId={enc.id} namePrefix="f_" />}
                   {/* Both buttons sign the note (UI-07): advising admission
                       from an unsigned note signs it too, so it sits with the
                       final action, past the split, and says so. Print
@@ -461,6 +467,8 @@ export default async function ConsultationPage({
                 : "Nothing prescribed for this visit."
             }
           />
+
+          {aiExplain && rxs.length > 0 && <AiInteractionExplainer encounterId={enc.id} />}
 
           <Panel
             title="Follow-up"

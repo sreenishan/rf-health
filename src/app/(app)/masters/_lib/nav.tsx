@@ -24,6 +24,8 @@ export const TABS = [
   { href: "/masters/icd", label: "ICD-10 Codes", icon: "FileCode2" },
   { href: "/masters/users", label: "Users & Roles", icon: "Users" },
   { href: "/masters/security", label: "Security", icon: "ShieldCheck" },
+  // AI assistants lane: the provider's status (read only) and the online-AI patient data consent.
+  { href: "/masters/ai", label: "AI Assistants", icon: "Sparkles" },
 ] as const;
 
 /**

@@ -1,3 +1,5 @@
+import { aiOffered } from "@/lib/ai/server";
+import { AiLabExplainer } from "@/components/ai-assist";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -132,6 +134,8 @@ export default async function LabOrderPage({
   const collects = canAct(user?.role, "collectSample");
   const enters = canAct(user?.role, "enterResults");
   const releases = canAct(user?.role, "releaseLabReport");
+  // AI explainer for the patient, once the report is released (read and copied, never saved on the report).
+  const aiLab = stage === "validated" && (await aiOffered(user?.role, "lab_explainer"));
 
   return (
     <>
@@ -593,6 +597,12 @@ export default async function LabOrderPage({
               </p>
             )}
           </Panel>
+
+          {aiLab && (
+            <div className="order-5">
+              <AiLabExplainer labOrderId={order.id} />
+            </div>
+          )}
 
           <Panel title="Investigation" className="order-5" bodyClassName={RAIL_BODY}>
             <RailList>

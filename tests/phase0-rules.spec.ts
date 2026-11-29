@@ -163,7 +163,7 @@ test.describe("refusals on the public demo", () => {
     expect(actionsIn("public_demo_refused")).toEqual(["access.public_demo_refused"]);
     expect(SECURITY_ACTIONS["access.public_demo_refused"].label).toBe("Refused on the public demo");
     expect(Object.keys(PUBLIC_DEMO_LOCKED_ACTIONS).sort()).toEqual(
-      ["changePassword", "clearSignInLock", "resetDemo", "saveHospitalProfile", "saveSecurity", "saveUser"]
+      ["changePassword", "clearSignInLock", "resetDemo", "saveAiSettings", "saveHospitalProfile", "saveSecurity", "saveUser"]
     );
     const e = publicDemoRefusedEvent({ name: "Arjun Mehta", role: "admin" }, "saveUser", () => "Administrator");
     expect(e).toEqual({
@@ -194,6 +194,10 @@ test.describe("refusals on the public demo", () => {
     const session = read("src/app/actions/session.ts");
     const change = session.slice(session.indexOf("export async function changePassword("));
     expect(change.indexOf('refuseOnPublicDemo(user, "changePassword"')).toBeLessThan(change.indexOf("beginPasswordAttempt("));
+    const ai = read("src/app/actions/ai.ts");
+    const saveAi = ai.slice(ai.indexOf("export async function saveAiSettings("));
+    expect(saveAi.indexOf('refuseOnPublicDemo(me, "saveAiSettings"'), "saveAiSettings calls refuseOnPublicDemo").toBeGreaterThan(0);
+    expect(saveAi.indexOf('refuseOnPublicDemo(me, "saveAiSettings"')).toBeLessThan(saveAi.indexOf("db.transaction"));
     const reset = read("src/app/actions/reset.ts");
     expect(reset.indexOf('refuseOnPublicDemo(user, "resetDemo"')).toBeLessThan(reset.indexOf("resetDemoData("));
   });

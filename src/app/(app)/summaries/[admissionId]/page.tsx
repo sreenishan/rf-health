@@ -27,6 +27,8 @@ import { NoteDraftSpent } from "@/components/note-draft-keeper";
 import { NoteReadBands } from "@/app/(app)/doctor/_lib/clinical-ui";
 import { findNoteDiagnosis, noteMode, rxLine } from "@/app/(app)/doctor/_lib/notes";
 import { ChartCarryOver, type CarryGroup } from "@/app/(app)/doctor/_lib/chart-carry-over";
+import { aiOffered } from "@/lib/ai/server";
+import { AiDischargeDraft, AiIcdForDiagnosis } from "@/components/ai-assist";
 import {
   SummaryAddendumForm,
   SummaryAddenda,
@@ -155,6 +157,19 @@ export default async function DischargeSummaryPage({ params }: { params: Promise
     }
   }
 
+  // AI assistants (drafts only; shown when switched on and the role may ask): inside the draft form,
+  // so Insert and Add put text into its fields; the doctor saves with Save Draft as always.
+  const [aiDraft, aiCodes] = editable
+    ? await Promise.all([aiOffered(user.role, "discharge_summary"), aiOffered(user.role, "icd_coding")])
+    : [false, false];
+  const aiPanels =
+    aiDraft || aiCodes ? (
+      <>
+        {aiDraft && <AiDischargeDraft admissionId={id} />}
+        {aiCodes && <AiIcdForDiagnosis encounterId={enc.id} />}
+      </>
+    ) : null;
+
   const legacyView = legacy
     ? {
         template: noteTemplateOf(legacy, await storedTemplates([legacy]), DISCHARGE_TEMPLATE),
@@ -235,7 +250,14 @@ export default async function DischargeSummaryPage({ params }: { params: Promise
               consultants={consultants}
               drugs={drugs.map((d) => ({ id: d.id, label: drugLabel(d) }))}
               draftKey={draftKey}
-              carry={carry.length > 0 ? <ChartCarryOver heading="On the chart" groups={carry} /> : undefined}
+              carry={
+                carry.length > 0 || aiPanels ? (
+                  <>
+                    {carry.length > 0 && <ChartCarryOver heading="On the chart" groups={carry} />}
+                    {aiPanels}
+                  </>
+                ) : undefined
+              }
             />
           </Panel>
           {record && signs && (
