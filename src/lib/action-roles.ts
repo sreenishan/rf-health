@@ -262,6 +262,25 @@ export const ACTION_ROLES = {
   resubmitRequest: ANY_LOGIN,
   withdrawRequest: ANY_LOGIN,
   decideRequest: ANY_LOGIN,
+
+  // 0033 (owner, 29 Nov 2026). Every role, because a module is not a role:
+  // each action then asks its own rule on the server. saveDepartmentHeads:
+  // the administrator only. reportFault: any login with a staff record, for
+  // its own department's equipment. The maintenance actions: hasModule
+  // ("maintenance"). The department-request actions: the department's head or
+  // deputy raises; the login it waits on decides; the maintenance team checks
+  // a replacement; the administrator decides at any step.
+  saveDepartmentHeads: ["admin"],
+  reportFault: ANY_LOGIN,
+  saveMaintenancePlan: ANY_LOGIN,
+  raisePlannedJob: ANY_LOGIN,
+  updateMaintenanceTicket: ANY_LOGIN,
+  resolveMaintenanceTicket: ANY_LOGIN,
+  raiseDepartmentRequest: ANY_LOGIN,
+  resubmitDepartmentRequest: ANY_LOGIN,
+  withdrawDepartmentRequest: ANY_LOGIN,
+  checkDepartmentRequest: ANY_LOGIN,
+  decideDepartmentRequest: ANY_LOGIN,
   setApprovalLimit: ["admin"],
   // payroll.ts (hospital feedback step 5f, owner approval 18 Nov 2026). The
   // administrator and a login granted Payroll, which a clinical role never

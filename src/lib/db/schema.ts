@@ -1779,6 +1779,14 @@ export const department = pgTable("department", {
   name: text("name").notNull().unique(),
   active: boolean("active").notNull().default(true),
   createdAt: ts("created_at").notNull().defaultNow(),
+  /**
+   * The Head of Department and an optional deputy, named by the administrator
+   * (owner, 29 Nov 2026; 0033). Staff records of this department; the deputy
+   * acts for the head (raises department requests). Never the same record
+   * (a CHECK). Null until named.
+   */
+  headStaffId: integer("head_staff_id").references((): AnyPgColumn => staff.id),
+  deputyStaffId: integer("deputy_staff_id").references((): AnyPgColumn => staff.id),
 });
 
 /** A staff record's status: working here, or left (with the date). */
@@ -1822,7 +1830,16 @@ export const staff = pgTable("staff", {
 });
 
 /** The administration modules the administrator grants (step 5 note, section 0). */
-export const ADMIN_MODULES = ["assets", "inventory_overview", "payroll", "leave", "requests"] as const;
+export const ADMIN_MODULES = [
+  "assets",
+  "inventory_overview",
+  "payroll",
+  "leave",
+  "requests",
+  // 0033 (owner, 29 Nov 2026): equipment maintenance, and every department request.
+  "maintenance",
+  "department_requests",
+] as const;
 
 /**
  * The administrator's grant of one administration module to one login. The
@@ -2527,3 +2544,163 @@ export const medicationStop = pgTable("medication_stop", {
 
 export type MedicationAdministration = typeof medicationAdministration.$inferSelect;
 export type MedicationStop = typeof medicationStop.$inferSelect;
+
+/* ── Equipment maintenance (0033; owner decisions, 29 Nov 2026) ─────────── */
+
+/** A maintenance plan's kind: routine preventive maintenance, or calibration. */
+export const MAINTENANCE_PLAN_KINDS = ["preventive", "calibration"] as const;
+/** A ticket's kind: a breakdown reported by staff, or a planned job raised from a plan. */
+export const MAINTENANCE_TICKET_KINDS = ["breakdown", "preventive", "calibration"] as const;
+/** A ticket's states: open (reported), in progress, on hold (parts or vendor), resolved, or cancelled. */
+export const MAINTENANCE_TICKET_STATUSES = ["open", "in_progress", "on_hold", "resolved", "cancelled"] as const;
+export const MAINTENANCE_PRIORITIES = ["low", "normal", "urgent"] as const;
+/** What one ticket event did. */
+export const MAINTENANCE_EVENT_ACTIONS = ["reported", "assigned", "started", "on_hold", "resumed", "note", "resolved", "cancelled"] as const;
+
+/**
+ * A recurring job on one asset: preventive maintenance or calibration every
+ * `intervalDays`, next due on `nextDue`. Resolving a planned ticket moves
+ * `nextDue` on from the day it was done. At most one active plan per asset and
+ * kind (a partial UNIQUE index in SQL). Deactivated, never deleted. CHECKs in SQL.
+ */
+export const maintenancePlan = pgTable("maintenance_plan", {
+  id: serial("id").primaryKey(),
+  assetId: integer("asset_id")
+    .notNull()
+    .references(() => asset.id),
+  kind: text("kind", { enum: MAINTENANCE_PLAN_KINDS }).notNull(),
+  intervalDays: integer("interval_days").notNull(),
+  nextDue: date("next_due", { mode: "string" }).notNull(),
+  vendor: text("vendor"),
+  notes: text("notes"),
+  active: boolean("active").notNull().default(true),
+  createdBy: integer("created_by")
+    .notNull()
+    .references(() => appUser.id),
+  createdAt: ts("created_at").notNull(),
+  updatedAt: ts("updated_at").notNull(),
+});
+
+/**
+ * One maintenance job on one asset: a breakdown any staff member reported, or
+ * a planned preventive or calibration job (with its plan). Worked by the
+ * maintenance team (the Maintenance module) and the administrator. Its
+ * history is in maintenance_event. Never deleted. CHECKs in SQL.
+ */
+export const maintenanceTicket = pgTable("maintenance_ticket", {
+  id: serial("id").primaryKey(),
+  assetId: integer("asset_id")
+    .notNull()
+    .references(() => asset.id),
+  planId: integer("plan_id").references(() => maintenancePlan.id),
+  kind: text("kind", { enum: MAINTENANCE_TICKET_KINDS }).notNull(),
+  status: text("status", { enum: MAINTENANCE_TICKET_STATUSES }).notNull(),
+  priority: text("priority", { enum: MAINTENANCE_PRIORITIES }).notNull(),
+  problem: text("problem").notNull(),
+  reportedBy: integer("reported_by")
+    .notNull()
+    .references(() => appUser.id),
+  reportedAt: ts("reported_at").notNull(),
+  assignedTo: integer("assigned_to").references(() => appUser.id),
+  /** On resolving: what was done, the cost in whole rupees (0 under warranty or AMC), and who did it. */
+  resolution: text("resolution"),
+  cost: integer("cost"),
+  vendor: text("vendor"),
+  resolvedBy: integer("resolved_by").references(() => appUser.id),
+  resolvedAt: ts("resolved_at"),
+  updatedAt: ts("updated_at").notNull(),
+});
+
+/** Every step of a maintenance ticket, only ever inserted. */
+export const maintenanceEvent = pgTable("maintenance_event", {
+  id: serial("id").primaryKey(),
+  ticketId: integer("ticket_id")
+    .notNull()
+    .references(() => maintenanceTicket.id),
+  action: text("action", { enum: MAINTENANCE_EVENT_ACTIONS }).notNull(),
+  note: text("note"),
+  byUser: integer("by_user")
+    .notNull()
+    .references(() => appUser.id),
+  at: ts("at").notNull(),
+});
+
+/* ── Department requests (0033; owner decisions, 29 Nov 2026) ───────────── */
+
+/** Replace an existing asset, or add a new item to the department. */
+export const DEPARTMENT_REQUEST_KINDS = ["replacement", "new_item"] as const;
+/**
+ * A department request's states. maintenance_check (a replacement waiting for
+ * the maintenance team to confirm it cannot be repaired), pending (with an
+ * approver) and returned (with the raiser, for changes) are open; approved,
+ * rejected and withdrawn are closed.
+ */
+export const DEPARTMENT_REQUEST_STATUSES = ["maintenance_check", "pending", "returned", "approved", "rejected", "withdrawn"] as const;
+export const DEPARTMENT_REQUEST_URGENCIES = ["routine", "urgent"] as const;
+/** What one step of a department request did. */
+export const DEPARTMENT_REQUEST_ACTIONS = [
+  "raised",
+  "resubmitted",
+  "replace_confirmed",
+  "repairable",
+  "approved",
+  "rejected",
+  "returned",
+  "withdrawn",
+] as const;
+/** In what capacity the step's login acted. */
+export const DEPARTMENT_REQUEST_STEP_ROLES = ["raiser", "maintenance", "manager", "admin"] as const;
+
+/**
+ * A Head of Department's (or deputy's) request to replace an asset of the
+ * department or add a new item to it. A replacement goes first to the
+ * maintenance team (maintenance_check); then, like a new item, up the HOD's
+ * reporting line, each approver final within their approval limit, the
+ * administrator always final. `currentApprover` is the login it waits on
+ * (null while it waits on the maintenance team, the administrator or the
+ * raiser, or is closed). Never deleted. CHECKs in SQL.
+ */
+export const departmentRequest = pgTable("department_request", {
+  id: serial("id").primaryKey(),
+  departmentId: integer("department_id")
+    .notNull()
+    .references(() => department.id),
+  kind: text("kind", { enum: DEPARTMENT_REQUEST_KINDS }).notNull(),
+  /** The asset to replace (replacement only). */
+  assetId: integer("asset_id").references(() => asset.id),
+  itemName: text("item_name").notNull(),
+  quantity: integer("quantity").notNull(),
+  /** Estimated cost in whole rupees, at least 1. */
+  estimatedAmount: integer("estimated_amount").notNull(),
+  justification: text("justification").notNull(),
+  urgency: text("urgency", { enum: DEPARTMENT_REQUEST_URGENCIES }).notNull(),
+  status: text("status", { enum: DEPARTMENT_REQUEST_STATUSES }).notNull(),
+  currentApprover: integer("current_approver").references(() => appUser.id),
+  raisedBy: integer("raised_by")
+    .notNull()
+    .references(() => appUser.id),
+  raisedAt: ts("raised_at").notNull(),
+  updatedAt: ts("updated_at").notNull(),
+  decidedAt: ts("decided_at"),
+});
+
+/** Every step of a department request, only ever inserted. */
+export const departmentRequestStep = pgTable("department_request_step", {
+  id: serial("id").primaryKey(),
+  requestId: integer("request_id")
+    .notNull()
+    .references(() => departmentRequest.id),
+  action: text("action", { enum: DEPARTMENT_REQUEST_ACTIONS }).notNull(),
+  role: text("role", { enum: DEPARTMENT_REQUEST_STEP_ROLES }).notNull(),
+  comment: text("comment"),
+  byUser: integer("by_user")
+    .notNull()
+    .references(() => appUser.id),
+  at: ts("at").notNull(),
+});
+
+export type MaintenancePlan = typeof maintenancePlan.$inferSelect;
+export type MaintenanceTicket = typeof maintenanceTicket.$inferSelect;
+export type MaintenanceEvent = typeof maintenanceEvent.$inferSelect;
+export type DepartmentRequest = typeof departmentRequest.$inferSelect;
+export type DepartmentRequestStep = typeof departmentRequestStep.$inferSelect;

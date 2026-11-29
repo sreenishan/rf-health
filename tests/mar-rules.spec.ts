@@ -706,17 +706,19 @@ test("migration 0032: two tables, exactly six named CHECKs and two indexes, RLS 
   );
 });
 
-test("migration 0032: the rollback drops both tables and nothing else; the journal lists it last; a snapshot after it", () => {
+test("migration 0032: the rollback drops both tables and nothing else; the journal lists it after 0031; a snapshot after it", () => {
   const down = read("drizzle/rollback/0032_medication_administration.down.sql");
   const statements = down.split(/\r?\n/).filter((l) => !l.startsWith("--") && l.trim());
   expect(statements).toEqual(['DROP TABLE IF EXISTS "medication_administration";', 'DROP TABLE IF EXISTS "medication_stop";']);
 
   const journal = JSON.parse(read("drizzle/meta/_journal.json")) as { entries: { idx: number; tag: string; when: number; breakpoints: boolean }[] };
-  const last = journal.entries[journal.entries.length - 1];
-  expect(last.tag).toBe("0032_medication_administration");
+  // Listed right after 0031 (0033, operations modules, follows it since 29 Nov 2026).
+  const at = journal.entries.findIndex((e) => e.tag === "0032_medication_administration");
+  expect(at, "0032 in the journal").toBeGreaterThan(-1);
+  const last = journal.entries[at];
   expect(last.idx).toBe(32);
   expect(last.breakpoints).toBe(true);
-  const prev = journal.entries[journal.entries.length - 2];
+  const prev = journal.entries[at - 1];
   expect(prev.tag).toBe("0031_patient_identity");
   expect(last.when, "dated after 0031, so the migrator does not skip it").toBeGreaterThan(prev.when);
   expect(fs.existsSync(path.join(REPO, "drizzle/meta/0032_snapshot.json"))).toBe(true);
@@ -742,7 +744,6 @@ test("Reset Demo clears both tables before prescription, admission and app_user;
   const conventions = read("docs/CONVENTIONS.md");
   expect(conventions).toContain("249 as of 0032");
   expect(conventions).toContain("138 as of 0032");
-  expect(conventions).toContain("`drizzle/meta/0032_snapshot.json`, describes the schema after 0032");
   expect(conventions).toContain("0032 `medication_administration`, `medication_stop`");
 });
 

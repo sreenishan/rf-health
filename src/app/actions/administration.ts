@@ -2,17 +2,18 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { appUser, auditLog, db, department, first, moduleAccessGrant, one, staff } from "@/lib/db";
 import { authorize } from "@/lib/auth";
 import { flash } from "@/lib/flash";
 import { diffFields, type Change } from "@/lib/audit";
 import { isUniqueViolation } from "@/lib/db/errors";
-import { claimSubmission, sentOnce, submissionOf } from "@/lib/submission";
+import { alreadySent, alreadySubmitted, claimSubmission, sentOnce, submissionOf } from "@/lib/submission";
 import { ROLE_LABEL } from "@/lib/role-labels";
 import { ADMIN_MODULE_LABEL, grantRefusal, isAdminModule } from "@/lib/modules";
 import { STAFF_STATUS_LABEL, isIsoDate, normaliseEmployeeNo, reportingLoop } from "@/lib/staff";
 import { withParams } from "@/lib/scheduling";
+import { headsRefusal, type HodCandidate } from "@/lib/hod-rules";
 
 /**
  * The administration foundation (hospital feedback step 5a, owner approval
@@ -21,8 +22,9 @@ import { withParams } from "@/lib/scheduling";
  * grants.
  *
  * Who: the administrator only (`authorize(["admin"])`; ACTION_ROLES lists
- * these four as ["admin"], and none is clinical, so none is in
- * ADMIN_REFUSED).
+ * these five as ["admin"], and none is clinical, so none is in
+ * ADMIN_REFUSED). The fifth, saveDepartmentHeads (0033, owner 29 Nov 2026),
+ * names each department's Head of Department and optional deputy.
  *
  * Nothing here is deleted. A department is made inactive, a staff member is
  * marked left with the date, a grant is revoked; each keeps its history.
@@ -138,6 +140,91 @@ export async function saveDepartment(fd: FormData): Promise<void> {
     redirect("/masters/departments");
   }
   await flash("Department saved.");
+  redirect("/masters/departments");
+}
+
+const HEAD_LABELS = { head: "Head of Department", deputy: "Deputy" };
+
+/**
+ * Name a department's Head of Department and its optional deputy (owner,
+ * 29 Nov 2026; 0033), or clear either. Under the department's row lock, with
+ * the chosen staff records locked FOR SHARE (so saveStaff cannot move or mark
+ * one left between the check and the write): each must be a staff record of
+ * this department still working here, and never the same record twice
+ * (headsRefusal in @/lib/hod-rules; the SQL CHECK
+ * department_head_deputy_check refuses it again). A head already named who
+ * has since left or moved is refused too: the administrator names someone
+ * else or clears it. Audited on the department, by name.
+ */
+export async function saveDepartmentHeads(fd: FormData): Promise<void> {
+  const me = await authorize(["admin"], "saveDepartmentHeads");
+  const id = idOf(fd, "departmentId");
+  if (!id) redirect("/masters/departments");
+  const back = `/masters/departments?edit=${id}`;
+  const headId = idOf(fd, "headStaffId");
+  const deputyId = idOf(fd, "deputyStaffId");
+  // Something sent that is not a staff record's id (an empty choice clears).
+  if ((str(fd, "headStaffId") && !headId) || (str(fd, "deputyStaffId") && !deputyId)) {
+    await flash("Choose the head and the deputy from the lists.", "error");
+    redirect(back);
+  }
+  const sent = submissionOf(fd, "saveDepartmentHeads", me.id);
+
+  type Outcome = { kind: "saved"; name: string } | { kind: "unchanged" } | { kind: "missing" } | { kind: "refused"; message: string };
+  let outcome: Outcome;
+  try {
+    outcome = await sentOnce(back, () =>
+      db.transaction(async (tx): Promise<Outcome> => {
+        const before = await tx.select().from(department).where(eq(department.id, id)).for("update").then(first);
+        if (!before) return { kind: "missing" };
+        const ids = [...new Set([headId, deputyId, before.headStaffId, before.deputyStaffId].filter((v): v is number => v !== null))];
+        const rows = ids.length
+          ? await tx
+              .select({ id: staff.id, name: staff.name, departmentId: staff.departmentId, status: staff.status })
+              .from(staff)
+              .where(inArray(staff.id, ids))
+              .for("share")
+          : [];
+        const people = new Map<number, HodCandidate>(rows.map((r) => [r.id, r]));
+        const refusal = headsRefusal(before, headId, deputyId, people);
+        if (refusal) throw new Refused(refusal);
+        const nameOf = (sid: number | null) => (sid === null ? null : (people.get(sid)?.name ?? `Staff record ${sid}`));
+        const changes = diffFields(
+          { head: nameOf(before.headStaffId), deputy: nameOf(before.deputyStaffId) },
+          { head: nameOf(headId), deputy: nameOf(deputyId) },
+          HEAD_LABELS
+        );
+        if (before.headStaffId === headId && before.deputyStaffId === deputyId) return { kind: "unchanged" };
+        await claimSubmission(tx, sent);
+        await tx.update(department).set({ headStaffId: headId, deputyStaffId: deputyId }).where(eq(department.id, id));
+        await audit(tx, me.id, {
+          entity: "department",
+          entityId: id,
+          action: "updated",
+          summary: `Changed the head and deputy of ${before.name}`,
+          changes,
+        });
+        return { kind: "saved", name: before.name };
+      })
+    );
+  } catch (e) {
+    if (e instanceof Refused) outcome = { kind: "refused", message: e.message };
+    else throw e;
+  }
+
+  if (outcome.kind === "refused") {
+    await flash(outcome.message, "error");
+    redirect(back);
+  }
+  revalidatePath("/masters/departments");
+  if (outcome.kind === "missing") redirect("/masters/departments");
+  if (outcome.kind === "unchanged") {
+    // The same form sent twice: the first one saved, so say so rather than "nothing changed".
+    if (await alreadySubmitted(sent)) await alreadySent(back);
+    await flash("Nothing was changed: the department already has that head and deputy.", "info");
+    redirect(back);
+  }
+  await flash(`Head and deputy of ${outcome.name} saved.`);
   redirect("/masters/departments");
 }
 

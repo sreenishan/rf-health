@@ -237,6 +237,8 @@ export async function runSeed(db: Db): Promise<void> {
   // completed and one pending transfer, and Assets granted to two logins.
   const { seedAssets } = await import("./assets");
   await seedAssets(db, new Date());
+  // Maintenance (0033): plans and tickets on the seeded assets; Maintenance granted to Harish Kamath.
+  await (await import("./maintenance")).seedMaintenance(db, new Date());
 
   // Leave management (hospital feedback step 5d): a Medical department with
   // a staff record for every doctor login (no manager: the administrator
@@ -254,6 +256,13 @@ export async function runSeed(db: Db): Promise<void> {
   // the actions route it.
   const { seedRequests } = await import("./requests");
   await seedRequests(db, new Date());
+
+  // Department requests (0033, owner 29 Nov 2026): Heads of Department (and
+  // Nursing's Deputy), Department Requests granted to the accountant, and
+  // replace and add requests in each state (with the maintenance team,
+  // confirmed and pending a manager, approved, returned, rejected).
+  const { seedDepartmentRequests } = await import("./department-requests");
+  await seedDepartmentRequests(db, new Date());
 
   // Payroll (hospital feedback step 5f): salary structures for the
   // non-doctor staff (one raise; one housekeeping staff member not yet set),

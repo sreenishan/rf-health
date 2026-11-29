@@ -181,6 +181,18 @@ export const WIPE_ORDER = [
   // both before asset_transfer, asset, staff, department and app_user (a
   // restore inserts in the reverse order: logins, departments, staff,
   // assets, transfers, requests, steps).
+  // The operations modules (0033): a department request's steps point at the
+  // request and their logins; a request at its department, its asset and its
+  // logins. A maintenance event points at its ticket; a ticket at its asset,
+  // its plan and its logins; a plan at its asset and its creator. Steps and
+  // events first, then requests, tickets and plans, all before asset, staff,
+  // department and app_user (department.head_staff_id and deputy_staff_id
+  // point at staff: the department rows go after staff, as before).
+  s.departmentRequestStep,
+  s.departmentRequest,
+  s.maintenanceEvent,
+  s.maintenanceTicket,
+  s.maintenancePlan,
   s.approvalRequestStep,
   s.approvalRequest,
   // Assets (0026): a transfer points at its asset, two departments and the

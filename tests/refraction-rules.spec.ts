@@ -125,6 +125,17 @@ test("the refractionist: the Refraction Queue only, a record as a nurse reads it
       "resubmitRequest",
       "withdrawRequest",
       "decideRequest",
+      // 0033 (owner, 29 Nov 2026): fault reports, maintenance and department requests, each then asking its own rule.
+      "reportFault",
+      "saveMaintenancePlan",
+      "raisePlannedJob",
+      "updateMaintenanceTicket",
+      "resolveMaintenanceTicket",
+      "raiseDepartmentRequest",
+      "resubmitDepartmentRequest",
+      "withdrawDepartmentRequest",
+      "checkDepartmentRequest",
+      "decideDepartmentRequest",
     ].sort()
   );
   // Never payroll: it is not granted to a clinical role.
@@ -248,6 +259,10 @@ const MAIN_NAV: Record<string, [string, string, string][]> = {
     ["/staff-leave","Staff Leave","CalendarRange"],
     ["/staff-requests","All Requests","ListChecks"],
     ["/payroll","Payroll","Wallet"],
+    // 0033 (owner, 29 Nov 2026): Maintenance, every department request, and Roles & Permissions.
+    ["/maintenance","Maintenance","Wrench"],
+    ["/all-department-requests","All Dept Requests","PackageSearch"],
+    ["/roles-permissions","Roles & Permissions","ShieldCheck"],
     ["/audit","Audit Log","History"],
     ["/consents","Consents","FileSignature"],
   ],
