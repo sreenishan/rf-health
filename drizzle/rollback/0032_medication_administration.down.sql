@@ -1,0 +1,27 @@
+-- Rollback for drizzle/0032_medication_administration.sql. RUN BY HAND ONLY
+-- (psql or the Supabase SQL editor), after a backup, and only together with a
+-- deploy of code that predates 0032: the ward chart's and the inpatient
+-- chart's Medication Chart, Record Dose, Stop Medicine and Reset Demo
+-- (WIPE_ORDER) read or write these tables, so code from 0032 on fails against
+-- a database without them. The migrator never runs this file (it reads only
+-- the migrations listed in drizzle/meta/_journal.json).
+--
+-- DATA LOSS:
+--   * medication_administration: every dose recorded (given, held, refused,
+--     missed), with its times, reasons, notes and who recorded it.
+--   * medication_stop: every medicine stopped early, with its reason. Those
+--     medicines run for their full duration again.
+--   The audit_log rows (entity 'prescription', action 'discontinued') stay.
+--   No other table, column or row is touched.
+-- Take `npm run db:backup` (or db:backup:prod) first.
+--
+-- The history row (drizzle.__drizzle_migrations, created_at = 0032's "when"
+-- in drizzle/meta/_journal.json):
+--   * If 0032 is the newest applied migration, delete that row:
+--       DELETE FROM drizzle.__drizzle_migrations WHERE created_at = <that "when">;
+--     `npm run db:migrate` then applies 0032 again with a later deploy.
+--   * If any later migration is applied, deleting the row does NOT bring 0032
+--     back: the migrator applies only migrations newer than the newest history
+--     row. Roll back the later migrations first.
+DROP TABLE IF EXISTS "medication_administration";
+DROP TABLE IF EXISTS "medication_stop";

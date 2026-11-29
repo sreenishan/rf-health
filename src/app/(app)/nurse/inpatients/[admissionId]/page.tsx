@@ -49,6 +49,9 @@ import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
 import { vitalsOverdue } from "@/lib/vitals-due";
 import { summaryOfAdmission } from "@/lib/discharge-data";
 import { canAccess } from "@/lib/access";
+import { MarChart } from "@/components/mar-chart";
+import { marChart, marDay } from "@/lib/mar-data";
+import { istDayKey } from "@/lib/mar";
 
 export const dynamic = "force-dynamic";
 
@@ -93,11 +96,12 @@ export default async function WardChartPage({
   searchParams,
 }: {
   params: Promise<{ admissionId: string }>;
-  searchParams: Promise<{ notes?: string }>;
+  searchParams: Promise<{ notes?: string; day?: string }>;
 }) {
   const user = await requirePageAccess();
   const { admissionId } = await params;
-  const filter = wardNotesFilter((await searchParams).notes);
+  const sp = await searchParams;
+  const filter = wardNotesFilter(sp.notes);
   const id = parseId(admissionId);
   if (!id) notFound();
 
@@ -184,6 +188,10 @@ export default async function WardChartPage({
   const summarySigned = !!summary && summary.summary.status !== "draft";
   const ipdHref = `/print/ipd-summary/${row.adm.id}`;
   const dsHref = `/print/discharge-summary/${row.enc.id}`;
+
+  // The medication chart (MAR, owner decisions 28 Nov 2026): the stay's medicines and the day's doses.
+  const stay = { admittedAt: row.adm.admittedAt, dischargedAt: row.adm.dischargedAt };
+  const mar = await marChart(row.adm, row.enc.id, now, marDay(sp.day, stay, now));
 
   return (
     <>
@@ -375,6 +383,18 @@ export default async function WardChartPage({
           )}
         </div>
       )}
+
+      <MarChart
+        chart={mar}
+        admissionId={row.adm.id}
+        chartPath={`/nurse/inpatients/${row.adm.id}`}
+        now={now}
+        stayOpen={stayOpen}
+        firstDay={istDayKey(row.adm.admittedAt)}
+        lastDay={istDayKey(row.adm.dischargedAt ?? now)}
+        canRecord={canAct(user.role, "recordDose")}
+        canStop={canAct(user.role, "stopMedication")}
+      />
 
       {entersRound && (
         <div id="round-form" className="mt-stack scroll-mt-[80px] lg:scroll-mt-0">

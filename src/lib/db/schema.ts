@@ -2470,3 +2470,60 @@ export type Receipt = typeof receipt.$inferSelect;
 export type Refund = typeof refund.$inferSelect;
 export type DiscountRequest = typeof discountRequest.$inferSelect;
 export type BillDiscount = typeof billDiscount.$inferSelect;
+
+/**
+ * Medication Administration Record (MAR, owner decisions 28 Nov 2026;
+ * migration 0032). An inpatient's medicines are the prescription lines a
+ * doctor ordered on the stay's encounter at or after the admission. Their due
+ * times come from the frequency (@/lib/mar: 1-0-0 08:00, 0-1-0 14:00, 0-0-1
+ * 21:00, 1-0-1 08:00 and 20:00, 1-1-1 08:00, 14:00 and 20:00, 1-1-1-1 06:00,
+ * 12:00, 18:00 and 24:00, STAT at the order, SOS when required) and run for
+ * the duration, until a doctor stops the medicine or the patient is
+ * discharged.
+ *
+ * medication_administration: one row per dose a nurse or a doctor records,
+ * only ever inserted. `due_at` is the scheduled time it answers (one row per
+ * scheduled dose: a partial UNIQUE index in SQL), or NULL for a dose given
+ * when required (SOS) or on a line with no set times, which is always
+ * "given". Given carries the time it was actually given; held, refused and
+ * missed carry a reason instead.
+ */
+export const medicationAdministration = pgTable("medication_administration", {
+  id: serial("id").primaryKey(),
+  prescriptionId: integer("prescription_id")
+    .notNull()
+    .references(() => prescription.id),
+  admissionId: integer("admission_id")
+    .notNull()
+    .references(() => admission.id),
+  dueAt: ts("due_at"),
+  outcome: text("outcome", { enum: ["given", "held", "refused", "missed"] }).notNull(),
+  administeredAt: ts("administered_at"),
+  reason: text("reason"),
+  note: text("note"),
+  recordedBy: integer("recorded_by")
+    .notNull()
+    .references(() => appUser.id),
+  recordedAt: ts("recorded_at").notNull(),
+});
+
+/**
+ * A doctor stopping an inpatient medicine before its duration ends (0032):
+ * at most one per prescription line, with the reason. Doses due after the
+ * stop leave the chart; those before it stay as recorded.
+ */
+export const medicationStop = pgTable("medication_stop", {
+  id: serial("id").primaryKey(),
+  prescriptionId: integer("prescription_id")
+    .notNull()
+    .unique()
+    .references(() => prescription.id),
+  reason: text("reason").notNull(),
+  stoppedBy: integer("stopped_by")
+    .notNull()
+    .references(() => appUser.id),
+  stoppedAt: ts("stopped_at").notNull(),
+});
+
+export type MedicationAdministration = typeof medicationAdministration.$inferSelect;
+export type MedicationStop = typeof medicationStop.$inferSelect;

@@ -71,6 +71,12 @@ export const WIPE_ORDER = [
   s.refund,
   s.documentCounter,
   s.billPosting,
+  // The medication administration record (0032): a recorded dose points at
+  // its prescription line, its admission and the login that recorded it; a
+  // stop at its line and the doctor's login. Both clear before prescription,
+  // admission and app_user.
+  s.medicationAdministration,
+  s.medicationStop,
   // Medicine requests and ward stock (0024): a request points at the dispense
   // that issued it, a ward stock use at its bill line, so both clear before
   // dispense and bill_line; ward_stock points at its ward, drug and login.

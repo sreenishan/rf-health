@@ -128,6 +128,9 @@ const CONSEQUENTIAL: Record<string, string> = {
   refundCredit: "pays money back and prints a voucher (Refund)",
   applyDiscount: "gives a discount on the patient share, or sends one for approval (Give Discount)",
   decideDiscountRequest: "rejects a discount above the approval limit, with a reason (Reject Discount)",
+  // The medication administration record (MAR, owner decisions 28 Nov 2026, migration 0032): both forms were released on NoImplicitSubmit.
+  recordDose: "records a dose as given, held, refused or missed, never changed once recorded (Record Dose)",
+  stopMedication: "stops an inpatient medicine early with a reason, audited (Stop Medicine)",
 };
 
 /**
@@ -197,6 +200,10 @@ const GUARDED = [
   "src/app/(app)/billing/_lib/payments-ui.tsx › decideDiscountRequest",
   "src/app/(app)/billing/_lib/payments-ui.tsx › refundCredit",
   "src/app/(app)/billing/_lib/payments-ui.tsx › takeReceipt",
+  // MAR (0032): the Medication Chart's two Record Dose forms (a scheduled dose, a dose given when required) and Stop Medicine.
+  "src/components/mar-chart.tsx › recordDose",
+  "src/components/mar-chart.tsx › recordDose",
+  "src/components/mar-chart.tsx › stopMedication",
 ];
 
 /**
@@ -380,8 +387,9 @@ test("the guarded forms are exactly the ones listed (a new one is a deliberate d
   // 30 with Save Refraction on the Refraction Queue's form and on the eye consultation (Specialty EMR Phase 3).
   // 29 once the discharge form lost its one-line field (Step 3: the type comes from the signed summary), then 50 with the
   // 21 forms of hospital feedback Steps 2 to 5 (ward stock's two Save forms share one action), then 55 with the five
-  // money forms of billing payments (Take Deposit/Payment, Cancel Receipt, Refund, Give Discount, Reject Discount; 24 Nov 2026).
-  expect(GUARDED).toHaveLength(55);
+  // money forms of billing payments (Take Deposit/Payment, Cancel Receipt, Refund, Give Discount, Reject Discount; 24 Nov 2026),
+  // then 58 with the Medication Chart's three (two Record Dose forms and Stop Medicine; MAR, 0032, 28 Nov 2026).
+  expect(GUARDED).toHaveLength(58);
   // Every consequential action is still posted by a form somewhere.
   const posted = new Set(forms().flatMap(enterActions));
   expect(Object.keys(CONSEQUENTIAL).filter((a) => !posted.has(a)), "CONSEQUENTIAL actions no form posts").toEqual([]);
