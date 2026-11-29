@@ -257,6 +257,13 @@ export async function runSeed(db: Db): Promise<void> {
   const { seedRequests } = await import("./requests");
   await seedRequests(db, new Date());
 
+  // Department requests (0033, owner 29 Nov 2026): Heads of Department (and
+  // Nursing's Deputy), Department Requests granted to the accountant, and
+  // replace and add requests in each state (with the maintenance team,
+  // confirmed and pending a manager, approved, returned, rejected).
+  const { seedDepartmentRequests } = await import("./department-requests");
+  await seedDepartmentRequests(db, new Date());
+
   // Payroll (hospital feedback step 5f): salary structures for the
   // non-doctor staff (one raise; one housekeeping staff member not yet set),
   // leave without pay (a ward boy last month, a half day this month), last

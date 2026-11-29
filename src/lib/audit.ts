@@ -61,6 +61,10 @@ export type AuditEntity =
   // rejected, returned, withdrawn). An approval limit is written on the
   // manager's staff record ("staff", limit_changed).
   | "approval_request"
+  // Department requests (0033): a Head of Department's replace or add request
+  // (raised, resubmitted, replacement confirmed or found repairable by the
+  // maintenance team, approved, rejected, returned, withdrawn).
+  | "department_request"
   // Payroll (0029): a salary structure (created, corrected, with every
   // amount), a month of the register (generated, regenerated, finalised,
   // exported) and a line (adjusted, payslip printed). PAYROLL_ENTITIES: shown
@@ -151,7 +155,10 @@ export type AuditAction =
   | "recorded"
   | "changed"
   | "viewed"
-  | "registered_without";
+  | "registered_without"
+  // Department requests (0033): the maintenance team's check of a replacement.
+  | "replace_confirmed"
+  | "repairable";
 
 export async function recordAudit(entry: {
   entity: AuditEntity;
@@ -223,6 +230,7 @@ export const ENTITY_LABEL: Record<string, string> = {
   leave_balance: "Leave balance",
   leave_request: "Leave request",
   approval_request: "Approval request",
+  department_request: "Department request",
   salary_structure: "Salary structure",
   payroll_month: "Salary register",
   payroll_line: "Payroll line",
@@ -288,6 +296,8 @@ export const ACTION_LABEL: Record<string, string> = {
   changed: "Changed",
   viewed: "Viewed",
   registered_without: "Registered without Aadhaar",
+  replace_confirmed: "Replacement confirmed",
+  repairable: "Found repairable",
 };
 
 export type AuditEntry = {
