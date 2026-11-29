@@ -18,10 +18,13 @@ import {
   NOTE_MAX,
   OUTCOME_LABEL,
   OVERDUE_AFTER_MIN,
+  OVERDUE_FLAG_HOURS,
+  REASON_MIN,
   REASON_MAX,
   istDayKey,
   istDayStart,
   istLocalValue,
+  lateRecord,
   recordable,
   shiftDayKey,
   type DoseState,
@@ -278,7 +281,7 @@ function MarLine({
               className="rounded-control border border-line px-[10px] py-[8px]"
             >
               <div className="flex flex-wrap items-center gap-[8px] text-label">
-                <span className="w-[72px] shrink-0 font-medium tnum text-ink">{time(d.dueAt)}</span>
+                <span className="min-w-[72px] shrink-0 font-medium tnum text-ink">{stamp(d.dueAt, chart.day)}</span>
                 <StatusPill tone={STATE_TONE[d.state]}>{DOSE_STATE_LABEL[d.state]}</StatusPill>
                 {d.record && <RecordLine record={d.record} names={chart.names} day={chart.day} />}
               </div>
@@ -318,8 +321,18 @@ function MarLine({
                       <Input id={`dose-${rx.id}-${d.dueAt.getTime()}-reason`} name="reason" maxLength={REASON_MAX} autoComplete="off" className="h-[30px] text-label" />
                     </div>
                     <div>
-                      <Label htmlFor={`dose-${rx.id}-${d.dueAt.getTime()}-note`}>Note (optional)</Label>
-                      <Input id={`dose-${rx.id}-${d.dueAt.getTime()}-note`} name="note" maxLength={NOTE_MAX} autoComplete="off" className="h-[30px] text-label" />
+                      <Label htmlFor={`dose-${rx.id}-${d.dueAt.getTime()}-note`}>
+                        {lateRecord(d.dueAt, now) ? `Note (required: why it is recorded more than ${OVERDUE_FLAG_HOURS} hours late)` : "Note (optional)"}
+                      </Label>
+                      <Input
+                        id={`dose-${rx.id}-${d.dueAt.getTime()}-note`}
+                        name="note"
+                        maxLength={NOTE_MAX}
+                        required={lateRecord(d.dueAt, now)}
+                        minLength={lateRecord(d.dueAt, now) ? REASON_MIN : undefined}
+                        autoComplete="off"
+                        className="h-[30px] text-label"
+                      />
                     </div>
                     <SubmitButton size="sm">Record Dose</SubmitButton>
                   </form>
