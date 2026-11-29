@@ -47,6 +47,8 @@ test("the doctor's menu: OPD Queue and Inpatients, same addresses, icons and ord
     "/doctor/dashboard",
     "/doctor",
     "/doctor/inpatients",
+    // AI Assist demo (30 Nov 2026): sample data, under /doctor.
+    "/doctor/ai-assist",
     // Summaries (feedback Step 3, 17 Nov 2026), Medicine Requests and Ward Stock (Step 4, 18 Nov 2026).
     "/summaries",
     "/medicine-requests",
