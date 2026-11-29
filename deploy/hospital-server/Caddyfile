@@ -1,0 +1,33 @@
+# HTTPS for RF Health on the hospital LAN, with no internet needed.
+#
+# The app's sign-in cookies are Secure (HMS_ENV=production), so browsers only
+# keep them over HTTPS: plain http://<server-ip> would not let anyone sign in.
+#
+# Caddy runs its OWN certificate authority (tls internal) and never contacts
+# Let's Encrypt or any other outside service. Each PC/tablet must trust
+# Caddy's root certificate once (README.md, "HTTPS on the LAN").
+#
+# HMS_HOSTNAME comes from .env (default rfhealth.lan). HMS_UPSTREAM is where
+# the app listens: app:3000 in Docker (default), 127.0.0.1:3000 on Windows
+# without Docker (windows/install.ps1 sets it). Add the server's fixed
+# LAN IP address too if staff will type it, e.g. "rfhealth.lan, 192.168.1.10".
+#
+# Using the hospital's own internal CA instead? Replace "tls internal" with
+#   tls /certs/rfhealth.crt /certs/rfhealth.key
+# and mount the files read-only at /certs in docker-compose.yml.
+
+{
+	# Never try to obtain public certificates (there may be no internet).
+	local_certs
+	# Do not try to install the root certificate into the container's store.
+	skip_install_trust
+}
+
+{$HMS_HOSTNAME:rfhealth.lan}, localhost {
+	tls internal
+	encode zstd gzip
+	reverse_proxy {$HMS_UPSTREAM:app:3000}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+	}
+}

@@ -41,6 +41,10 @@ The database is **Supabase Postgres** (project `rf-health`, Mumbai), accessed
 through Drizzle, the `pg` driver and the Supabase transaction pooler (port 6543). The app now **needs an
 internet connection** at runtime; it no longer runs offline.
 
+To run it on a server inside the hospital that keeps working without the
+internet (local PostgreSQL, HTTPS on the LAN, nightly backups), see
+[deploy/hospital-server/README.md](deploy/hospital-server/README.md).
+
 | Variable | Where | Purpose |
 |---|---|---|
 | `DATABASE_URL` | `.env.local` locally; Vercel Production (sensitive) | Supabase transaction-pooler connection string (port 6543). Server only. |

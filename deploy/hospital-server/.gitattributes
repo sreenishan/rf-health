@@ -1,0 +1,8 @@
+# These files run inside Linux containers: a Windows checkout (core.autocrlf)
+# must not give them CRLF line endings, or bash/sh/Caddy fail to read them.
+*.sh       text eol=lf
+Caddyfile  text eol=lf
+*.yml      text eol=lf
+Dockerfile text eol=lf
+# The Windows scripts stay CRLF for PowerShell 5.1.
+*.ps1      text eol=crlf

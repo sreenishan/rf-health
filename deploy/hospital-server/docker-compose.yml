@@ -1,0 +1,153 @@
+# RF Health on a server inside the hospital (Option A).
+#
+# Everything runs on this one machine and keeps working with the internet
+# down. See README.md in this folder for the step-by-step guide.
+#
+#   cp .env.example .env        # then fill it in (never commit .env)
+#   docker compose build        # needs internet (once per update)
+#   docker compose up -d db
+#   docker compose run --rm app npx tsx --conditions=react-server scripts/db.ts migrate
+#   docker compose up -d        # app, jobs, backup, proxy
+#
+# Optional off-site copy of the nightly backups (only when online):
+#   docker compose --profile offsite up -d
+#
+# Services:
+#   db       PostgreSQL 16, data in the named volume "pgdata". Not reachable
+#            from the network (no published port).
+#   app      the Next.js app (next build at image build, next start here).
+#   jobs     runs `npm run jobs` every JOBS_INTERVAL_MINUTES (does nothing
+#            until scripts/jobs.ts exists in the deployed version).
+#   backup   nightly pg_dump into ./data/backups with rotation.
+#   proxy    Caddy: HTTPS on the LAN with its own local certificate authority
+#            (no internet needed), forwarding to the app.
+#   offsite  (profile "offsite") copies ./data/backups to a cloud bucket with
+#            rclone when the internet is up. Off unless asked for.
+
+name: rf-health
+
+x-app-env: &app-env
+  # sslmode=disable: the database is on the private Docker network of this
+  # machine and the stock postgres image has no TLS certificate. Without it the
+  # app's driver insists on TLS (src/lib/db/index.ts) and cannot connect.
+  # Keep POSTGRES_PASSWORD to letters and digits: it is placed in this URL.
+  DATABASE_URL: postgres://${POSTGRES_USER:-rfhealth}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-rfhealth}?sslmode=disable
+  # Real patients live here: no Reset Demo, no auto-seed, no seed password,
+  # Secure cookies, no schema changes from a web request.
+  HMS_ENV: production
+  # Must be the SAME key the cloud deployment used, or Aadhaar numbers copied
+  # over from it cannot be opened. Empty: Aadhaar numbers cannot be saved.
+  AADHAAR_ENCRYPTION_KEY: ${AADHAAR_ENCRYPTION_KEY:-}
+  TZ: Asia/Kolkata
+  NEXT_TELEMETRY_DISABLED: "1"
+
+services:
+  db:
+    image: postgres:16-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-rfhealth}
+      POSTGRES_USER: ${POSTGRES_USER:-rfhealth}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      TZ: Asia/Kolkata
+      PGTZ: Asia/Kolkata
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # No "ports:" on purpose: only the containers below can reach the
+    # database. To use pgAdmin on this same machine, uncomment (localhost only):
+    # ports:
+    #   - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    shm_size: 256mb
+
+  app:
+    build:
+      context: ../..
+      dockerfile: deploy/hospital-server/Dockerfile
+    image: rf-health-app:local
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      <<: *app-env
+    expose:
+      - "3000"
+    volumes:
+      # Put a cloud backup folder (made by scripts/backup.ts) in ./import to
+      # load it (README.md, "Moving the data from the cloud"). Read-only.
+      - ./import:/import:ro
+
+  jobs:
+    image: rf-health-app:local
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      <<: *app-env
+      JOBS_INTERVAL_MINUTES: ${JOBS_INTERVAL_MINUTES:-15}
+      JOBS_ARGS: ${JOBS_ARGS:-}
+    command: ["sh", "deploy/hospital-server/jobs/run-jobs.sh"]
+    healthcheck:
+      disable: true
+
+  backup:
+    image: postgres:16-bookworm
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGPORT: "5432"
+      PGUSER: ${POSTGRES_USER:-rfhealth}
+      PGDATABASE: ${POSTGRES_DB:-rfhealth}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      BACKUP_AT: ${BACKUP_AT:-02:00}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      BACKUP_KEEP_MONTHS: ${BACKUP_KEEP_MONTHS:-12}
+      TZ: Asia/Kolkata
+    entrypoint: ["bash", "/scripts/backup.sh"]
+    volumes:
+      - ./backup:/scripts:ro
+      - ${BACKUP_DIR:-./data/backups}:/backups
+
+  proxy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    depends_on:
+      - app
+    environment:
+      HMS_HOSTNAME: ${HMS_HOSTNAME:-rfhealth.lan}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+  offsite:
+    profiles: ["offsite"]
+    image: rclone/rclone:1.68
+    restart: unless-stopped
+    environment:
+      OFFSITE_REMOTE: ${OFFSITE_REMOTE:-}
+      OFFSITE_INTERVAL_HOURS: ${OFFSITE_INTERVAL_HOURS:-6}
+      TZ: Asia/Kolkata
+    entrypoint: ["sh", "/scripts/offsite.sh"]
+    volumes:
+      - ./offsite:/scripts:ro
+      - ${BACKUP_DIR:-./data/backups}:/backups:ro
+      # rclone.conf made with `rclone config` on this machine; never committed.
+      - ./rclone:/config/rclone:ro
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
