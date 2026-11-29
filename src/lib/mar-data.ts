@@ -5,6 +5,7 @@ import { recorderNames } from "@/lib/signers";
 import {
   OVERDUE_AFTER_MIN,
   OVERDUE_FLAG_HOURS,
+  adjacentDueTimes,
   doseState,
   dueTimes,
   istDayKey,
@@ -121,6 +122,11 @@ export async function marChart(
     for (const r of records)
       if (r.prescriptionId === rx.id && r.dueAt && r.dueAt >= start && r.dueAt < end && !listed.has(r.dueAt.getTime()))
         doses.push({ dueAt: r.dueAt, record: r, state: r.outcome });
+    // Today's chart also lists the doses due now from the day before or after it (adjacentDueTimes).
+    for (const dueAt of adjacentDueTimes(rx, stay, stoppedAt, day, now)) {
+      const record = scheduled.get(`${rx.id}@${dueAt.getTime()}`) ?? null;
+      doses.push({ dueAt, record, state: doseState(dueAt, record?.outcome, now) });
+    }
     doses.sort((a, b) => a.dueAt.getTime() - b.dueAt.getTime());
     const prnGiven = records.filter(
       (r) => r.prescriptionId === rx.id && !r.dueAt && r.administeredAt && r.administeredAt >= start && r.administeredAt < end,

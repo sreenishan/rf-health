@@ -215,6 +215,29 @@ export function doseState(dueAt: Date, outcome: DoseOutcome | null | undefined, 
   return "not_recorded";
 }
 
+/**
+ * The doses listed on today's chart from the day before or after it (owner, 29 Nov 2026):
+ * those due now, from up to RECORD_EARLY_MIN ahead to OVERDUE_AFTER_MIN past. So a dose due
+ * at 11:30 pm stays in front of the nurse after midnight until it is an hour late (it then
+ * joins the overdue list), and a 12:00 am dose shows from 11:00 pm. None on any other day.
+ */
+export function adjacentDueTimes(line: MarLineInput, stay: MarStay, stoppedAt: Date | null, day: string, now: Date): Date[] {
+  const start = istDayStart(day);
+  if (!start || day !== istDayKey(now)) return [];
+  const end = start.getTime() + DAY;
+  const from = new Date(now.getTime() - OVERDUE_AFTER_MIN * MIN + 1);
+  const to = new Date(now.getTime() + RECORD_EARLY_MIN * MIN + 1);
+  return dueTimes(line, stay, stoppedAt, from, to).filter((t) => t.getTime() < start.getTime() || t.getTime() >= end);
+}
+
+/**
+ * A scheduled dose recorded more than OVERDUE_FLAG_HOURS after it was due (owner, 29 Nov 2026):
+ * still recordable for the rest of the stay, but only with a note saying why it is recorded now.
+ */
+export function lateRecord(dueAt: Date | null, now: Date): boolean {
+  return dueAt !== null && now.getTime() - dueAt.getTime() >= OVERDUE_FLAG_HOURS * HOUR;
+}
+
 /** Can a dose in this state be recorded now? Any dose not recorded yet, from an hour before it is due. */
 export function recordable(state: DoseState): boolean {
   return state === "due" || state === "overdue" || state === "not_recorded";
@@ -285,6 +308,11 @@ export function checkDose(
       return { ok: false, error: `That dose is not due yet. It can be recorded from ${RECORD_EARLY_MIN} minutes before its time.` };
     dueAt = t;
   }
+  if (lateRecord(dueAt, now) && note.length < REASON_MIN)
+    return {
+      ok: false,
+      error: `This dose was due more than ${OVERDUE_FLAG_HOURS} hours ago. Add a note saying why it is recorded now (${REASON_MIN} to ${NOTE_MAX} characters).`,
+    };
 
   if (outcome !== "given") {
     const reason = input.reason.trim();

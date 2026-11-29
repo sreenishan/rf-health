@@ -16,6 +16,7 @@ import {
   REASON_MAX,
   REASON_MIN,
   RECORD_EARLY_MIN,
+  adjacentDueTimes,
   checkDose,
   checkStopReason,
   courseDays,
@@ -26,6 +27,7 @@ import {
   istDayKey,
   istDayStart,
   istLocalValue,
+  lateRecord,
   lineEnd,
   lineStatus,
   marKind,
@@ -425,7 +427,9 @@ test("checkDose: a scheduled dose must be one of the line's due times, and due (
   expect(check(due20, ist("2026-11-28T19:00"), null, "2026-11-28T19:00")).toBe("ok");
   // Overdue and long past (not recorded) doses can still be recorded, with the time they were given.
   expect(check(due20, ist("2026-11-28T23:00"), null, "2026-11-28T20:30")).toBe("ok");
-  expect(check(due20, ist("2026-11-30T10:00"), null, "2026-11-28T20:30")).toBe("ok");
+  // Long past (over 24 hours): still recordable, with a note saying why (owner, 29 Nov 2026).
+  expect(check(due20, ist("2026-11-30T10:00"), null, "2026-11-28T20:30")).toMatch(/more than 24 hours ago/);
+  expect(errorOf(checkDose(dose({ dueAt: due20, administeredAt: "2026-11-28T20:30", note: "Charted late" }), bd, stay, null, ist("2026-11-30T10:00")))).toBe("ok");
   // Not yet due wins over a reason left out.
   expect(errorOf(checkDose(dose({ dueAt: due20, outcome: "missed", reason: "" }), bd, stay, null, now))).toBe(NOT_YET);
 });
@@ -481,7 +485,8 @@ test("checkDose: a STAT dose is its order's one due time; recorded given, held, 
   expect(checkDose(dose({ dueAt: due, administeredAt: "2026-11-28T14:16" }), stat, stay, null, now).ok).toBe(false);
   // Still recordable when overdue, and days later.
   expect(errorOf(checkDose(dose({ dueAt: due, administeredAt: "2026-11-28T15:30" }), stat, stay, null, ist("2026-11-28T18:00")))).toBe("ok");
-  expect(errorOf(checkDose(dose({ dueAt: due, administeredAt: "2026-11-28T15:30" }), stat, stay, null, ist("2026-11-30T18:00")))).toBe("ok");
+  expect(errorOf(checkDose(dose({ dueAt: due, administeredAt: "2026-11-28T15:30" }), stat, stay, null, ist("2026-11-30T18:00")))).toMatch(/more than 24 hours ago/);
+  expect(errorOf(checkDose(dose({ dueAt: due, administeredAt: "2026-11-28T15:30", note: "Charted late" }), stat, stay, null, ist("2026-11-30T18:00")))).toBe("ok");
 });
 
 test("checkDose: a dose given when required (SOS) has no due time, is only ever given, from the order until the line ends", () => {
@@ -754,4 +759,61 @@ test("checkDose: a scheduled dose left unrecorded before a stop is recorded as g
   // ... but not as given at or after the stop.
   expect(at("2026-11-28T13:30")).toBe("This medicine had ended or been stopped by then.");
   expect(at("2026-11-28T14:50")).toBe("This medicine had ended or been stopped by then.");
+});
+
+/* ── Owner follow-up, 29 Nov 2026 ────────────────────────────────────────── */
+
+test("a dose recorded more than 24 hours after it was due needs a note; up to then the note stays optional", () => {
+  const stay: MarStay = { admittedAt: ist("2026-11-27T06:00"), dischargedAt: null };
+  const bd = line("1-0-1", ist("2026-11-27T07:00"), "5 days");
+  const due = ist("2026-11-27T08:00");
+  const atLimit = new Date(due.getTime() + OVERDUE_FLAG_HOURS * HOUR);
+  expect(lateRecord(due, new Date(atLimit.getTime() - 1))).toBe(false);
+  expect(lateRecord(due, atLimit)).toBe(true);
+  expect(lateRecord(null, atLimit)).toBe(false);
+
+  // 23 h 59 min late: no note needed.
+  const early = new Date(atLimit.getTime() - MIN);
+  expect(checkDose(dose({ dueAt: due.toISOString(), administeredAt: "2026-11-27T08:10" }), bd, stay, null, early).ok).toBe(true);
+  // 24 h late: refused without a note (blank or under 3 characters), for every outcome.
+  const late = ist("2026-11-28T09:00");
+  for (const note of ["", "  ", "ok"]) {
+    const r = checkDose(dose({ dueAt: due.toISOString(), administeredAt: "2026-11-27T08:10", note }), bd, stay, null, late);
+    expect(r.ok, `note ${JSON.stringify(note)}`).toBe(false);
+    expect(!r.ok && r.error).toMatch(/more than 24 hours ago\. Add a note saying why it is recorded now/);
+  }
+  const missed = checkDose(dose({ dueAt: due.toISOString(), outcome: "missed", reason: "Patient off the ward" }), bd, stay, null, late);
+  expect(missed.ok).toBe(false);
+  // With a note it is recorded, the note kept.
+  const ok = checkDose(dose({ dueAt: due.toISOString(), administeredAt: "2026-11-27T08:10", note: " Charted late after a code " }), bd, stay, null, late);
+  expect(ok.ok && ok.value.note).toBe("Charted late after a code");
+  // A dose given when required (no due time) is never "late".
+  const sos = line("SOS", ist("2026-11-27T07:00"), "5 days");
+  expect(checkDose(dose({ dueAt: "", administeredAt: "2026-11-28T08:55" }), sos, stay, null, late).ok).toBe(true);
+  // The form asks for it: the note box is labelled required and is required on a late dose.
+  const chart = read("src/components/mar-chart.tsx");
+  expect(chart).toMatch(/required=\{lateRecord\(d\.dueAt, now\)\}/);
+  expect(chart).toMatch(/Note \(required: why it is recorded more than \$\{OVERDUE_FLAG_HOURS\} hours late\)/);
+});
+
+test("today's chart lists the doses due now from the day before or after it; no other day does", () => {
+  const stay: MarStay = { admittedAt: ist("2026-11-27T06:00"), dischargedAt: null };
+  const stat = line("STAT", ist("2026-11-28T23:30"));
+  const qid = line("1-1-1-1", ist("2026-11-27T07:00"));
+  // 12:20 am on the 29th: the 11:30 pm STAT is 50 minutes past due, on today's chart; at 12:31 am it has left it (the overdue list has it).
+  expect(isos(adjacentDueTimes(stat, stay, null, "2026-11-29", ist("2026-11-29T00:20")))).toEqual(istIsos(["2026-11-28T23:30"]));
+  expect(adjacentDueTimes(stat, stay, null, "2026-11-29", ist("2026-11-29T00:31"))).toEqual([]);
+  // Not on a day that is not today (the 28th's own chart has it anyway).
+  expect(adjacentDueTimes(stat, stay, null, "2026-11-28", ist("2026-11-29T00:20"))).toEqual([]);
+  expect(adjacentDueTimes(stat, stay, null, "2026-11-27", ist("2026-11-29T00:20"))).toEqual([]);
+  // 11:10 pm on the 28th: the QID 24:00 dose (12:00 am on the 29th) shows on the 28th's chart; at 10:59 pm it does not yet.
+  expect(isos(adjacentDueTimes(qid, stay, null, "2026-11-28", ist("2026-11-28T23:10")))).toEqual(istIsos(["2026-11-29T00:00"]));
+  expect(adjacentDueTimes(qid, stay, null, "2026-11-28", ist("2026-11-28T22:59"))).toEqual([]);
+  // Same-day doses are never repeated: at 12:20 am the 12:00 am dose is the 29th's own.
+  expect(adjacentDueTimes(qid, stay, null, "2026-11-29", ist("2026-11-29T00:20"))).toEqual([]);
+  // A stop or discharge ends it as everywhere else.
+  expect(adjacentDueTimes(qid, stay, ist("2026-11-28T22:00"), "2026-11-28", ist("2026-11-28T23:10"))).toEqual([]);
+  // The chart reads it, and shows such a dose with its date.
+  expect(read("src/lib/mar-data.ts")).toMatch(/adjacentDueTimes\(rx, stay, stoppedAt, day, now\)/);
+  expect(read("src/components/mar-chart.tsx")).toMatch(/\{stamp\(d\.dueAt, chart\.day\)\}/);
 });
