@@ -101,6 +101,23 @@ const BY_DESIGNATION: Record<string, Pay> = {
   "Accounts Manager": pay(45000, 18000, 2000, 5000, 5400, 0, 200, 3000),
   "Billing Executive": pay(16000, 6400, 1200, 1400, 1900, 0, 200),
   Accountant: pay(25000, 10000, 1600, 3400, 3000, 0, 200),
+  // The departments added on 30 Nov 2026 (./departments NEW_STAFF).
+  "Laboratory Manager": pay(32000, 12800, 1600, 3600, 3800, 0, 200, 1000),
+  "Laboratory Technician": pay(16000, 6400, 1200, 1400, 1900, 0, 200),
+  "Chief Radiographer": pay(30000, 12000, 1600, 3400, 3600, 0, 200),
+  Radiographer: pay(17000, 6800, 1200, 1500, 2000, 0, 200),
+  "Insurance Manager": pay(30000, 12000, 1600, 3400, 3600, 0, 200),
+  "Insurance Executive": pay(15000, 6000, 1200, 1300, 1800, 0, 200),
+  "Medical Records Technician": pay(14000, 5600, 1200, 1200, 1700, 0, 200),
+  Refractionist: pay(18000, 7200, 1200, 1600, 2200, 0, 200),
+  "Casualty Nurse In-charge": pay(30000, 12000, 1600, 3400, 3600, 0, 200),
+  "Biomedical Engineer": pay(32000, 12800, 1600, 3600, 3800, 0, 200, 1000),
+  "Purchase Manager": pay(34000, 13600, 2000, 3400, 4100, 0, 200, 1200),
+  "IT Manager": pay(36000, 14400, 2000, 3600, 4300, 0, 200, 1500),
+  "Chief Dietitian": pay(28000, 11200, 1600, 3200, 3400, 0, 200),
+  "Laundry Supervisor": pay(15000, 6000, 1200, 1300, 1800, 0, 200),
+  "CSSD Supervisor": pay(22000, 8800, 1600, 2600, 2600, 0, 200),
+  "Security Officer": pay(20000, 8000, 1600, 2400, 2400, 0, 200),
 };
 
 /** Staff whose structure is not yet set (besides the doctors). */

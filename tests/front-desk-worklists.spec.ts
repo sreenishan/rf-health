@@ -85,7 +85,8 @@ test.describe("D-54: OPD Queue heads the front desk's menu", () => {
     // No other role's menu moved: the OPD Queue entry of the administrator stays where it was.
     expect(NAV_BY_ROLE.admin.findIndex((i) => i.href === "/opd")).toBe(5);
     for (const role of Object.keys(NAV_BY_ROLE) as Role[]) {
-      if (role !== "front_desk") expect(NAV_BY_ROLE[role][0].href, role).not.toBe("/opd");
+      // Staff (owner decision, 30 Nov 2026) has no menu of its own (self-service only): no first entry.
+      if (role !== "front_desk") expect(NAV_BY_ROLE[role][0]?.href, role).not.toBe("/opd");
     }
   });
 

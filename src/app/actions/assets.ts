@@ -267,7 +267,7 @@ function carried(fd: FormData) {
  *  - the tag is used by no other asset (UNIQUE, stored upper case).
  */
 export async function saveAsset(fd: FormData): Promise<void> {
-  const me = await authorize(["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist"]);
+  const me = await authorize(["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist", "staff"]);
   await requireAssets(me, "saveAsset");
   const id = idOf(fd, "id");
   const formPath = id ? `${assetPath(id)}/edit` : "/assets/new";
@@ -394,7 +394,7 @@ export async function saveAsset(fd: FormData): Promise<void> {
  * Not on a disposed asset, and only to a different condition.
  */
 export async function changeAssetCondition(fd: FormData): Promise<void> {
-  const me = await authorize(["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist"]);
+  const me = await authorize(["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist", "staff"]);
   await requireAssets(me, "changeAssetCondition");
   const assetId = idOf(fd, "assetId");
   if (!assetId) redirect(LIST);
@@ -450,7 +450,7 @@ export async function changeAssetCondition(fd: FormData): Promise<void> {
  * transfer is open (it is decided or received first).
  */
 export async function disposeAsset(fd: FormData): Promise<void> {
-  const me = await authorize(["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist"]);
+  const me = await authorize(["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist", "staff"]);
   await requireAssets(me, "disposeAsset");
   const assetId = idOf(fd, "assetId");
   if (!assetId) redirect(LIST);
@@ -513,7 +513,7 @@ function refreshTransfer(assetId: number) {
  * an active receiving department other than the asset's own.
  */
 export async function requestAssetTransfer(fd: FormData): Promise<void> {
-  const me = await authorize(["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist"]);
+  const me = await authorize(["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist", "staff"]);
   await requireAssets(me, "requestAssetTransfer");
   const assetId = idOf(fd, "assetId");
   if (!assetId) redirect(TRANSFERS);
@@ -595,7 +595,7 @@ export async function requestAssetTransfer(fd: FormData): Promise<void> {
  * the asset as it is.
  */
 export async function decideAssetTransfer(fd: FormData): Promise<void> {
-  const me = await authorize(["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist"]);
+  const me = await authorize(["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist", "staff"]);
   await requireAssets(me, "decideAssetTransfer");
   const transferId = idOf(fd, "transferId");
   const assetId = idOf(fd, "assetId");
@@ -673,7 +673,7 @@ export async function decideAssetTransfer(fd: FormData): Promise<void> {
  * UPDATE is guarded on status 'approved' and must change one row.
  */
 export async function receiveAssetTransfer(fd: FormData): Promise<void> {
-  const me = await authorize(["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist"]);
+  const me = await authorize(["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist", "staff"]);
   await requireAssets(me, "receiveAssetTransfer");
   const transferId = idOf(fd, "transferId");
   const assetId = idOf(fd, "assetId");

@@ -1,6 +1,7 @@
 import { inArray } from "drizzle-orm";
 import * as s from "@/lib/db/schema";
 import { isClinicalRole } from "@/lib/modules";
+import { DEPARTMENTS, type DepartmentName } from "./departments";
 import type { Db } from "./index";
 
 /**
@@ -8,11 +9,19 @@ import type { Db } from "./index";
  * migration 0025). Runs after the logins exist. Every name is fictional.
  *
  *  - Six departments: Administration, Nursing, Pharmacy, OT, Housekeeping,
- *    Accounts.
+ *    Accounts; then Medical (which the leave seed fills with the doctors)
+ *    and the rest of the hospital's departments (owner decision, 30 Nov
+ *    2026; DEPARTMENTS in ./departments), appended in that order so each
+ *    earlier department keeps its id.
  *  - 31 staff with reporting lines up to the Hospital Administrator. The
  *    desks' demo logins are linked to their staff records (front desk,
  *    nurses, pharmacists, billing, medical records, the administrators);
- *    doctors are consultants and have no staff record here. OT technicians,
+ *    doctors are consultants and have no staff record here. Where a later
+ *    department is the person's own (30 Nov 2026) the record is in it: the
+ *    front office in Front Office, the medical records officer in Medical
+ *    Records, the HR manager in HR, the ICU sister and her staff nurse in
+ *    ICU, the billing executives in Billing (same records, ids, managers and
+ *    designations as before). OT technicians,
  *    ward boys and housekeeping staff have no login, and one ward boy has
  *    left (he keeps his record and drops off the pickers). The OT nurse in
  *    charge reports to the Nursing Superintendent, across departments.
@@ -25,8 +34,7 @@ import type { Db } from "./index";
  * unlinked, never invented.
  */
 
-const DEPARTMENTS = ["Administration", "Nursing", "Pharmacy", "OT", "Housekeeping", "Accounts"] as const;
-type Dept = (typeof DEPARTMENTS)[number];
+type Dept = DepartmentName;
 
 type SeedStaff = {
   key: string;
@@ -46,17 +54,17 @@ const STAFF: SeedStaff[] = [
   // Administration
   { key: "admin", name: "Raghavendra Shetty", dept: "Administration", designation: "Hospital Administrator", joined: "2015-04-01", phone: "98450 10001", login: "Hospital Administrator" },
   { key: "ao", name: "Vikram Patil", dept: "Administration", designation: "Administrative Officer", joined: "2017-06-12", phone: "98450 10002", reportsTo: "admin", login: "Vikram Patil" },
-  { key: "hr", name: "Sudha Ramesh", dept: "Administration", designation: "HR Manager", joined: "2018-01-08", phone: "98450 10003", reportsTo: "admin", login: "Sudha Ramesh" },
-  { key: "fo", name: "Sujatha Kumari", dept: "Administration", designation: "Front Office Supervisor", joined: "2016-09-19", reportsTo: "ao", login: "Sujatha Kumari" },
-  { key: "fo2", name: "Anjali Deshpande", dept: "Administration", designation: "Front Office Executive", joined: "2021-02-15", reportsTo: "fo", login: "Anjali Deshpande" },
-  { key: "fo3", name: "Harish Kamath", dept: "Administration", designation: "Front Office Executive", joined: "2023-07-03", reportsTo: "fo", login: "Harish Kamath" },
-  { key: "mrd", name: "Lakshmi Narayanan", dept: "Administration", designation: "Medical Records Officer", joined: "2019-11-25", reportsTo: "ao", login: "Lakshmi Narayanan" },
+  { key: "hr", name: "Sudha Ramesh", dept: "HR", designation: "HR Manager", joined: "2018-01-08", phone: "98450 10003", reportsTo: "admin", login: "Sudha Ramesh" },
+  { key: "fo", name: "Sujatha Kumari", dept: "Front Office", designation: "Front Office Supervisor", joined: "2016-09-19", reportsTo: "ao", login: "Sujatha Kumari" },
+  { key: "fo2", name: "Anjali Deshpande", dept: "Front Office", designation: "Front Office Executive", joined: "2021-02-15", reportsTo: "fo", login: "Anjali Deshpande" },
+  { key: "fo3", name: "Harish Kamath", dept: "Front Office", designation: "Front Office Executive", joined: "2023-07-03", reportsTo: "fo", login: "Harish Kamath" },
+  { key: "mrd", name: "Lakshmi Narayanan", dept: "Medical Records", designation: "Medical Records Officer", joined: "2019-11-25", reportsTo: "ao", login: "Lakshmi Narayanan" },
   // Nursing
   { key: "ns", name: "Sr. Mary Thomas", dept: "Nursing", designation: "Nursing Superintendent", joined: "2014-08-01", phone: "98450 10011", reportsTo: "admin", login: "Sr. Mary Thomas" },
   { key: "ward", name: "Sr. Revathi Pillai", dept: "Nursing", designation: "Ward Sister", joined: "2017-03-20", reportsTo: "ns", login: "Sr. Revathi Pillai" },
-  { key: "icu", name: "Sr. Grace D'Souza", dept: "Nursing", designation: "ICU Sister In-charge", joined: "2018-05-14", reportsTo: "ns", login: "Sr. Grace D'Souza" },
+  { key: "icu", name: "Sr. Grace D'Souza", dept: "ICU", designation: "ICU Sister In-charge", joined: "2018-05-14", reportsTo: "ns", login: "Sr. Grace D'Souza" },
   { key: "sn1", name: "Shalini Gaikwad", dept: "Nursing", designation: "Staff Nurse", joined: "2022-01-10", reportsTo: "ward", login: "Shalini Gaikwad" },
-  { key: "sn2", name: "Anitha Joseph", dept: "Nursing", designation: "Staff Nurse", joined: "2023-04-17", reportsTo: "icu" },
+  { key: "sn2", name: "Anitha Joseph", dept: "ICU", designation: "Staff Nurse", joined: "2023-04-17", reportsTo: "icu" },
   { key: "sn3", name: "Bindu Varghese", dept: "Nursing", designation: "Staff Nurse", joined: "2024-06-03", reportsTo: "ward" },
   // Pharmacy
   { key: "cp", name: "Deepak Hegde", dept: "Pharmacy", designation: "Chief Pharmacist", joined: "2016-02-01", reportsTo: "admin", login: "Deepak Hegde" },
@@ -77,8 +85,8 @@ const STAFF: SeedStaff[] = [
   { key: "wb3", name: "Ganesh Pawar", dept: "Housekeeping", designation: "Ward Boy", joined: "2022-05-02", reportsTo: "hk", leftOn: "2026-09-30" },
   // Accounts
   { key: "acm", name: "Venkatesh Iyengar", dept: "Accounts", designation: "Accounts Manager", joined: "2015-11-02", phone: "98450 10041", reportsTo: "admin" },
-  { key: "be1", name: "Ravi Teja", dept: "Accounts", designation: "Billing Executive", joined: "2019-04-08", reportsTo: "acm", login: "Ravi Teja" },
-  { key: "be2", name: "Farhan Shaikh", dept: "Accounts", designation: "Billing Executive", joined: "2021-06-21", reportsTo: "acm", login: "Farhan Shaikh" },
+  { key: "be1", name: "Ravi Teja", dept: "Billing", designation: "Billing Executive", joined: "2019-04-08", reportsTo: "acm", login: "Ravi Teja" },
+  { key: "be2", name: "Farhan Shaikh", dept: "Billing", designation: "Billing Executive", joined: "2021-06-21", reportsTo: "acm", login: "Farhan Shaikh" },
   { key: "acc", name: "Manoj Iyer", dept: "Accounts", designation: "Accountant", joined: "2018-12-03", reportsTo: "acm", login: "Manoj Iyer" },
 ];
 
@@ -90,7 +98,7 @@ const GRANTS: { login: string; module: (typeof s.ADMIN_MODULES)[number]; daysAgo
 ];
 
 export async function seedAdminFoundation(db: Db, now: Date): Promise<void> {
-  // ── Departments ─────────────────────────────────────────────────────────
+  // ── Departments (in DEPARTMENTS' order, so the six first keep ids 1 to 6 and Medical 7) ──
   await db
     .insert(s.department)
     .values(DEPARTMENTS.map((name) => ({ name })))

@@ -267,7 +267,9 @@ test("D-09: the administrator is refused exactly the clinical actions, the two b
     expect(ownOnly, a).toContain(a);
   expect(adminOnly.filter((a) => ACTION_ROLES[a].length > 1).sort()).toEqual([...MODULE_ACTIONS, ...PAYROLL_ACTIONS].sort());
   for (const a of MODULE_ACTIONS) expect([...ACTION_ROLES[a]].sort(), a).toEqual([...ROLES].sort());
-  for (const a of PAYROLL_ACTIONS) expect([...ACTION_ROLES[a]].sort(), a).toEqual(["admin", "billing", "front_desk", "insurance", "mrd"]);
+  // Staff (owner decision, 30 Nov 2026) is not a clinical role, so it may be granted Payroll (an accounts head, say):
+  // its payroll actions pass the role check and hasModule decides, as for the other non-clinical roles.
+  for (const a of PAYROLL_ACTIONS) expect([...ACTION_ROLES[a]].sort(), a).toEqual(["admin", "billing", "front_desk", "insurance", "mrd", "staff"]);
   // Every action is refused, kept, or the administrator's own (or a module's).
   expect([...ADMIN_REFUSED, ...KEPT, ...adminOnly].sort()).toEqual([...all].sort());
   for (const a of all) expect(canAct("admin", a), a).toBe(!ADMIN_REFUSED.has(a));

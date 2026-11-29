@@ -291,7 +291,7 @@ function carried(fd: FormData) {
  * up the raiser's line, or the administrator.
  */
 export async function raiseDepartmentRequest(fd: FormData): Promise<void> {
-  const me = await authorize(["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist"], "raiseDepartmentRequest");
+  const me = await authorize(["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist", "staff"], "raiseDepartmentRequest");
   const departmentId = idOf(fd, "departmentId");
   const back = withParams(PAGE, carried(fd));
   if (!departmentId) {
@@ -378,7 +378,7 @@ export async function raiseDepartmentRequest(fd: FormData): Promise<void> {
  * 'returned'.
  */
 export async function resubmitDepartmentRequest(fd: FormData): Promise<void> {
-  const me = await authorize(["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist"], "resubmitDepartmentRequest");
+  const me = await authorize(["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist", "staff"], "resubmitDepartmentRequest");
   const requestId = idOf(fd, "requestId");
   if (!requestId) redirect(PAGE);
   const back = requestPath(requestId);
@@ -469,7 +469,7 @@ export async function resubmitDepartmentRequest(fd: FormData): Promise<void> {
  * under the request's lock). An optional reason. Closed for good.
  */
 export async function withdrawDepartmentRequest(fd: FormData): Promise<void> {
-  const me = await authorize(["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist"], "withdrawDepartmentRequest");
+  const me = await authorize(["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist", "staff"], "withdrawDepartmentRequest");
   const requestId = idOf(fd, "requestId");
   if (!requestId) redirect(PAGE);
   const back = requestPath(requestId);
@@ -537,7 +537,7 @@ export async function withdrawDepartmentRequest(fd: FormData): Promise<void> {
  * 'maintenance_check'.
  */
 export async function checkDepartmentRequest(fd: FormData): Promise<void> {
-  const me = await authorize(["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist"], "checkDepartmentRequest");
+  const me = await authorize(["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist", "staff"], "checkDepartmentRequest");
   const requestId = idOf(fd, "requestId");
   if (!requestId) redirect(CHECKS);
   const back = requestPath(requestId);
@@ -707,7 +707,7 @@ export async function checkDepartmentRequest(fd: FormData): Promise<void> {
  * Guarded on status 'pending' and the login it waited on.
  */
 export async function decideDepartmentRequest(fd: FormData): Promise<void> {
-  const me = await authorize(["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist"], "decideDepartmentRequest");
+  const me = await authorize(["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist", "staff"], "decideDepartmentRequest");
   const requestId = idOf(fd, "requestId");
   if (!requestId) redirect(PAGE);
   const back = requestPath(requestId);

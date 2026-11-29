@@ -70,12 +70,14 @@ test.describe("rules", () => {
   });
 
   test("1.3: every role but billing prints a clinical document, is shown the clinical tabs and the allergies and blood group", () => {
+    // Staff (owner decision, 30 Nov 2026) never sees a patient at all, so it is left out with billing.
+    const clinical = (r: string) => r !== "billing" && r !== "staff";
     for (const list of [CLINICAL_PRINT_ROLES, RECORD_CLINICAL_TAB_ROLES, CLINICAL_FLAG_ROLES])
-      expect([...list].sort()).toEqual(ROLES.filter((r) => r !== "billing").sort());
+      expect([...list].sort()).toEqual(ROLES.filter(clinical).sort());
     for (const role of ROLES) {
-      for (const doc of CLINICAL_PRINTS) expect(canAccess(role, doc), `${role} ${doc}`).toBe(role !== "billing");
-      expect(canSeeRecordClinical(role), role).toBe(role !== "billing");
-      expect(canSeeClinicalFlags(role), role).toBe(role !== "billing");
+      for (const doc of CLINICAL_PRINTS) expect(canAccess(role, doc), `${role} ${doc}`).toBe(clinical(role));
+      expect(canSeeRecordClinical(role), role).toBe(clinical(role));
+      expect(canSeeClinicalFlags(role), role).toBe(clinical(role));
       // Bills & Payments: billing and the administrator (read-only), from their Billing menu.
       expect(canAccess(role, "/billing/patient/7"), `${role} Bills & Payments`).toBe((BILL_HISTORY_ROLES as readonly string[]).includes(role));
     }

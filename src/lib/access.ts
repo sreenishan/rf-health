@@ -12,7 +12,10 @@ export type Role =
   | "mrd"
   | "admin"
   // Specialty EMR Phase 3 (owner approved): records refraction for the eye clinic.
-  | "refractionist";
+  | "refractionist"
+  // Owner decision 30 Nov 2026: a non-clinical employee (housekeeping, stores,
+  // IT, kitchen, laundry, security and the like). Self-service only.
+  | "staff";
 
 /**
  * Who may open what. Pure rules with no server imports, so the shell (client)
@@ -118,6 +121,14 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
   // Patients are read as a nurse reads them: a record opens from the queue
   // (OPEN_TO_ALL), with no patient register, search or consents dashboard.
   refractionist: [{ href: "/refraction", label: "Refraction Queue", icon: "Glasses" }],
+  // Staff (owner decision, 30 Nov 2026): a non-clinical employee's login. No
+  // screen of its own: its menu is the self-service screens every login has
+  // (SELF_SERVICE_NAV: My Leave, My Requests, Report a Fault, Department
+  // Requests), plus a module's screens while an administrator has granted
+  // one (the Biomedical & Maintenance head holds Maintenance on the demo).
+  // Never a patient record, a patient search or a patient document
+  // (NO_PATIENT_ROLES below).
+  staff: [],
   billing: [
     { href: "/billing", label: "Billable Encounters", icon: "Receipt" },
     { href: "/billing/history", label: "Bill History", icon: "Files" },
@@ -237,7 +248,7 @@ export function moduleOfPrintPath(pathname: string): string | null {
  * a login does for itself as an employee, whatever its role or modules. My
  * Leave (/leave, with Awaiting My Approval and the Team Calendar under it)
  * is the first. Not a module (nothing is granted) and not in NAV_BY_ROLE
- * (it would be one more line in each of eleven menus): navFor adds these to
+ * (it would be one more line in each of twelve menus): navFor adds these to
  * every login's menu, last, and canAccess opens them to every signed-in
  * role. The page decides what the login sees from its own staff record (no
  * record: an empty state saying so), and every action checks it again on the
@@ -297,14 +308,38 @@ export const LANDING: Record<string, string> = {
   mrd: "/mrd",
   admin: "/dashboard",
   refractionist: "/refraction",
+  // Staff (owner decision, 30 Nov 2026): My Leave, the first self-service
+  // screen, which heads the staff menu (navFor) and shows every employee
+  // something of their own.
+  staff: "/leave",
 };
 
 export function landingFor(role: string): string {
   return LANDING[role] ?? "/patients";
 }
 
-/** Screens every signed-in user may open, whatever their menu. */
+/** Screens every signed-in user may open, whatever their menu (a patient's record: not NO_PATIENT_ROLES). */
 const OPEN_TO_ALL = [/^\/patients\/\d+$/, /^\/account$/, /^\/no-access$/];
+
+/** A patient's record: opened by every role that works with patients, never by NO_PATIENT_ROLES. */
+const PATIENT_RECORD = /^\/patients\/\d+$/;
+
+/**
+ * Roles that never see a patient (owner decision, 30 Nov 2026): the staff
+ * role, a non-clinical employee's self-service login. canAccess refuses them
+ * a patient's record (which every other role opens from somewhere,
+ * OPEN_TO_ALL) and every printed document but a module's own (the payslip,
+ * for a login granted Payroll); the quick view's summary API asks canAccess
+ * for the record, so it refuses them too. They are in no patient list in this
+ * file (search, consents, clinical prints and flags), and no action that
+ * writes patient data names them.
+ */
+export const NO_PATIENT_ROLES: readonly Role[] = ["staff"];
+
+/** Does this role work with patients at all (it is not in NO_PATIENT_ROLES)? */
+export function seesPatients(role: string | null | undefined): boolean {
+  return !!role && !(NO_PATIENT_ROLES as readonly string[]).includes(role);
+}
 
 /**
  * Screens that exist only to run one server action, opened by exactly the
@@ -617,7 +652,8 @@ const PRINTED = /^\/print\//;
  * REPORT_DELIVERY_PRINT_ROLES (B5, Phase 7), a prescription, discharge
  * summary, lab or imaging report for CLINICAL_PRINT_ROLES (stage 2: not the
  * billing desk), a payslip (MODULE_PRINTS) for the administrator and a login
- * holding Payroll, any other for every signed-in role. An administration
+ * holding Payroll, any other for every signed-in role but NO_PATIENT_ROLES
+ * (which never open a patient's record either). An administration
  * module's screen (MODULE_NAV) opens for the administrator and for a login
  * whose `modules` include it; a self-service screen (SELF_SERVICE_NAV) for
  * every signed-in role.
@@ -635,7 +671,8 @@ export function canAccess(role: string, pathname: string, modules: readonly stri
   // A module's printed document (step 5f, the payslip): opened as its screens are.
   const printModule = moduleOfPrintPath(pathname);
   if (printModule) return role === "admin" || modules.includes(printModule);
-  if (PRINTED.test(pathname)) return true;
+  // Every other printed document is a patient's: never for NO_PATIENT_ROLES.
+  if (PRINTED.test(pathname)) return seesPatients(role);
   const actionScreen = ACTION_SCREENS.find((s) => s.pattern.test(pathname));
   if (actionScreen) return canAct(role, actionScreen.action);
   // An administration module's screen (step 5): the administrator, or a login
@@ -650,6 +687,7 @@ export function canAccess(role: string, pathname: string, modules: readonly stri
   if (role === "admin") return true;
   const narrower = NARROWER.find((n) => n.pattern.test(pathname));
   if (narrower) return narrower.roles.includes(role);
+  if (PATIENT_RECORD.test(pathname)) return seesPatients(role);
   if (OPEN_TO_ALL.some((p) => p.test(pathname))) return true;
   if (pathname === "/") return true;
   return (NAV_BY_ROLE[role] ?? []).some((i) => pathname === i.href || pathname.startsWith(i.href + "/"));

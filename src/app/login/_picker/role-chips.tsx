@@ -10,7 +10,7 @@ import { ROLE_TONE, type ChipRole } from "./roles";
 export type ChipUser = {
   id: number;
   name: string;
-  /** A short second line: the department for a doctor, nothing otherwise. */
+  /** A short second line: the specialty for a doctor, the department for staff, nothing otherwise. */
   detail: string | null;
   /** Where this login lands. Resolved on the server, passed through as-is. */
   landing: string;

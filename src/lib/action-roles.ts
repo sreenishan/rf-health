@@ -12,9 +12,9 @@ import type { Role } from "@/lib/access";
  * Pure data with no server imports, so client components can use it too.
  */
 /** Every role: the role check of an action gated by an administration module instead (step 5). */
-const ANY_LOGIN = ["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist"] as const;
+const ANY_LOGIN = ["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist", "staff"] as const;
 /** Every role that may hold Payroll (step 5f): never a clinical role (CLINICAL_ROLES in @/lib/modules). */
-const PAYROLL_LOGINS = ["admin", "front_desk", "billing", "insurance", "mrd"] as const;
+const PAYROLL_LOGINS = ["admin", "front_desk", "billing", "insurance", "mrd", "staff"] as const;
 
 export const ACTION_ROLES = {
   // admission.ts

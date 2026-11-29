@@ -1055,6 +1055,7 @@ const ROLES = [
   "mrd",
   "admin",
   "refractionist",
+  "staff",
 ] as const;
 
 function isRole(value: string): value is AppUser["role"] {
