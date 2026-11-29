@@ -164,7 +164,7 @@ test.describe("registry and schedules", () => {
       expect(dayFor(ist("2027-01-01T00:30"))).toBe("2026-12-31");
       expect(dayFor(ist("2026-03-01T00:30"))).toBe("2026-02-28");
     }
-    const handlers = read("src/lib/jobs/handlers.ts");
+    const handlers = read("src/lib/jobs/handlers.ts").replace(/\r\n/g, "\n"); // a Windows checkout has CRLF
     const fn = (name: string) => {
       const at = handlers.indexOf(`async function ${name}(`);
       return handlers.slice(at, handlers.indexOf("\n}\n", at));
@@ -530,7 +530,7 @@ test.describe("13. audit archive: report only", () => {
     expect(archiveCutoff(ist("2026-01-15T06:00"), 13)).toBe("2024-12-15");
   });
   test("the archive job only counts", () => {
-    const handlers = read("src/lib/jobs/handlers.ts");
+    const handlers = read("src/lib/jobs/handlers.ts").replace(/\r\n/g, "\n"); // a Windows checkout has CRLF
     const fn = handlers.slice(handlers.indexOf("async function auditArchiveReport"), handlers.indexOf("export const HANDLERS"));
     expect(fn).toMatch(/count\(\)/);
     expect(fn).not.toMatch(/delete|update|insert/);
