@@ -96,6 +96,8 @@ const LIST_ROUTES = [
   "/staff-requests",
   "/payroll",
   "/payroll/structures",
+  // 0033 (owner, 29 Nov 2026): the administrator's read-only Roles & Permissions matrix.
+  "/roles-permissions",
   "/leave",
   "/leave/approvals",
   "/leave/calendar",

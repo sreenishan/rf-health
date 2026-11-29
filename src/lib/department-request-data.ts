@@ -3,7 +3,7 @@ import { aliasedTable, and, asc, desc, eq, inArray, isNull, ne, sql, type SQL } 
 import { appUser, asset, db, department, departmentRequest, departmentRequestStep, first } from "@/lib/db";
 import { auditEntries, type AuditEntry } from "@/lib/audit";
 import { hasModule } from "@/lib/modules";
-import { hodRoleOf, type HodRole } from "@/lib/hod";
+import { hodRoleOf, type HodAssignment } from "@/lib/hod";
 import { DEPT_OPEN_STATUSES, type DeptRequestAction, type DeptRequestKind, type DeptRequestStatus, type DeptStepRole, type DeptUrgency } from "@/lib/department-requests";
 
 /**
@@ -228,7 +228,7 @@ export async function deptRequestAudit(id: number): Promise<AuditEntry[]> {
 
 export type DeptViewer = {
   /** The departments this login heads or deputises for. */
-  hod: HodRole[];
+  hod: HodAssignment[];
   /** The administrator, or a login granted Department Requests: every request. */
   allRequests: boolean;
   /** The administrator, or a login granted Maintenance: checks replacements. */

@@ -1,32 +1,41 @@
 import "server-only";
-import { and, asc, eq, or } from "drizzle-orm";
-import { db, department, staff } from "@/lib/db";
+import { eq, or } from "drizzle-orm";
+import { db, department, first, staff } from "@/lib/db";
+import { hodRolesOf, type HodRole } from "@/lib/hod-rules";
 
 /**
- * Heads of Department (owner, 29 Nov 2026; migration 0033). The administrator
- * names each department's Head (`department.head_staff_id`) and an optional
- * Deputy (`department.deputy_staff_id`); both raise the department's replace
- * and add requests (src/app/actions/department-requests.ts).
- *
- * A login is the Head or Deputy of a department when its own staff record
- * (`staff.user_id`) is active and is named on that department. A login with no
- * staff record, or whose record has left, is Head of nothing.
+ * Head of Department reads (owner, 29 Nov 2026; 0033). The rules are pure in
+ * @/lib/hod-rules (re-exported here); the administrator names heads and
+ * deputies with saveDepartmentHeads (@/app/actions/administration).
  */
 
-export type HodRole = { departmentId: number; departmentName: string; role: "head" | "deputy" };
+export * from "@/lib/hod-rules";
 
-/** The departments this login heads or deputises for, by department name. */
-export async function hodRoleOf(userId: number): Promise<HodRole[]> {
-  const me = await db
-    .select({ id: staff.id })
+/**
+ * The departments this login acts for, as Head of Department or deputy,
+ * through its staff record: none without a staff record, or when the record
+ * has left; only the departments it still works in, and only active ones
+ * (hodRolesOf). The department requests ask this to decide who may raise.
+ */
+/** One department a login heads or deputises for. */
+export type HodAssignment = { departmentId: number; departmentName: string; role: HodRole };
+
+export async function hodRoleOf(userId: number): Promise<HodAssignment[]> {
+  const person = await db
+    .select({ id: staff.id, departmentId: staff.departmentId, status: staff.status })
     .from(staff)
-    .where(and(eq(staff.userId, userId), eq(staff.status, "active")))
-    .then((rows) => rows[0]);
-  if (!me) return [];
-  const rows = await db
-    .select({ id: department.id, name: department.name, headStaffId: department.headStaffId, deputyStaffId: department.deputyStaffId })
+    .where(eq(staff.userId, userId))
+    .then(first);
+  if (!person || person.status !== "active") return [];
+  const named = await db
+    .select({
+      id: department.id,
+      name: department.name,
+      active: department.active,
+      headStaffId: department.headStaffId,
+      deputyStaffId: department.deputyStaffId,
+    })
     .from(department)
-    .where(or(eq(department.headStaffId, me.id), eq(department.deputyStaffId, me.id)))
-    .orderBy(asc(department.name));
-  return rows.map((d) => ({ departmentId: d.id, departmentName: d.name, role: d.headStaffId === me.id ? "head" : "deputy" }));
+    .where(or(eq(department.headStaffId, person.id), eq(department.deputyStaffId, person.id)));
+  return hodRolesOf(person, named);
 }

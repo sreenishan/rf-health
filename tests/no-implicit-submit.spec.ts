@@ -107,6 +107,9 @@ const CONSEQUENTIAL: Record<string, string> = {
   // Step 5a: departments, staff and their reporting lines (audited).
   saveDepartment: "adds or changes a department (audited)",
   saveStaff: "adds or changes a staff record and its reporting line (audited)",
+  // 0033 (owner, 29 Nov 2026): the Head of Department form. Released on NoImplicitSubmit; it has only pickers today,
+  // so it is not in GUARDED (the rule applies to forms with a one-line field), but a field added to it must keep the guard.
+  saveDepartmentHeads: "names a department's head and deputy, audited (Save Head and Deputy)",
   // Step 5b: assets and their transfers.
   saveAsset: "adds or changes an asset (audited)",
   receiveAssetTransfer: "receives a transferred asset into its new department (Mark Received)",
