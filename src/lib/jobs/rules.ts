@@ -32,7 +32,7 @@ const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 const IST_OFFSET_MS = 330 * MIN;
 
-/* ── Limits and thresholds (owner may change; see drizzle-draft/README) ──── */
+/* ── Limits and thresholds (owner may change; see docs/BACKGROUND_JOBS.md) ── */
 
 /** Rows of any one kind a job reads in one run. */
 export const JOB_ROW_LIMIT = 1000;

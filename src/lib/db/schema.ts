@@ -2710,9 +2710,9 @@ export type MaintenanceEvent = typeof maintenanceEvent.$inferSelect;
 export type DepartmentRequest = typeof departmentRequest.$inferSelect;
 export type DepartmentRequestStep = typeof departmentRequestStep.$inferSelect;
 
-/* ── Background jobs (DRAFT: drizzle-draft/jobs.sql, to become 0035) ────────
- * Not yet in a migration: the coordinator turns drizzle-draft/jobs.sql into
- * 0035. Until it is applied, the job runner, the Background Jobs page and the
+/* ── Background jobs (0034_background_jobs) ─────────────────────────────────
+ * CHECKs and indexes in drizzle/0034_background_jobs.sql. Until 0034 is
+ * applied to a database, the job runner, the Background Jobs page and the
  * header bell treat these tables as absent (SQLSTATE 42P01) and say so.
  * ──────────────────────────────────────────────────────────────────────────── */
 

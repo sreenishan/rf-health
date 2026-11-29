@@ -1,0 +1,31 @@
+-- Rollback for drizzle/0034_background_jobs.sql. RUN BY HAND ONLY (psql or
+-- the Supabase SQL editor), after a backup, and only together with a deploy of
+-- code that predates 0034: the job runner, the cron route
+-- (/api/cron/jobs/<name>), the Background Jobs page, the header bell and Reset
+-- Demo (WIPE_ORDER) read or write these tables, so code from 0034 on fails
+-- against a database without them (Reset Demo's TRUNCATE fails outright; the
+-- runner, the page and the bell treat the tables as absent and say so).
+-- The migrator never runs this file (it reads only the migrations listed in
+-- drizzle/meta/_journal.json).
+--
+-- DATA LOSS:
+--   * job_run: every recorded run of every background job, with its summary
+--     and details (the Background Jobs page's history).
+--   * job_alert: every alert the jobs raised, still showing or expired.
+--   * bed_census_snapshot: every nightly bed census (one row per ward per
+--     day); the census cannot be rebuilt for past days.
+--   No other table, column or row is touched. What the jobs only read
+--   (doses, stock, requests, beds) is unchanged; the one row the jobs delete
+--   elsewhere (expired sessions, by the security sweep) is not brought back.
+-- Take `npm run db:backup` (or db:backup:prod) first.
+--
+-- The history row (drizzle.__drizzle_migrations, created_at = 0034's "when"
+-- in drizzle/meta/_journal.json):
+--   * If 0034 is the newest applied migration, delete that row:
+--       DELETE FROM drizzle.__drizzle_migrations WHERE created_at = <that "when">;
+--     `npm run db:migrate` then applies 0034 again with a later deploy.
+--   * If any later migration is applied, deleting the row does NOT bring 0034
+--     back: roll back the later migrations first.
+DROP TABLE IF EXISTS "job_alert";
+DROP TABLE IF EXISTS "job_run";
+DROP TABLE IF EXISTS "bed_census_snapshot";

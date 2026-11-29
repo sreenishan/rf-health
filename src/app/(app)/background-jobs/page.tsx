@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
  * found, the latest runs of any job and the alerts still showing. The
  * administrator's only (NAV_BY_ROLE), and read only: jobs are started by
  * Vercel Cron or the hospital server's runner (npm run jobs), never from here.
- * The runs and alerts tables come with migration 0035 (drizzle-draft/jobs.sql);
+ * The runs and alerts tables come with migration 0034 (background_jobs);
  * until then the page says so and lists the jobs alone.
  */
 

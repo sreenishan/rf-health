@@ -10,7 +10,7 @@
  *
  * `npm run jobs` reads .env.local; on the hospital server point it at that
  * server's env file instead. Exit code 1 when any job failed or the job
- * tables are missing (drizzle-draft/jobs.sql, migration 0035).
+ * tables are missing (migration 0034_background_jobs).
  *
  * Windows Task Scheduler, every 15 minutes, in the app folder:
  *   npm run jobs -- due

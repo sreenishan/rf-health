@@ -8,7 +8,7 @@ export const maxDuration = 60;
 
 /**
  * One background job, called by Vercel Cron (proposed schedules in
- * drizzle-draft/README.md; vercel.json is unchanged until the owner approves).
+ * docs/BACKGROUND_JOBS.md; vercel.json is unchanged until the owner approves).
  * Like the nightly reset, it answers without a session and only to
  * `Authorization: Bearer <CRON_SECRET>` (constant time; an unset secret is
  * never open). The same job code runs offline as `npm run jobs -- <name>`.
@@ -16,7 +16,7 @@ export const maxDuration = 60;
  *   401  no or wrong bearer (also when CRON_SECRET is unset)
  *   404  no such job
  *   409  the job runs on the hospital server only (the nightly backup)
- *   503  the job tables are not in this database yet (0035)
+ *   503  the job tables are not in this database yet (0034)
  *   500  the job failed (recorded as failed; the next call in the period retries)
  *   200  { ok, job, runKey, outcome: "ran" | "skipped", alerts }
  *

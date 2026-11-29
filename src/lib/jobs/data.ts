@@ -9,7 +9,7 @@ export type JobsOverview =
   | { ready: false }
   | { ready: true; last: Map<string, JobRun>; recent: JobRun[]; alerts: JobAlert[] };
 
-/** Each job's latest run, the 40 latest runs of any job, and the alerts still showing. Not ready until 0035 is applied. */
+/** Each job's latest run, the 40 latest runs of any job, and the alerts still showing. Not ready until 0034 is applied. */
 export async function jobsOverview(now: Date): Promise<JobsOverview> {
   try {
     const latest = await db

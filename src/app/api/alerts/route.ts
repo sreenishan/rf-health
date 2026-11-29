@@ -29,7 +29,7 @@ export async function GET() {
   const wants = AUDIENCE[user.role] ?? [];
   const now = new Date();
   // The background jobs' alerts (overdue doses, stock, stuck requests...) for
-  // this role or this login, after the live ones; none until 0035 is applied.
+  // this role or this login, after the live ones; none until 0034 is applied.
   const jobs = await jobBellNotes(user, now);
   if (wants.length === 0) return NextResponse.json({ alerts: jobs }, { headers: { "Cache-Control": "no-store" } });
 

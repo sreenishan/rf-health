@@ -46,7 +46,7 @@ async function migrateOnce() {
  * `drug` and `drug_batch` all at once, so it has to clear before any of them.
  */
 export const WIPE_ORDER = [
-  // Background jobs (draft for 0035): an alert points at its run and maybe a
+  // Background jobs (0034): an alert points at its run and maybe a
   // login, a census row at its ward; nothing points at them, so they go first.
   s.jobAlert,
   s.jobRun,

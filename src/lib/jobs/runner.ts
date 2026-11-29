@@ -19,7 +19,7 @@ import { RUN_TIMEOUT_MIN, capAlerts, jobByName, runKeyFor, type AlertDraft, type
  *     (no query parameters: failureMessage).
  *
  * Prints one line per call: `[jobs] <name> <run key> <outcome>: <summary>`.
- * Until drizzle-draft/jobs.sql is applied (0035) the claim meets a missing
+ * Until migration 0034 is applied the claim meets a missing
  * table and the answer is "not-set-up": nothing ran.
  */
 
@@ -61,7 +61,7 @@ export async function runJob(name: string, opts: { trigger: Trigger; now?: Date;
     if (claimed.length === 0) return report({ runKey, outcome: "skipped", summary: "Already run (or running) for this period.", alerts: 0 });
     runId = claimed[0].id;
   } catch (e) {
-    if (isUndefinedTable(e)) return report({ runKey, outcome: "not-set-up", summary: "The job tables are not in this database yet (drizzle-draft/jobs.sql, migration 0035). Nothing ran.", alerts: 0 });
+    if (isUndefinedTable(e)) return report({ runKey, outcome: "not-set-up", summary: "The job tables are not in this database yet (migration 0034_background_jobs). Nothing ran.", alerts: 0 });
     return report({ runKey, outcome: "failed", summary: `Could not record the run: ${String(failureMessage(e))}`, alerts: 0 });
   }
 

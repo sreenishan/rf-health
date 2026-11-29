@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { NAV_BY_ROLE, canAccess } from "../src/lib/access";
+import { ROLE_LABEL } from "../src/lib/role-labels";
 import { bearerMatches } from "../src/lib/cron-auth";
 import {
   CLAIM_CHASE_DAYS,
@@ -119,7 +120,7 @@ test.describe("registry and schedules", () => {
   });
 
   test("the proposed vercel.json diff lists every Vercel job at its schedule; vercel.json itself is unchanged", () => {
-    const readme = read("drizzle-draft/README.md");
+    const readme = read("docs/BACKGROUND_JOBS.md");
     for (const j of JOBS) {
       const line = `{ "path": "/api/cron/jobs/${j.name}", "schedule": "${vercelCron(j)}" }`;
       if (j.vercel) expect(readme, j.name).toContain(line);
@@ -445,14 +446,22 @@ test.describe("routes, page and access", () => {
     expect(read("src/app/api/alerts/route.ts")).toMatch(/jobBellNotes\(user, now\)/);
   });
 
-  test("the draft SQL closes every new table to Supabase's API roles", () => {
-    const sql = read("drizzle-draft/jobs.sql");
+  test("migration 0034 closes every new table to Supabase's API roles and allows every role as an audience", () => {
+    const sql = read("drizzle/0034_background_jobs.sql");
     for (const t of ["job_run", "job_alert", "bed_census_snapshot"]) {
       expect(sql).toContain(`CREATE TABLE IF NOT EXISTS "${t}"`);
       expect(sql).toContain(`ALTER TABLE "${t}" ENABLE ROW LEVEL SECURITY;`);
       expect(sql).toContain(`REVOKE ALL ON TABLE "${t}" FROM anon, authenticated;`);
       expect(sql).toContain(`REVOKE ALL ON SEQUENCE "${t}_id_seq" FROM anon, authenticated;`);
     }
-    expect(fs.readdirSync(path.join(REPO, "drizzle")).some((f) => /^0035_/.test(f))).toBe(false);
+    // job_alert.audience_role holds an app_user.role: every role there is, and nothing else.
+    const roles = sql.match(/"job_alert_role_check" CHECK \("audience_role" IS NULL OR "audience_role" IN \(([^)]*)\)\)/)?.[1];
+    expect(roles, "job_alert_role_check").toBeTruthy();
+    expect(roles!.split(",").map((r) => r.trim().replace(/^'|'$/g, "")).sort()).toEqual(Object.keys(ROLE_LABEL).sort());
+    expect(Object.keys(ROLE_LABEL).sort()).toEqual(Object.keys(NAV_BY_ROLE).sort());
+    const journal = JSON.parse(read("drizzle/meta/_journal.json")) as { entries: { tag: string }[] };
+    expect(journal.entries.map((e) => e.tag)).toContain("0034_background_jobs");
+    expect(read("drizzle/rollback/0034_background_jobs.down.sql")).toMatch(/DROP TABLE IF EXISTS "job_alert"/);
+    expect(fs.existsSync(path.join(REPO, "drizzle-draft")), "the draft lives in the migration now").toBe(false);
   });
 });

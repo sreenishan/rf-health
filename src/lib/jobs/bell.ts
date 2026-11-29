@@ -16,7 +16,7 @@ export type BellNote = { key: string; severity: "critical" | "warn"; text: strin
  * critical only (an info alert, such as the day-end collections report, is
  * read on the Background Jobs page). A link the login may not open is
  * replaced by its landing screen. An empty list while the job tables are not
- * in the database yet (0035).
+ * in the database yet (0034).
  */
 export async function jobBellNotes(user: { id: number; role: string; active?: boolean | null }, now: Date): Promise<BellNote[]> {
   let rows: { id: number; severity: string; text: string; href: string | null; updatedAt: Date }[];

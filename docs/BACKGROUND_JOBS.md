@@ -1,11 +1,14 @@
-# Background jobs: drafts for the coordinator
+# Background jobs
 
-Branch `claude/jobs`. Nothing here is applied or deployed yet.
+The runner, its 13 jobs, the proposed Vercel schedules, the offline runner and
+the owner decisions still open.
 
-## 1. `jobs.sql` becomes migration 0035
+## 1. The tables: migration 0034
 
-Three new tables, already declared in `src/lib/db/schema.ts` (bottom, "Background
-jobs") and listed first in `WIPE_ORDER` (`src/lib/db/bootstrap.ts`):
+`drizzle/0034_background_jobs.sql` creates three tables, declared in
+`src/lib/db/schema.ts` (bottom, "Background jobs") and listed first in
+`WIPE_ORDER` (`src/lib/db/bootstrap.ts`). Rollback:
+`drizzle/rollback/0034_background_jobs.down.sql`.
 
 | Table | What it holds |
 | --- | --- |
@@ -13,24 +16,16 @@ jobs") and listed first in `WIPE_ORDER` (`src/lib/db/bootstrap.ts`):
 | `job_alert` | Alerts the jobs raise, for a role or one login. Unique `dedupe_key`; shown until `expires_at`. |
 | `bed_census_snapshot` | The nightly bed census, one row per ward per IST day. |
 
-To turn it into 0035, after lane A's 0034:
+Apply 0034 before (or together with) the deploy that carries this code. Reset
+Demo truncates `WIPE_ORDER`, and on a database without these tables that
+statement fails.
 
-1. `npm run db:generate -- --name background_jobs`. This writes the SQL, the
-   journal entry and `0035_snapshot.json` from schema.ts.
-2. Replace the SQL that generate drafted with `drizzle-draft/jobs.sql`. It adds the
-   CHECKs, indexes, guarded foreign keys, RLS and REVOKEs. Keep the snapshot.
-3. Add `drizzle/rollback/0035_background_jobs.down.sql`:
-   `DROP TABLE IF EXISTS "job_alert", "job_run", "bed_census_snapshot";`
-4. Update the counts in docs/CONVENTIONS.md, "Writing a migration": CHECKs
-   277 + 13 = 290, indexes 147 + 3 = 150, and the list of tables closed by RLS.
-5. Apply 0035 before (or together with) the deploy that carries this code.
-   Reset Demo truncates `WIPE_ORDER`, and on a database without these tables
-   that statement fails.
-
-Until 0035 is applied, everything still runs safely. The runner answers
+Until 0034 is applied, everything else still runs safely. The runner answers
 "not-set-up" and runs nothing, the cron route answers 503, the Background Jobs
 page shows a notice above the job list, and the header bell shows its live
-alerts only.
+alerts only. Once applied, the tables stay empty until a job runs: nothing
+calls the jobs until the crons below (or the offline runner) are set up, and
+the page and the bell show "never run" and no job alerts.
 
 ## 2. Proposed `vercel.json` change (NOT applied; production config)
 
