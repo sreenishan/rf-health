@@ -11,9 +11,10 @@ const FEATURES = [
 /**
  * The sign-in page's left panel (lg and up): RF Health's brand, drawn in
  * code. A deep navy ground with a slow-moving blue light, a faint network of
- * nodes, the product name, the headline and promise, four feature tiles, and
- * a photograph of the hospital at the foot that blends into the ground. A curved
- * edge on the right melts into the light sign-in side. Nothing in it is
+ * nodes, the product name, the headline and promise, four feature tiles, a
+ * photograph of the hospital in its own band below them that blends into the
+ * ground, then the footer. A curved edge on the right melts into the light
+ * sign-in side. Nothing in it is
  * interactive but the RAPDFLY link; motion stops under prefers-reduced-motion.
  * Short windows shed the photograph first, then the feature tiles, so the
  * panel never scrolls.
@@ -23,7 +24,6 @@ export function BrandVisual() {
     <aside aria-label="RF Health" className="login-hero login-hero-edge relative z-10 -mr-[6px] hidden h-full min-h-0 flex-col overflow-hidden text-white lg:flex">
       <div aria-hidden className="login-hero-light" />
       <NetworkField />
-      <HospitalPhoto />
       <CurvedEdge />
 
       <div className="login-rise relative z-10 flex h-full min-h-0 flex-col pl-[clamp(40px,4.5vw,96px)] pr-[clamp(48px,5vw,110px)] pt-[44px] pb-[32px] h-760:pt-[28px] h-760:pb-[20px]">
@@ -63,6 +63,8 @@ export function BrandVisual() {
             </li>
           ))}
         </ul>
+
+        <HospitalPhoto />
 
         <footer className="mt-auto flex items-center gap-[16px] pt-[24px] text-[13px] text-login-hero-ink-2">
           <a
@@ -145,15 +147,19 @@ function NetworkField() {
 
 /**
  * The hospital: a photograph of RF Multi Speciality Hospital (owner supplied,
- * 28 Nov 2026), filling the foot of the panel and fading into the navy above
- * it, so the brand, headline and tiles stay on the plain ground. A soft shade
- * at the very bottom keeps the footer line legible over the forecourt.
- * Decorative (the panel is labelled RF Health); hidden on short windows with
- * the scene rule in login.css.
+ * 28 Nov 2026) in its own band between the feature tiles and the footer, bled
+ * to the panel's edges and faded into the navy at the top and bottom. It takes
+ * the height left over, so it never runs under the tiles or the footer at any
+ * window size (it used to sit behind them, owner 29 Nov 2026). Decorative (the
+ * panel is labelled RF Health); hidden on short windows with the scene rule in
+ * login.css, when the footer keeps to the foot by its own mt-auto.
  */
 function HospitalPhoto() {
   return (
-    <div aria-hidden className="login-scene pointer-events-none absolute inset-x-0 bottom-0 h-[clamp(240px,50vh,640px)]">
+    <div
+      aria-hidden
+      className="login-scene pointer-events-none relative -ml-[clamp(40px,4.5vw,96px)] -mr-[clamp(48px,5vw,110px)] mt-[clamp(12px,3vh,36px)] min-h-0 flex-1"
+    >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src="/brand/rf-hospital.webp"
@@ -162,9 +168,8 @@ function HospitalPhoto() {
         height={900}
         decoding="async"
         fetchPriority="high"
-        className="h-full w-full object-cover object-[50%_30%] [mask-image:linear-gradient(to_bottom,transparent_0%,black_26%)]"
+        className="absolute inset-0 h-full w-full object-cover object-[50%_26%] [mask-image:linear-gradient(to_bottom,transparent_0%,black_10%,black_84%,transparent_100%)]"
       />
-      <div className="absolute inset-x-0 bottom-0 h-[96px] bg-gradient-to-t from-[rgb(6_22_52/0.85)] to-transparent" />
     </div>
   );
 }
