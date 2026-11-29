@@ -131,6 +131,9 @@ const CONSEQUENTIAL: Record<string, string> = {
   // The medication administration record (MAR, owner decisions 28 Nov 2026, migration 0032): both forms were released on NoImplicitSubmit.
   recordDose: "records a dose as given, held, refused or missed, never changed once recorded (Record Dose)",
   stopMedication: "stops an inpatient medicine early with a reason, audited (Stop Medicine)",
+  // Equipment maintenance (owner decisions 29 Nov 2026, migration 0033): both forms with a one-line field were released on NoImplicitSubmit.
+  saveMaintenancePlan: "adds or changes a preventive maintenance or calibration plan, audited (Add Plan, Save Plan)",
+  resolveMaintenanceTicket: "resolves a maintenance ticket for good with its cost, and moves the asset's condition (Resolve Ticket)",
 };
 
 /**
@@ -204,6 +207,9 @@ const GUARDED = [
   "src/components/mar-chart.tsx › recordDose",
   "src/components/mar-chart.tsx › recordDose",
   "src/components/mar-chart.tsx › stopMedication",
+  // Maintenance (0033): a plan's form, and Resolve on a ticket.
+  "src/app/(app)/maintenance/_components/plan-form.tsx › saveMaintenancePlan",
+  "src/app/(app)/maintenance/tickets/[id]/page.tsx › resolveMaintenanceTicket",
 ];
 
 /**
@@ -388,8 +394,9 @@ test("the guarded forms are exactly the ones listed (a new one is a deliberate d
   // 29 once the discharge form lost its one-line field (Step 3: the type comes from the signed summary), then 50 with the
   // 21 forms of hospital feedback Steps 2 to 5 (ward stock's two Save forms share one action), then 55 with the five
   // money forms of billing payments (Take Deposit/Payment, Cancel Receipt, Refund, Give Discount, Reject Discount; 24 Nov 2026),
-  // then 58 with the Medication Chart's three (two Record Dose forms and Stop Medicine; MAR, 0032, 28 Nov 2026).
-  expect(GUARDED).toHaveLength(58);
+  // then 58 with the Medication Chart's three (two Record Dose forms and Stop Medicine; MAR, 0032, 28 Nov 2026),
+  // then 60 with Maintenance's plan form and Resolve Ticket (0033, 29 Nov 2026).
+  expect(GUARDED).toHaveLength(60);
   // Every consequential action is still posted by a form somewhere.
   const posted = new Set(forms().flatMap(enterActions));
   expect(Object.keys(CONSEQUENTIAL).filter((a) => !posted.has(a)), "CONSEQUENTIAL actions no form posts").toEqual([]);

@@ -218,6 +218,7 @@ export const ENTITY_LABEL: Record<string, string> = {
   module_access: "Module access",
   asset: "Asset",
   asset_transfer: "Asset transfer",
+  maintenance_plan: "Maintenance plan",
   leave_type: "Leave type",
   leave_balance: "Leave balance",
   leave_request: "Leave request",

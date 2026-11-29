@@ -21,6 +21,10 @@ import { isoDate } from "@/lib/scheduling";
 import { fmtIsoDate } from "@/lib/staff";
 import { fmtDateTime } from "@/lib/utils";
 import { assetAudit, assetDepartments, assetRecord, assetTransfers, conditionHistory, headsOf, worksIn, type TransferRow } from "@/lib/asset-data";
+import { hasModule } from "@/lib/modules";
+import { assetPlans, assetTickets } from "@/lib/maintenance-data";
+import { DUE_STATUS_TONE, PLAN_KIND_LABEL, dueStatus, dueText } from "@/lib/maintenance";
+import { TicketTable } from "../../maintenance/_components/ticket-table";
 import {
   ASSET_CATEGORY_LABEL,
   ASSET_CONDITIONS,
@@ -75,7 +79,15 @@ export default async function AssetPage({ params }: { params: Promise<{ id: stri
   if (!found) notFound();
   const a = found.asset;
   const today = isoDate(new Date());
-  const [transfers, conditions, depts] = await Promise.all([assetTransfers(a.id), conditionHistory(a.id), assetDepartments()]);
+  const [transfers, conditions, depts, tickets, plans, maintenanceTeam] = await Promise.all([
+    assetTransfers(a.id),
+    conditionHistory(a.id),
+    assetDepartments(),
+    assetTickets(a.id),
+    assetPlans(a.id),
+    hasModule(me, "maintenance"),
+  ]);
+  const activePlans = plans.filter((p) => p.active);
   const history = await assetAudit(
     a.id,
     transfers.map((t) => t.id)
@@ -196,6 +208,36 @@ export default async function AssetPage({ params }: { params: Promise<{ id: stri
                   </TBody>
                 </Table>
               </div>
+            )}
+          </Panel>
+
+          <Panel
+            title={`Maintenance (${tickets.length})`}
+            className="mt-stack"
+            bodyClassName={tickets.length ? "p-0" : undefined}
+            actions={
+              maintenanceTeam ? (
+                <Link href="/maintenance" className="text-label font-medium text-accent hover:underline">
+                  Open Maintenance
+                </Link>
+              ) : undefined
+            }
+          >
+            {activePlans.length > 0 && (
+              <ul className={tickets.length ? "flex flex-wrap gap-[8px] border-b border-line px-gutter py-[12px]" : "mb-[12px] flex flex-wrap gap-[8px]"} aria-label="Maintenance plans">
+                {activePlans.map((p) => (
+                  <li key={p.id}>
+                    <Badge tone={DUE_STATUS_TONE[dueStatus(p.nextDue, today) ?? "ok"]} dot>
+                      {PLAN_KIND_LABEL[p.kind]} every {p.intervalDays} days: {dueText(p.nextDue, today).toLowerCase()}
+                    </Badge>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {tickets.length === 0 ? (
+              <p className="text-body-sm text-ink-3">No breakdown or service has been recorded on this asset.</p>
+            ) : (
+              <TicketTable rows={tickets} label="Maintenance history" linked={maintenanceTeam} showEquipment={false} />
             )}
           </Panel>
 

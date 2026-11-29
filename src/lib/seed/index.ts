@@ -237,6 +237,8 @@ export async function runSeed(db: Db): Promise<void> {
   // completed and one pending transfer, and Assets granted to two logins.
   const { seedAssets } = await import("./assets");
   await seedAssets(db, new Date());
+  // Maintenance (0033): plans and tickets on the seeded assets; Maintenance granted to Harish Kamath.
+  await (await import("./maintenance")).seedMaintenance(db, new Date());
 
   // Leave management (hospital feedback step 5d): a Medical department with
   // a staff record for every doctor login (no manager: the administrator
