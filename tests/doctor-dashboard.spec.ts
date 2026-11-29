@@ -217,6 +217,8 @@ test("rules: the doctor lands on Dashboard, the first item of the doctor's menu;
     admin: "/dashboard",
     // Specialty EMR Phase 3 (migration 0021): the refractionist lands on the Refraction Queue.
     refractionist: "/refraction",
+    // Staff (owner decision, 30 Nov 2026): My Leave, the first self-service screen.
+    staff: "/leave",
   });
   // Every other role's menu starts where it lands, as before; none of them is given this screen.
   for (const role of Object.keys(NAV_BY_ROLE).filter((r) => r !== "doctor")) {

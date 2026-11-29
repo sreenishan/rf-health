@@ -18,7 +18,11 @@ export type ChipTone = {
   avatar: string;
 };
 
-/** Chip order: the front of the hospital first, then clinical, diagnostics, support desks, administration. */
+/**
+ * Chip order: the front of the hospital first, then clinical, diagnostics,
+ * support desks, the non-clinical departments' staff (owner decision, 30 Nov
+ * 2026: one more chip, after the desks), administration.
+ */
 export const ROLE_ORDER = [
   "front_desk",
   "doctor",
@@ -30,6 +34,7 @@ export const ROLE_ORDER = [
   "insurance",
   "mrd",
   "refractionist",
+  "staff",
   "admin",
 ] as const;
 
@@ -96,6 +101,12 @@ export const ROLE_TONE: Record<ChipRole, ChipTone> = {
     dot: "bg-role-refractionist",
     avatar: "bg-role-refractionist-soft text-role-refractionist ring-role-refractionist-border",
   },
+  staff: {
+    rest: "border-role-staff-border bg-role-staff-soft text-role-staff",
+    open: "border-role-staff bg-role-staff text-white",
+    dot: "bg-role-staff",
+    avatar: "bg-role-staff-soft text-role-staff ring-role-staff-border",
+  },
   admin: {
     rest: "border-role-admin-border bg-role-admin-soft text-role-admin",
     open: "border-role-admin bg-role-admin text-white",
@@ -116,6 +127,8 @@ export const ROLE_SCOPE: Record<ChipRole, string> = {
   insurance: "Pre-authorisation and claims",
   mrd: "Coding worklist and case records",
   refractionist: "Eye clinic refraction queue: visual acuity, refraction and eye pressure",
+  // Owner decision, 30 Nov 2026: self-service only, never a patient record.
+  staff: "Department heads: leave, requests, faults and department requests; no patient records",
   // Clinical screens read-only (D-09): clinical records are written by clinical roles.
   admin: "Every screen (clinical records read-only), plus demo reset",
 };

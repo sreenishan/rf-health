@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { asc, eq } from "drizzle-orm";
-import { db, appUser, consultant } from "@/lib/db";
+import { db, appUser, consultant, department, staff } from "@/lib/db";
 import { ensureSeeded } from "@/lib/db/bootstrap";
 import { isPublicDemo, manualResetAllowed } from "@/lib/deployment";
 import { PUBLIC_DEMO_BANNER_TEXT, PublicDemoBanner } from "@/components/public-demo-banner";
@@ -47,9 +47,14 @@ export default async function LoginPage({
   // refuses them anyway); oldest first, so each role's original login leads.
   const users = demoMode
     ? await db
-        .select({ id: appUser.id, name: appUser.name, role: appUser.role, department: consultant.department })
+        .select({ id: appUser.id, name: appUser.name, role: appUser.role, department: consultant.department, staffDepartment: department.name })
         .from(appUser)
         .leftJoin(consultant, eq(consultant.id, appUser.consultantId))
+        // A staff login's department (owner decision, 30 Nov 2026: one staff
+        // login per non-clinical department), shown under its name as a
+        // doctor's specialty is.
+        .leftJoin(staff, eq(staff.userId, appUser.id))
+        .leftJoin(department, eq(department.id, staff.departmentId))
         .where(eq(appUser.active, true))
         .orderBy(asc(appUser.id))
     : [];
@@ -72,7 +77,7 @@ export default async function LoginPage({
       .map((u) => ({
         id: u.id,
         name: u.name,
-        detail: role === "doctor" && u.department ? u.department : null,
+        detail: role === "doctor" && u.department ? u.department : role === "staff" && u.staffDepartment ? u.staffDepartment : null,
         landing: landingFor(u.role),
       })),
   })).filter((g) => g.users.length > 0);

@@ -30,6 +30,8 @@ test("harness: /login offers every role, each with its seeded logins", async ({ 
     "Administrator",
     // Specialty EMR Phase 3 (migration 0021).
     "Refractionist",
+    // Owner decision, 30 Nov 2026: the non-clinical departments' heads.
+    "Staff",
   ];
   await expect(page.locator("[data-role-chip]")).toHaveCount(roles.length);
   for (const role of roles) {

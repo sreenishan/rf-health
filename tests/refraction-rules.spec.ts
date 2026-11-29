@@ -280,14 +280,17 @@ const MAIN_LANDING: Record<string, string> = {
   "admin": "/dashboard",
 };
 
+// Staff (owner decision, 30 Nov 2026) is a later role with no menu of its own: left out as the refractionist is.
+const LATER_ROLES = ["refractionist", "staff"];
+
 test("every role but the refractionist keeps exactly the menu and landing page it had before the Specialty EMR", () => {
   const nav = Object.fromEntries(
     Object.entries(NAV_BY_ROLE)
-      .filter(([role]) => role !== "refractionist")
+      .filter(([role]) => !LATER_ROLES.includes(role))
       .map(([role, items]) => [role, items.map((i) => [i.href, i.label, i.icon])])
   );
   expect(nav).toEqual(MAIN_NAV);
-  const landing = Object.fromEntries(Object.entries(LANDING).filter(([role]) => role !== "refractionist"));
+  const landing = Object.fromEntries(Object.entries(LANDING).filter(([role]) => !LATER_ROLES.includes(role)));
   expect(landing).toEqual(MAIN_LANDING);
   for (const role of Object.keys(MAIN_LANDING)) expect(landingFor(role), role).toBe(MAIN_LANDING[role]);
 });

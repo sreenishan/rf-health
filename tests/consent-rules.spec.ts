@@ -362,7 +362,8 @@ test.describe("who may do what (OD-2, OD-2b, OD-12, OD-14)", () => {
 test("OD-12b: the History tab is not shown to the lab, radiology, billing or insurance desks (nor the refractionist)", () => {
   expect([...RECORD_HISTORY_ROLES].sort()).toEqual(["admin", "doctor", "front_desk", "mrd", "nurse", "pharmacy"]);
   // The refractionist (Specialty EMR Phase 3) reads a record's clinical side only: no History tab either.
-  for (const role of ROLES) expect(canSeeRecordHistory(role), role).toBe(!["lab", "radiology", "billing", "insurance", "refractionist"].includes(role));
+  // Staff (owner decision, 30 Nov 2026) never opens a patient record, so is never shown its History tab.
+  for (const role of ROLES) expect(canSeeRecordHistory(role), role).toBe(!["lab", "radiology", "billing", "insurance", "refractionist", "staff"].includes(role));
   const record = read("src/app/(app)/patients/[id]/page.tsx");
   expect(record, "its data is read only for a role shown it").toMatch(/const history = canSeeRecordHistory\(me\.role\)\s*\? \(await auditEntries/);
 });

@@ -73,7 +73,7 @@ import {
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /** Every role: the role check of an action that then checks the staff record or the Leave module. */
-const EVERY_ROLE: Role[] = ["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist"];
+const EVERY_ROLE: Role[] = ["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist", "staff"];
 
 const str = (fd: FormData, key: string) => String(fd.get(key) ?? "").trim();
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();

@@ -66,7 +66,7 @@ import {
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /** Every role: the real check is the module or the staff record (see above). */
-const ANY_LOGIN: Role[] = ["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist"];
+const ANY_LOGIN: Role[] = ["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist", "staff"];
 
 const str = (fd: FormData, key: string) => String(fd.get(key) ?? "").trim();
 

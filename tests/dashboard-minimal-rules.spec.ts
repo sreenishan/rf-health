@@ -174,8 +174,9 @@ test("Recent activity reads no lab value or flag, only released reports, and ope
   // Released only: the release stamp is the lab item's time and its filter.
   expect(src).toContain("gte(labResult.validatedAt, since)");
   expect(code(KIT)).toContain("href={`/patients/${a.patientId}`}");
-  // /patients/<id> is open to every signed-in role.
-  for (const role of Object.keys(NAV_BY_ROLE)) expect(canAccess(role, "/patients/12"), role).toBe(true);
+  // /patients/<id> is open to every signed-in role that works with patients: every role but staff
+  // (owner decision, 30 Nov 2026: self-service only, never a patient record), which never sees this dashboard either.
+  for (const role of Object.keys(NAV_BY_ROLE)) expect(canAccess(role, "/patients/12"), role).toBe(role !== "staff");
   // One consultant's patients by the dashboard's own rule: the visit's or stay's consultant, the surgeon.
   expect(src).toContain("mineOn(encounter.consultantId, consultantId)");
   expect(src).toContain("mineOn(surgery.surgeonId, consultantId)");

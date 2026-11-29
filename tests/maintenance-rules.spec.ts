@@ -277,9 +277,11 @@ test("every action starts with its role check, named, as ACTION_ROLES has it (ev
     const body = bodyOf(name);
     const first = body.slice(body.indexOf("{") + 1).trim().split("\n")[0];
     expect(first, name).toBe(`const me = await authorize(ANY_LOGIN, "${name}");`);
-    expect([...ACTION_ROLES[name]].sort(), name).toEqual(["admin", "billing", "doctor", "front_desk", "insurance", "lab", "mrd", "nurse", "pharmacy", "radiology", "refractionist"]);
+    // Every role, staff included (owner decision, 30 Nov 2026): a staff login reports a fault on its
+    // department's equipment, and the Biomedical & Maintenance head (a staff login) works the tickets.
+    expect([...ACTION_ROLES[name]].sort(), name).toEqual(["admin", "billing", "doctor", "front_desk", "insurance", "lab", "mrd", "nurse", "pharmacy", "radiology", "refractionist", "staff"]);
   }
-  expect(ACTIONS).toMatch(/const ANY_LOGIN: Role\[\] = \["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist"\];/);
+  expect(ACTIONS).toMatch(/const ANY_LOGIN: Role\[\] = \["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist", "staff"\];/);
 });
 
 test("reportFault checks the login's staff record; the team's actions check the Maintenance module next", () => {

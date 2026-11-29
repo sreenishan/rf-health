@@ -29,7 +29,8 @@ import type { Db } from "./index";
  *    has one): Nursing, Sr. Mary Thomas, with Sr. Revathi Pillai as Deputy;
  *    Pharmacy, Deepak Hegde; Administration, Vikram Patil; OT, Sr. Beena
  *    Mathew; Housekeeping, Savitri Devi; Accounts, Venkatesh Iyengar (the
- *    last three have no login, so they raise nothing until one is linked).
+ *    last three have no login here; the departments seed, which runs next,
+ *    links one to each, 30 Nov 2026).
  *    A department whose Head is already named keeps it.
  *  - The approval limits are the approval request seed's (the Nursing
  *    Superintendent ₹10,000, the Chief Pharmacist ₹25,000, the Administrative

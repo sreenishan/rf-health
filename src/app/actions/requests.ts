@@ -265,7 +265,7 @@ function readForm(fd: FormData, type: RequestType) {
  * manager up the line able to decide, or to the administrator.
  */
 export async function raiseRequest(fd: FormData): Promise<void> {
-  const me = await authorize(["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist"]);
+  const me = await authorize(["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist", "staff"]);
   const mine = await staffOfLogin(me.id);
   const typeRaw = str(fd, "type");
   const back = withParams(MY_REQUESTS, carried(fd));
@@ -364,7 +364,7 @@ export async function raiseRequest(fd: FormData): Promise<void> {
  * on status 'returned'.
  */
 export async function resubmitRequest(fd: FormData): Promise<void> {
-  const me = await authorize(["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist"]);
+  const me = await authorize(["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist", "staff"]);
   const requestId = idOf(fd, "requestId");
   if (!requestId) redirect(MY_REQUESTS);
   const back = requestPath(requestId);
@@ -449,7 +449,7 @@ export async function resubmitRequest(fd: FormData): Promise<void> {
  * on the status and the approvals read.
  */
 export async function withdrawRequest(fd: FormData): Promise<void> {
-  const me = await authorize(["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist"]);
+  const me = await authorize(["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist", "staff"]);
   const requestId = idOf(fd, "requestId");
   if (!requestId) redirect(MY_REQUESTS);
   const back = requestPath(requestId);
@@ -520,7 +520,7 @@ export async function withdrawRequest(fd: FormData): Promise<void> {
  * the approvals so far, and must change one row.
  */
 export async function decideRequest(fd: FormData): Promise<void> {
-  const me = await authorize(["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist"]);
+  const me = await authorize(["admin", "front_desk", "doctor", "nurse", "billing", "lab", "radiology", "pharmacy", "insurance", "mrd", "refractionist", "staff"]);
   const requestId = idOf(fd, "requestId");
   if (!requestId) redirect(APPROVALS);
   const back = requestPath(requestId);

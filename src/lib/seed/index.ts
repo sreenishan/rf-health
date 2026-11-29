@@ -80,6 +80,24 @@ export const MORE_LOGINS: { name: string; role: s.AppUser["role"]; username: str
   { name: CONSULTANTS[9].name, role: "doctor", username: "arvind", consultant: CONSULTANTS[9].name },
   { name: "Farida Sheikh", role: "refractionist", username: "farida" },
   { name: "Joseph Mathew", role: "refractionist", username: "joseph" },
+  // Every department's Head signs in (owner decision, 30 Nov 2026), appended
+  // so every earlier login keeps its id. Each is linked to its staff record
+  // by ./departments (seedHospitalDepartments): the OT nurse in charge and a
+  // casualty nurse in charge (nurses), and a staff login for each
+  // non-clinical department's head (Housekeeping, Accounts, Biomedical &
+  // Maintenance, Stores & Purchase, IT, Dietary & Kitchen, Laundry, CSSD,
+  // Security). The other departments' heads are earlier logins.
+  { name: "Sr. Beena Mathew", role: "nurse", username: "beena" },
+  { name: "Sr. Nirmala Fernandes", role: "nurse", username: "nirmala" },
+  { name: "Savitri Devi", role: "staff", username: "savitri" },
+  { name: "Venkatesh Iyengar", role: "staff", username: "venkatesh" },
+  { name: "Karthik Subramanian", role: "staff", username: "karthik" },
+  { name: "Mahesh Gupta", role: "staff", username: "mahesh" },
+  { name: "Siddharth Rane", role: "staff", username: "siddharth" },
+  { name: "Usha Raghavan", role: "staff", username: "usha" },
+  { name: "Chandrakant More", role: "staff", username: "chandrakant" },
+  { name: "Jayanthi Krishnamurthy", role: "staff", username: "jayanthi" },
+  { name: "Mohammed Rafiq", role: "staff", username: "rafiq" },
 ];
 
 /** Bed counts per ward — ~40 beds total across the four wards. */
@@ -226,9 +244,10 @@ export async function runSeed(db: Db): Promise<void> {
   const { seedMedicineRequests } = await import("./medicine-requests");
   await seedMedicineRequests(db, new Date());
 
-  // The administration foundation (hospital feedback step 5a): six
-  // departments, about 30 staff with reporting lines (the desks' logins
-  // linked), and three module grants to non-clinical logins.
+  // The administration foundation (hospital feedback step 5a): the
+  // hospital's departments (six, Medical, and the rest added on 30 Nov
+  // 2026), about 30 staff with reporting lines (the desks' logins linked),
+  // and three module grants to non-clinical logins.
   const { seedAdminFoundation } = await import("./admin-foundation");
   await seedAdminFoundation(db, new Date());
 
@@ -263,6 +282,16 @@ export async function runSeed(db: Db): Promise<void> {
   // confirmed and pending a manager, approved, returned, rejected).
   const { seedDepartmentRequests } = await import("./department-requests");
   await seedDepartmentRequests(db, new Date());
+
+  // Every department's Head (owner decision, 30 Nov 2026): staff records for
+  // the desks' logins that had none (laboratory, radiology, insurance,
+  // medical records, the refractionists) and for the new departments'
+  // heads, each department's Head named, their leave balances, Maintenance
+  // granted to the Biomedical & Maintenance head, and a few assets in the
+  // new departments. After the department requests (which name the first
+  // six departments' heads) and before payroll (which pays them).
+  const { seedHospitalDepartments } = await import("./departments");
+  await seedHospitalDepartments(db, new Date());
 
   // Payroll (hospital feedback step 5f): salary structures for the
   // non-doctor staff (one raise; one housekeeping staff member not yet set),

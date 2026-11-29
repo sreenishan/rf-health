@@ -13,7 +13,9 @@ import type { Db } from "./index";
  *
  *  - Doctors' staff records: the 5a seed gave doctors none, so a Medical
  *    department and a staff record for every doctor login (linked to it,
- *    with no reporting manager: the administrator decides their leave).
+ *    with no reporting manager: the administrator decides their leave). The
+ *    ophthalmologists' records are in the Ophthalmology department when the
+ *    5a seed has added it (owner decision, 30 Nov 2026), the rest in Medical.
  *  - Four leave types: Casual (12 days a year), Sick (12), Earned (15) and
  *    Leave without pay (no balance).
  *  - A balance of each of the three for every active staff member for the
@@ -25,7 +27,9 @@ import type { Db } from "./index";
  *    office supervisor; a staff nurse's, waiting for the ward sister),
  *    pending for the administrator (a doctor's; a ward boy's whose manager
  *    has no login, applied on his behalf by the front office supervisor,
- *    who holds Leave), approved (a pharmacist's past sick leave; another,
+ *    who holds Leave; the departments seed, 30 Nov 2026, then gives his
+ *    manager, the housekeeping supervisor, a login, so it waits for her),
+ *    approved (a pharmacist's past sick leave; another,
  *    retrospective; an accounts executive's coming leave; and a doctor's
  *    leave from tomorrow, also a Leave event on her Calendar), rejected
  *    (with the manager's comment), and cancelled (once while pending, once
@@ -158,6 +162,7 @@ export async function seedLeave(db: Db, now: Date): Promise<void> {
   // ── Doctors' staff records, in a Medical department, with no manager ─────
   await db.insert(s.department).values({ name: "Medical" }).onConflictDoNothing();
   const medical = (await db.select().from(s.department).where(eq(s.department.name, "Medical")))[0];
+  const ophthalmology = (await db.select().from(s.department).where(eq(s.department.name, "Ophthalmology")))[0];
   const doctors = await db
     .select({ id: s.appUser.id, name: s.appUser.name, designation: s.consultant.designation, specialty: s.consultant.department })
     .from(s.appUser)
@@ -174,7 +179,7 @@ export async function seedLeave(db: Db, now: Date): Promise<void> {
       .values({
         name: d.name,
         employeeNo: `RFH-${String(101 + i).padStart(4, "0")}`,
-        departmentId: medical.id,
+        departmentId: d.specialty === "Ophthalmology" && ophthalmology ? ophthalmology.id : medical.id,
         designation: `${d.designation ?? "Consultant"}, ${d.specialty}`,
         joiningDate: `${2012 + (i % 10)}-${String(1 + ((i * 5) % 12)).padStart(2, "0")}-01`,
         reportsTo: null,

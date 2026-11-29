@@ -127,6 +127,22 @@ workstreams produce one coherent application rather than seven dialects.
     (OD-14, B5).
   - The follow-up list shows a patient's mobile number under the name only to
     `FOLLOW_UP_PHONE_ROLES`: the front desk and the administrator (UI-36).
+  - **The staff role sees no patient** (owner decision, 30 Nov 2026). `staff`
+    (label "Staff") is a non-clinical employee's login: no menu of its own
+    (`NAV_BY_ROLE.staff` is empty), so its menu is `SELF_SERVICE_NAV` (My
+    Leave, where it lands; My Requests; Report a Fault; Department Requests)
+    plus a module's screens while granted one. It is the one role in
+    `NO_PATIENT_ROLES` (`@/lib/access`): `canAccess` refuses it a patient's
+    record (which `OPEN_TO_ALL` opens to every other role) and every printed
+    document but a module's own (the payslip, with Payroll), and it is in no
+    patient list (search, consents, clinical prints and flags, alerts). Its
+    actions are the ones every login runs, whose own rules decide (assets,
+    leave, staff requests, maintenance, department requests), and Payroll's
+    while granted it (it is not a clinical role). A role check that lists
+    every role lists `staff` too (`tests/staff-role-rules.spec.ts`).
+    `app_user.role` has no CHECK in SQL, so the role needed no migration. A
+    department Head or Deputy with this role decides through the department
+    request and staff request flows, as any Head does.
 - **Corrections are audited.** A change to an existing record writes an
   `audit_log` row via `recordAudit()` from `@/lib/audit`: who, when, each field's
   old and new value, and a required reason. Clinical notes are never edited
@@ -650,7 +666,7 @@ written by hand under OD-17 and its snapshot generated afterwards; 0018 to
 | A consultant's specialties (primary and additional), active consultants | `@/lib/consultant-specialties` (never `consultant.department` alone) |
 | A signed note's stored template definition | `@/lib/template-versions` (`storedTemplates`, `noteTemplateOf`) |
 | Refraction values, checks and the note prefill | `@/lib/refraction` (pure), `@/lib/refraction-data` (reads) |
-| Role labels (the frozen ones and the refractionist) | `@/lib/role-labels` |
+| Role labels (the frozen ones, the refractionist and staff) | `@/lib/role-labels` |
 
 `src/lib/constants.ts`, `src/lib/db/schema.ts`, `src/lib/money.ts` and
 `src/components/ui/*` are **frozen**. If your screen genuinely needs a change

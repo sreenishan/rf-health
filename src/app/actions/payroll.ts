@@ -170,7 +170,7 @@ const finalisedRefusal = (month: string) =>
  * it was generated with; generating it again picks the new ones up.
  */
 export async function saveSalaryStructure(fd: FormData): Promise<void> {
-  const me = await authorize(["admin", "front_desk", "billing", "insurance", "mrd"]);
+  const me = await authorize(["admin", "front_desk", "billing", "insurance", "mrd", "staff"]);
   await requirePayroll(me, "saveSalaryStructure");
   const staffId = idOf(fd, "staffId");
   if (!staffId) redirect(STRUCTURES);
@@ -308,7 +308,7 @@ export async function saveSalaryStructure(fd: FormData): Promise<void> {
  * figures copied on, as a draft. Not a month that has not begun.
  */
 export async function generatePayrollMonth(fd: FormData): Promise<void> {
-  const me = await authorize(["admin", "front_desk", "billing", "insurance", "mrd"]);
+  const me = await authorize(["admin", "front_desk", "billing", "insurance", "mrd", "staff"]);
   await requirePayroll(me, "generatePayrollMonth");
   const month = readMonth(str(fd, "month"));
   if (!month) {
@@ -369,7 +369,7 @@ export async function generatePayrollMonth(fd: FormData): Promise<void> {
  * corrected by more adjustments.
  */
 export async function regeneratePayrollMonth(fd: FormData): Promise<void> {
-  const me = await authorize(["admin", "front_desk", "billing", "insurance", "mrd"]);
+  const me = await authorize(["admin", "front_desk", "billing", "insurance", "mrd", "staff"]);
   await requirePayroll(me, "regeneratePayrollMonth");
   const monthId = idOf(fd, "monthId");
   if (!monthId) redirect(REGISTER);
@@ -428,7 +428,7 @@ export async function regeneratePayrollMonth(fd: FormData): Promise<void> {
  * structure (nothing is paid on it).
  */
 export async function addPayrollAdjustment(fd: FormData): Promise<void> {
-  const me = await authorize(["admin", "front_desk", "billing", "insurance", "mrd"]);
+  const me = await authorize(["admin", "front_desk", "billing", "insurance", "mrd", "staff"]);
   await requirePayroll(me, "addPayrollAdjustment");
   const lineId = idOf(fd, "lineId");
   if (!lineId) redirect(REGISTER);
@@ -506,7 +506,7 @@ export async function addPayrollAdjustment(fd: FormData): Promise<void> {
  * it happens once.
  */
 export async function finalisePayrollMonth(fd: FormData): Promise<void> {
-  const me = await authorize(["admin", "front_desk", "billing", "insurance", "mrd"]);
+  const me = await authorize(["admin", "front_desk", "billing", "insurance", "mrd", "staff"]);
   await requirePayroll(me, "finalisePayrollMonth");
   const monthId = idOf(fd, "monthId");
   if (!monthId) redirect(REGISTER);
@@ -552,7 +552,7 @@ export async function finalisePayrollMonth(fd: FormData): Promise<void> {
  * own token, so a request sent again by the network is logged once.
  */
 export async function recordPayslipPrinted(fd: FormData): Promise<void> {
-  const me = await authorize(["admin", "front_desk", "billing", "insurance", "mrd"]);
+  const me = await authorize(["admin", "front_desk", "billing", "insurance", "mrd", "staff"]);
   await requirePayroll(me, "recordPayslipPrinted");
   const lineId = idOf(fd, "lineId");
   if (!lineId) return;

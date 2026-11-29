@@ -581,6 +581,11 @@ export const appUser = pgTable("app_user", {
       "admin",
       // Specialty EMR Phase 3 (owner approved): records refraction for eye clinics.
       "refractionist",
+      // Owner decision 30 Nov 2026: a non-clinical employee (housekeeping,
+      // stores, IT, kitchen and the like). Self-service screens only; never
+      // a patient record. The column is plain text (no CHECK on the role),
+      // so the database needs no change for it.
+      "staff",
     ],
   }).notNull(),
   /** Set for the doctor logins so a consultation can be attributed. */

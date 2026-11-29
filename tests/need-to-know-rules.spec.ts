@@ -45,7 +45,8 @@ test("D-10: a bill prints for billing, insurance and the administrator; a clinic
   for (const role of ROLES) {
     expect(canAccess(role, "/print/bill/42"), `${role} prints a bill`).toBe((BILL_PRINT_ROLES as readonly string[]).includes(role));
     for (const doc of ["/print/prescription/42", "/print/discharge-summary/42", "/print/lab-report/42", "/print/radiology-report/42"]) {
-      expect(canAccess(role, doc), `${role} ${doc}`).toBe(role !== "billing");
+      // Not billing (stage 2), and not staff (owner decision, 30 Nov 2026: never a patient's document).
+      expect(canAccess(role, doc), `${role} ${doc}`).toBe(role !== "billing" && role !== "staff");
     }
   }
   // Each of the four pages is guarded by requirePageAccess(), not only the sign-in.
