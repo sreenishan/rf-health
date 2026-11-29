@@ -175,6 +175,7 @@ const MAIN_NAV: Record<string, [string, string, string][]> = {
     ["/doctor/dashboard","Dashboard","LayoutDashboard"],
     ["/doctor","OPD Queue","ClipboardList"],
     ["/doctor/inpatients","Inpatients","BedDouble"],
+    ["/doctor/ai-assist","AI Assist","Bot"],
     ["/summaries","Summaries","ClipboardCheck"],
     ["/medicine-requests","Medicine Requests","Pill"],
     ["/ward-stock","Ward Stock","Layers"],

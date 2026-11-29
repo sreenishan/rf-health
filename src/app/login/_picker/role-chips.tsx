@@ -130,7 +130,6 @@ export function RoleChips({ groups }: { groups: RoleGroup[] }) {
                   expanded ? tone.open : tone.rest,
                 )}
               >
-                <span aria-hidden className={cn("h-[7px] w-[7px] shrink-0 rounded-full", expanded ? "bg-white" : tone.dot)} />
                 <span>{g.roleLabel}</span>
                 <span
                   aria-hidden

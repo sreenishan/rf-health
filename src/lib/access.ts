@@ -53,6 +53,9 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
     // own rows say "You" instead.
     { href: "/doctor", label: "OPD Queue", icon: "ClipboardList" },
     { href: "/doctor/inpatients", label: "Inpatients", icon: "BedDouble" },
+    // AI Assist (demonstration, 30 Nov 2026): a frontend-only preview with
+    // sample data. Its address sits under /doctor, so access is unchanged.
+    { href: "/doctor/ai-assist", label: "AI Assist", icon: "Bot" },
     // Discharge summaries (hospital feedback step 3, 17 Nov 2026): a doctor
     // drafts, signs and corrects them here (the actions check their own roles).
     { href: "/summaries", label: "Summaries", icon: "ClipboardCheck" },
