@@ -182,6 +182,13 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
     // payslips. Another login reaches it only through a grant of Payroll
     // (MODULE_NAV below), which a clinical role never holds (hasModule).
     { href: "/payroll", label: "Payroll", icon: "Wallet" },
+    // Equipment maintenance and every department request (0033, owner 29 Nov
+    // 2026). Another login reaches them only through a grant (MODULE_NAV).
+    { href: "/maintenance", label: "Maintenance", icon: "Wrench" },
+    { href: "/all-department-requests", label: "All Dept Requests", icon: "PackageSearch" },
+    // Roles & Permissions (0033): every role's screens and actions, and who
+    // holds which module, in one read-only matrix. The administrator's only.
+    { href: "/roles-permissions", label: "Roles & Permissions", icon: "ShieldCheck" },
     { href: "/audit", label: "Audit Log", icon: "History" },
     // Consents dashboard (Phase 8, B6): read and filter; each row action checks its own roles.
     { href: "/consents", label: "Consents", icon: "FileSignature" },
@@ -208,6 +215,9 @@ export const MODULE_NAV: Record<string, { href: string; label: string; icon: str
   // Payroll (step 5f): never a clinical role's (grantRefusal and hasModule in
   // @/lib/modules), so it never joins a clinical role's menu.
   payroll: [{ href: "/payroll", label: "Payroll", icon: "Wallet" }],
+  // 0033 (owner, 29 Nov 2026): the maintenance team, and every department request.
+  maintenance: [{ href: "/maintenance", label: "Maintenance", icon: "Wrench" }],
+  department_requests: [{ href: "/all-department-requests", label: "All Dept Requests", icon: "PackageSearch" }],
 };
 
 /**
@@ -239,6 +249,11 @@ export const SELF_SERVICE_NAV: { href: string; label: string; icon: string }[] =
   // each request's page under it: raised by a login with a staff record,
   // decided by the managers up its reporting line.
   { href: "/requests", label: "My Requests", icon: "Send" },
+  // 0033 (owner, 29 Nov 2026): any staff member reports a breakdown of their
+  // department's equipment; a Head of Department (or deputy) raises replace
+  // and add requests, and the approvers up the line decide them here.
+  { href: "/report-fault", label: "Report a Fault", icon: "TriangleAlert" },
+  { href: "/dept-requests", label: "Department Requests", icon: "PackagePlus" },
 ];
 
 /** Is this path a self-service screen (its own entry or anything under it)? */

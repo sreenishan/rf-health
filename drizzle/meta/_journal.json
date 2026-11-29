@@ -232,6 +232,13 @@
       "when": 1795864510822,
       "tag": "0032_medication_administration",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1795931939894,
+      "tag": "0033_operations_modules",
+      "breakpoints": true
     }
   ]
 }

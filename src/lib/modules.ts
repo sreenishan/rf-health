@@ -32,6 +32,8 @@ export const ADMIN_MODULE_LABEL: Record<AdminModule, string> = {
   payroll: "Payroll",
   leave: "Leave approvals",
   requests: "Requests",
+  maintenance: "Maintenance",
+  department_requests: "Department Requests",
 };
 
 /** What each module will hold, for the Module Access screen. */
@@ -41,6 +43,9 @@ export const ADMIN_MODULE_HINT: Record<AdminModule, string> = {
   payroll: "Salary structures, the monthly salary register and payslips. Never a clinical role.",
   leave: "Every staff member's leave: apply on behalf of staff, approve, balances.",
   requests: "Every staff request and its approval steps (to read; the managers and the administrator decide).",
+  maintenance:
+    "The maintenance team: breakdown tickets, preventive and calibration plans, service history and cost, and the replacement checks on department requests.",
+  department_requests: "Every department's replace and add requests and their approval steps (to read; the approvers and the administrator decide).",
 };
 
 /** The clinical roles (owner, 18 Nov 2026): never granted Payroll. */
