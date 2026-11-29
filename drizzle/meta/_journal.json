@@ -239,6 +239,13 @@
       "when": 1795931939894,
       "tag": "0033_operations_modules",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1795986977777,
+      "tag": "0034_background_jobs",
+      "breakpoints": true
     }
   ]
 }

@@ -2709,3 +2709,93 @@ export type MaintenanceTicket = typeof maintenanceTicket.$inferSelect;
 export type MaintenanceEvent = typeof maintenanceEvent.$inferSelect;
 export type DepartmentRequest = typeof departmentRequest.$inferSelect;
 export type DepartmentRequestStep = typeof departmentRequestStep.$inferSelect;
+
+/* ── Background jobs (0034_background_jobs) ─────────────────────────────────
+ * CHECKs and indexes in drizzle/0034_background_jobs.sql. Until 0034 is
+ * applied to a database, the job runner, the Background Jobs page and the
+ * header bell treat these tables as absent (SQLSTATE 42P01) and say so.
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/** How a job run was started: Vercel Cron, the offline runner (scripts/jobs.ts), or the runner's --force. */
+export const JOB_TRIGGERS = ["cron", "cli", "forced"] as const;
+/** running (claimed), ok, failed (retried by the next call in the same period). */
+export const JOB_RUN_STATUSES = ["running", "ok", "failed"] as const;
+/** info alerts are read on the Background Jobs page; warn and critical also reach the header bell. */
+export const JOB_ALERT_SEVERITIES = ["info", "warn", "critical"] as const;
+
+/**
+ * One run of one background job for one period (`runKey`: the IST quarter
+ * hour, hour, day or month the job runs once in). UNIQUE (job, run_key) is
+ * the idempotency: a second call in the same period finds the row and does
+ * nothing, unless the first failed or was left running past its timeout.
+ * `details` is the job's small JSON report (counts, the day's collections by
+ * mode). Never deleted by the jobs. CHECKs in SQL.
+ */
+export const jobRun = pgTable(
+  "job_run",
+  {
+    id: serial("id").primaryKey(),
+    job: text("job").notNull(),
+    runKey: text("run_key").notNull(),
+    trigger: text("trigger", { enum: JOB_TRIGGERS }).notNull(),
+    status: text("status", { enum: JOB_RUN_STATUSES }).notNull(),
+    attempts: integer("attempts").notNull().default(1),
+    startedAt: ts("started_at").notNull(),
+    finishedAt: ts("finished_at"),
+    summary: text("summary"),
+    alerts: integer("alerts").notNull().default(0),
+    details: jsonb("details").$type<Record<string, unknown>>(),
+  },
+  (t) => [unique("job_run_job_run_key_unique").on(t.job, t.runKey)]
+);
+
+/**
+ * An alert a background job raised, for a role (`audienceRole`) or one login
+ * (`audienceUserId`; exactly one of the two, a CHECK). `dedupeKey` is unique:
+ * the same condition raised again updates the one row (or, for a one-off
+ * reminder, leaves it). Shown while `expiresAt` is ahead; never names a
+ * patient (counts, wards, request numbers, asset tags). Never deleted by the jobs.
+ */
+export const jobAlert = pgTable("job_alert", {
+  id: serial("id").primaryKey(),
+  job: text("job").notNull(),
+  dedupeKey: text("dedupe_key").notNull().unique(),
+  audienceRole: text("audience_role"),
+  audienceUserId: integer("audience_user_id").references(() => appUser.id),
+  severity: text("severity", { enum: JOB_ALERT_SEVERITIES }).notNull(),
+  text: text("text").notNull(),
+  href: text("href"),
+  createdAt: ts("created_at").notNull(),
+  updatedAt: ts("updated_at").notNull(),
+  expiresAt: ts("expires_at").notNull(),
+  runId: integer("run_id").references(() => jobRun.id),
+});
+
+/**
+ * The nightly bed census: one row per ward per IST day, the beds in each
+ * state when the job ran (a re-run the same day replaces the figures). Read
+ * only by reports; never edited by a person. CHECKs in SQL.
+ */
+export const bedCensusSnapshot = pgTable(
+  "bed_census_snapshot",
+  {
+    id: serial("id").primaryKey(),
+    day: date("day", { mode: "string" }).notNull(),
+    wardId: integer("ward_id")
+      .notNull()
+      .references(() => ward.id),
+    wardName: text("ward_name").notNull(),
+    total: integer("total").notNull(),
+    occupied: integer("occupied").notNull(),
+    vacant: integer("vacant").notNull(),
+    reserved: integer("reserved").notNull(),
+    cleaning: integer("cleaning").notNull(),
+    maintenance: integer("maintenance").notNull(),
+    takenAt: ts("taken_at").notNull(),
+  },
+  (t) => [unique("bed_census_snapshot_day_ward_unique").on(t.day, t.wardId)]
+);
+
+export type JobRun = typeof jobRun.$inferSelect;
+export type JobAlert = typeof jobAlert.$inferSelect;
+export type BedCensusSnapshot = typeof bedCensusSnapshot.$inferSelect;

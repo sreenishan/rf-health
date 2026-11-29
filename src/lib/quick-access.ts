@@ -15,6 +15,7 @@ export const QUICK_ACCESS_NOTE: Record<string, string> = {
   "/all-department-requests": "Every department request",
   "/assets": "Equipment and transfers",
   "/audit": "Who changed what, and why",
+  "/background-jobs": "Scheduled checks, their last runs and alerts",
   "/beds": "Wards, beds and occupancy",
   "/billing": "Encounters to bill",
   "/billing/collections": "Receipts and refunds by day",
