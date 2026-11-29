@@ -22,8 +22,10 @@ const NOTE = "mt-[12px] text-caption text-ink-3";
 
 /**
  * Module Access (hospital feedback step 5a, owner approval 18 Nov 2026): the
- * administrator grants a login one of the administration modules (Assets,
- * Inventory Overview, Payroll, Leave approvals, Requests) and revokes it. The
+ * administrator grants a login one of the administration modules (every
+ * entry of ADMIN_MODULES: Assets, Inventory Overview, Payroll, Leave
+ * approvals, Requests, and since 0033 Maintenance and Department Requests)
+ * and revokes it. The
  * administrator has every module without a grant. Payroll is never granted to
  * a clinical role; the action refuses it (and the database refuses it again).
  * Every grant and revocation is on the Audit Log. The administrator's only:
@@ -225,7 +227,7 @@ export default async function ModuleAccessPage() {
                 </li>
               ))}
             </ul>
-            <p className={NOTE}>Every module appears in the menu of each login granted it (Leave approvals as Staff Leave, Requests as All Requests, which shows every request; deciding stays with the managers up each request's reporting line and the administrator). Payroll holds salary structures, the monthly salary register and payslips: grant it only to the logins that run payroll.</p>
+            <p className={NOTE}>Every module appears in the menu of each login granted it (Leave approvals as Staff Leave, Requests as All Requests, which shows every request; deciding stays with the managers up each request's reporting line and the administrator; Department Requests as All Dept Requests, read the same way). Maintenance is for the maintenance team: it works the breakdown tickets and checks each replacement request. Payroll holds salary structures, the monthly salary register and payslips: grant it only to the logins that run payroll.</p>
           </Panel>
         </div>
       </div>

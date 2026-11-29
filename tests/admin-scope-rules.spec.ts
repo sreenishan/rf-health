@@ -181,6 +181,19 @@ const MODULE_ACTIONS: ActionName[] = [
   "resubmitRequest",
   "withdrawRequest",
   "decideRequest",
+  // 0033 (owner, 29 Nov 2026): fault reports, the maintenance team's actions and department requests. Each then asks
+  // its own rule on the server (a staff record of the department, hasModule("maintenance"), the department's head or
+  // deputy, the login the request waits on).
+  "reportFault",
+  "saveMaintenancePlan",
+  "raisePlannedJob",
+  "updateMaintenanceTicket",
+  "resolveMaintenanceTicket",
+  "raiseDepartmentRequest",
+  "resubmitDepartmentRequest",
+  "withdrawDepartmentRequest",
+  "checkDepartmentRequest",
+  "decideDepartmentRequest",
 ];
 /** Billing payments (24 Nov 2026): who takes and corrects money; the administrator is refused all six. */
 const MONEY: [ActionName, string[]][] = [
@@ -246,11 +259,11 @@ test("D-09: the administrator is refused exactly the clinical actions, the two b
   const adminOnly = all.filter((a) => (ACTION_ROLES[a] as readonly string[]).includes("admin"));
   // The administrator's own: the masters, users, security and Reset Demo (15), and since Step 5 the departments,
   // staff, module access, leave types and approval limits (6), and since billing payments the decision on an
-  // over-limit discount (1), and since Aadhaar the reveal of a patient's full Aadhaar number (1); plus the module
-  // actions, which name every login.
+  // over-limit discount (1), and since Aadhaar the reveal of a patient's full Aadhaar number (1), and since 0033 naming
+  // a department's head and deputy (1); plus the module actions, which name every login.
   const ownOnly = adminOnly.filter((a) => ACTION_ROLES[a].length === 1);
-  expect(ownOnly, "the masters, users, security, Reset Demo, the Step 5 administration, the discount decision and the Aadhaar reveal").toHaveLength(23);
-  for (const a of ["saveDepartment", "saveStaff", "grantModuleAccess", "revokeModuleAccess", "saveLeaveType", "setApprovalLimit", "decideDiscountRequest", "revealAadhaar"] as ActionName[])
+  expect(ownOnly, "the masters, users, security, Reset Demo, the Step 5 administration, the discount decision, the Aadhaar reveal and the department heads").toHaveLength(24);
+  for (const a of ["saveDepartment", "saveDepartmentHeads", "saveStaff", "grantModuleAccess", "revokeModuleAccess", "saveLeaveType", "setApprovalLimit", "decideDiscountRequest", "revealAadhaar"] as ActionName[])
     expect(ownOnly, a).toContain(a);
   expect(adminOnly.filter((a) => ACTION_ROLES[a].length > 1).sort()).toEqual([...MODULE_ACTIONS, ...PAYROLL_ACTIONS].sort());
   for (const a of MODULE_ACTIONS) expect([...ACTION_ROLES[a]].sort(), a).toEqual([...ROLES].sort());
