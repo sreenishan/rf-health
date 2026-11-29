@@ -105,7 +105,9 @@ function Copilot() {
   const [thinking, setThinking] = React.useState(false);
   const endRef = React.useRef<HTMLDivElement>(null);
 
-  React.useEffect(() => endRef.current?.scrollIntoView({ block: "nearest" }), [msgs, thinking]);
+  React.useEffect(() => {
+    endRef.current?.scrollIntoView({ block: "nearest" });
+  }, [msgs, thinking]);
 
   function ask(q: string) {
     const text = q.trim();
