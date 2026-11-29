@@ -279,6 +279,10 @@ test("who may open a request", () => {
   expect(mayViewDept({ id: 13, role: "billing" }, { ...none, allRequests: true }, r)).toBe(true);
   expect(mayViewDept({ id: 50, role: "mrd" }, { ...none, maintenanceTeam: true }, r)).toBe(false);
   expect(mayViewDept({ id: 50, role: "mrd" }, { ...none, maintenanceTeam: true }, { ...r, status: "maintenance_check", currentApprover: null })).toBe(true);
+  // Second review: any member of the team opens a replacement another member checked; never a new item.
+  expect(mayViewDept({ id: 50, role: "mrd" }, { ...none, maintenanceTeam: true }, { ...r, kind: "replacement" })).toBe(true);
+  expect(mayViewDept({ id: 50, role: "mrd" }, { ...none, maintenanceTeam: true }, { ...r, kind: "new_item" })).toBe(false);
+  expect(mayViewDept({ id: 50, role: "mrd" }, none, { ...r, kind: "replacement" })).toBe(false);
 });
 
 /* ── The actions, read from their source ─────────────────────────────────── */

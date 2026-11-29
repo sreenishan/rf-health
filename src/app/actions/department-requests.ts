@@ -25,6 +25,7 @@ import { claimSubmission, sentOnce, submissionOf } from "@/lib/submission";
 import { withParams } from "@/lib/scheduling";
 import { chainPeople } from "@/lib/request-data";
 import { ASSET_CONDITION_LABEL } from "@/lib/assets";
+import { charLength } from "@/lib/maintenance";
 import { nextStop, routingNote, stopLabel, type NextStop } from "@/lib/requests";
 import {
   AFTER_WITHDRAW,
@@ -382,7 +383,7 @@ export async function resubmitDepartmentRequest(fd: FormData): Promise<void> {
   if (!requestId) redirect(PAGE);
   const back = requestPath(requestId);
   const note = oneLine(str(fd, "note")) || null;
-  if (note && note.length > DEPT_COMMENT_MAX) {
+  if (note && charLength(note) > DEPT_COMMENT_MAX) {
     await flash(`Keep the note within ${DEPT_COMMENT_MAX} characters.`, "error");
     redirect(back);
   }
@@ -473,7 +474,7 @@ export async function withdrawDepartmentRequest(fd: FormData): Promise<void> {
   if (!requestId) redirect(PAGE);
   const back = requestPath(requestId);
   const reason = oneLine(str(fd, "reason")) || null;
-  if (reason && reason.length > DEPT_COMMENT_MAX) {
+  if (reason && charLength(reason) > DEPT_COMMENT_MAX) {
     await flash(`Keep the reason within ${DEPT_COMMENT_MAX} characters.`, "error");
     redirect(back);
   }
@@ -605,6 +606,8 @@ export async function checkDepartmentRequest(fd: FormData): Promise<void> {
         .select({ id: maintenanceTicket.id })
         .from(maintenanceTicket)
         .where(and(eq(maintenanceTicket.assetId, a.id), eq(maintenanceTicket.kind, "breakdown"), inArray(maintenanceTicket.status, ["open", "in_progress", "on_hold"])))
+        // Locked, so a cancel at the same moment cannot leave the asset with no open ticket.
+        .for("update")
         .then(first);
       let ticketId: number | null = null;
       if (!openTicket) {

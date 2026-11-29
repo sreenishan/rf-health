@@ -182,6 +182,7 @@ export async function openBreakdownOf(assetId: number, reader: Reader = db) {
     .select({ id: maintenanceTicket.id, status: maintenanceTicket.status })
     .from(maintenanceTicket)
     .where(and(eq(maintenanceTicket.assetId, assetId), eq(maintenanceTicket.kind, "breakdown"), openTickets))
+    .for("update")
     .then(first);
 }
 

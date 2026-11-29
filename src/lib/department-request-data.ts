@@ -150,7 +150,8 @@ export async function awaitingMyDecision(user: { id: number; role: string }): Pr
     deptRequestList({ awaitingUserId: user.id, order: "oldest" }),
     user.role === "admin" ? deptRequestList({ atAdminFor: user.id, order: "oldest" }) : Promise.resolve([]),
   ]);
-  return [...mine, ...atAdmin];
+  const seen = new Set(mine.map((r) => r.id));
+  return [...mine, ...atAdmin.filter((r) => !seen.has(r.id))];
 }
 
 /** Replacement checks waiting on the maintenance team, oldest first. */
@@ -259,7 +260,7 @@ export async function deptRequestViewer(user: { id: number; role: string; active
   const [hod, allRequests, maintenanceTeam] = await Promise.all([hodRoleOf(user.id), hasModule(user, "department_requests"), hasModule(user, "maintenance")]);
   const [toMe, toAdmin, checks] = await Promise.all([
     count(and(eq(departmentRequest.status, "pending"), eq(departmentRequest.currentApprover, user.id), ne(departmentRequest.raisedBy, user.id))),
-    isAdmin ? count(and(eq(departmentRequest.status, "pending"), waitsOnAdmin, ne(departmentRequest.raisedBy, user.id))) : Promise.resolve(0),
+    isAdmin ? count(and(eq(departmentRequest.status, "pending"), waitsOnAdmin, ne(departmentRequest.raisedBy, user.id), sql`${departmentRequest.currentApprover} is distinct from ${user.id}`)) : Promise.resolve(0),
     maintenanceTeam ? count(and(eq(departmentRequest.status, "maintenance_check"), ne(departmentRequest.raisedBy, user.id))) : Promise.resolve(0),
   ]);
   return { hod, allRequests, maintenanceTeam, isAdmin, awaiting: toMe + toAdmin, checks };

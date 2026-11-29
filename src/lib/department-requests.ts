@@ -406,14 +406,17 @@ export function actedSince(steps: readonly { action: DeptRequestAction }[]): num
  * May this login open the request? Its raiser; the administrator and a login
  * granted Department Requests (`allRequests`); the Head or Deputy of its
  * department (`headsDepartment`); the login it waits on now; the maintenance
- * team while it waits on them; anyone who acted on it.
+ * team while it waits on them, and any replacement (every one passes their
+ * check, so a team member opens one another member checked); anyone who acted
+ * on it.
  */
 export function mayViewDept(
   me: Me,
   opts: { allRequests: boolean; maintenanceTeam: boolean; headsDepartment: boolean; acted: boolean },
-  r: State
+  r: State & { kind?: string }
 ): boolean {
   if (r.raisedBy === me.id || opts.allRequests || opts.headsDepartment || opts.acted) return true;
+  if (opts.maintenanceTeam && r.kind === "replacement") return true;
   if (r.status === "maintenance_check") return opts.maintenanceTeam;
   return r.status === "pending" && r.currentApprover === me.id;
 }
