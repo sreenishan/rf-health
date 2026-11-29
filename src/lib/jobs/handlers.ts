@@ -35,6 +35,7 @@ import { CLOSED_VISIT_STATUSES } from "@/lib/visit-closure";
 import {
   AUDIT_ARCHIVE_MONTHS,
   COVER_REMINDER_DAYS,
+  BACKUP_TIMEOUT_MIN,
   JOB_ROW_LIMIT,
   LAB_TAT_HOURS,
   CLAIM_CHASE_DAYS,
@@ -46,8 +47,10 @@ import {
   archiveCutoff,
   archiveText,
   censusByWard,
+  censusDayFor,
   collectionsAlerts,
   collectionsByMode,
+  collectionsDayFor,
   collectionsText,
   coverAlerts,
   coverReminders,
@@ -270,7 +273,8 @@ async function turnaroundJob({ now }: JobContext): Promise<JobResult> {
 /* 6 ── Bed census ────────────────────────────────────────────────────────── */
 
 async function bedCensus({ now }: JobContext): Promise<JobResult> {
-  const day = istToday(now);
+  // Run just after midnight IST: the beds as the day that just ended left them.
+  const day = censusDayFor(now);
   const beds = await db
     .select({ wardId: bed.wardId, wardName: ward.name, status: bed.status })
     .from(bed)
@@ -306,7 +310,8 @@ async function bedCensus({ now }: JobContext): Promise<JobResult> {
 /* 7 ── Day-end collections ───────────────────────────────────────────────── */
 
 async function dayEndCollections({ now }: JobContext): Promise<JobResult> {
-  const day = istToday(now);
+  // Run just after midnight IST: the whole of the day that just ended.
+  const day = collectionsDayFor(now);
   const { start, end } = istDayRange(day);
   const receipts = await db
     .select({ mode: receipt.mode, amount: receipt.amount, cancelledAt: receipt.cancelledAt })
@@ -400,7 +405,7 @@ async function nightlyBackup(): Promise<JobResult> {
   // react-server condition, the env file), so scripts/backup.ts runs exactly
   // as `npm run db:backup` would, into ./backups under the label "nightly".
   const script = path.join(process.cwd(), "scripts", "backup.ts");
-  const res = spawnSync(process.execPath, [...process.execArgv, script, "backup", "nightly"], { stdio: ["ignore", "pipe", "pipe"], encoding: "utf8", timeout: 30 * 60_000 });
+  const res = spawnSync(process.execPath, [...process.execArgv, script, "backup", "nightly"], { stdio: ["ignore", "pipe", "pipe"], encoding: "utf8", timeout: BACKUP_TIMEOUT_MIN * 60_000 });
   const out = (res.stdout ?? "").trim().split("\n").filter(Boolean);
   if (res.status !== 0) throw new Error(`scripts/backup.ts exited with ${res.status ?? res.signal}: ${(res.stderr ?? "").trim().split("\n").pop() ?? "no message"}`);
   return { summary: out[out.length - 1] ?? "Backup finished.", alerts: [], details: { lines: out.slice(-5) } };

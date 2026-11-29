@@ -6,7 +6,7 @@ import { Badge, type Tone } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Notice } from "@/components/ui/notice";
 import { jobsOverview } from "@/lib/jobs/data";
-import { JOBS, jobByName, scheduleText } from "@/lib/jobs/rules";
+import { JOBS, isStaleRun, jobByName, scheduleText } from "@/lib/jobs/rules";
 import { ROLE_LABEL } from "@/lib/role-labels";
 import { fmtDateTime } from "@/lib/utils";
 import type { JobRun } from "@/lib/db";
@@ -24,6 +24,16 @@ export const dynamic = "force-dynamic";
 
 const RUN_TONE: Record<JobRun["status"], Tone> = { running: "info", ok: "ok", failed: "critical" };
 const RUN_LABEL: Record<JobRun["status"], string> = { running: "Running", ok: "OK", failed: "Failed" };
+
+/**
+ * A run's badge. One still marked running past the timeout (isStaleRun: 2
+ * minutes on Vercel, 30 on the hospital server) was killed or crashed and
+ * never closed: "Did not finish"; the next call in the period runs it again.
+ */
+function RunBadge({ run, now }: { run: JobRun; now: Date }) {
+  if (isStaleRun(run, now, Boolean(process.env.VERCEL))) return <Badge tone="warn">Did not finish</Badge>;
+  return <Badge tone={RUN_TONE[run.status]}>{RUN_LABEL[run.status]}</Badge>;
+}
 const SEVERITY_TONE: Record<string, Tone> = { critical: "critical", warn: "warn", info: "info" };
 const SEVERITY_LABEL: Record<string, string> = { critical: "Critical", warn: "Follow up", info: "Report" };
 const TRIGGER_LABEL: Record<JobRun["trigger"], string> = { cron: "Vercel Cron", cli: "Server runner", forced: "Run again by hand" };
@@ -72,7 +82,7 @@ export default async function BackgroundJobsPage() {
                     <TD className="min-w-[220px] align-top">
                       {last ? (
                         <>
-                          <Badge tone={RUN_TONE[last.status]}>{RUN_LABEL[last.status]}</Badge>
+                          <RunBadge run={last} now={now} />
                           {last.summary && <span className="mt-[4px] block text-caption text-ink-2">{last.summary}</span>}
                         </>
                       ) : (
@@ -148,7 +158,7 @@ export default async function BackgroundJobsPage() {
                       <TD className="whitespace-nowrap">{TRIGGER_LABEL[r.trigger]}</TD>
                       <TD className="whitespace-nowrap tnum">{fmtDateTime(r.startedAt)}</TD>
                       <TD className="min-w-[220px]">
-                        <Badge tone={RUN_TONE[r.status]}>{RUN_LABEL[r.status]}</Badge>
+                        <RunBadge run={r} now={now} />
                         {r.attempts > 1 && <span className="ml-[6px] text-caption text-ink-3">{`attempt ${r.attempts}`}</span>}
                         {r.summary && <span className="mt-[4px] block text-caption text-ink-2">{r.summary}</span>}
                       </TD>

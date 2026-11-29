@@ -4,17 +4,19 @@ import { db, jobAlert } from "@/lib/db";
 import { isUndefinedTable } from "@/lib/db/errors";
 import { canAccess, landingFor } from "@/lib/access";
 import { modulesOf } from "@/lib/modules";
+import { BELL_SEVERITIES } from "@/lib/jobs/rules";
 
 /** How many background-job alerts the bell shows at most, newest first. */
 const BELL_JOB_ALERTS = 20;
 
-export type BellNote = { key: string; severity: "critical" | "warn"; text: string; href: string; at: string | null };
+export type BellNote = { key: string; severity: "critical" | "warn" | "info"; text: string; href: string; at: string | null };
 
 /**
  * The background jobs' alerts for the header bell: those still showing
- * (expires_at ahead), for the login's role or the login itself, warn and
- * critical only (an info alert, such as the day-end collections report, is
- * read on the Background Jobs page). A link the login may not open is
+ * (expires_at ahead), for the login's role or the login itself, of every
+ * severity in BELL_SEVERITIES: critical and warn as before, and info (the
+ * day-end collections report for Accounts and the administrator) in the
+ * bell's neutral style. A link the login may not open is
  * replaced by its landing screen. An empty list while the job tables are not
  * in the database yet (0034).
  */
@@ -27,7 +29,7 @@ export async function jobBellNotes(user: { id: number; role: string; active?: bo
       .where(
         and(
           gt(jobAlert.expiresAt, now),
-          inArray(jobAlert.severity, ["warn", "critical"]),
+          inArray(jobAlert.severity, [...BELL_SEVERITIES]),
           or(eq(jobAlert.audienceRole, user.role), eq(jobAlert.audienceUserId, user.id)),
         ),
       )
@@ -43,7 +45,7 @@ export async function jobBellNotes(user: { id: number; role: string; active?: bo
     const path = (r.href ?? "").split("?")[0];
     return {
       key: `job-${r.id}`,
-      severity: r.severity === "critical" ? "critical" : "warn",
+      severity: r.severity === "critical" ? "critical" : r.severity === "info" ? "info" : "warn",
       text: r.text,
       href: r.href && canAccess(user.role, path, modules) ? r.href : landingFor(user.role),
       at: r.updatedAt.toISOString(),

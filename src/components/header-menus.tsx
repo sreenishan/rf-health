@@ -3,14 +3,15 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { AlertOctagon, AlertTriangle, Bell, CheckCircle2, CircleHelp, KeyRound, Printer, Search } from "lucide-react";
+import { AlertOctagon, AlertTriangle, Bell, CheckCircle2, CircleHelp, Info, KeyRound, Printer, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { OPEN_PALETTE_EVENT } from "@/components/command-palette";
 
 /** Fired by the account menu (phones, where the Help button is hidden) to open Help. */
 export const OPEN_HELP_EVENT = "hms:open-help";
 
-type Note = { key: string; severity: "critical" | "warn"; text: string; href: string; at: string | null };
+/** "info": a report (the day-end collections), shown in a neutral style; it never turns the badge amber or red. */
+type Note = { key: string; severity: "critical" | "warn" | "info"; text: string; href: string; at: string | null };
 
 /** A header popover: closes on outside click, Escape and route change. */
 function usePopover() {
@@ -86,6 +87,7 @@ export function NotificationsMenu() {
   const count = notes?.length ?? 0;
   const criticalCount = notes?.filter((n) => n.severity === "critical").length ?? 0;
   const critical = criticalCount > 0;
+  const onlyInfo = count > 0 && (notes ?? []).every((n) => n.severity === "info");
 
   return (
     <div ref={ref} className="relative">
@@ -111,7 +113,7 @@ export function NotificationsMenu() {
             aria-hidden
             className={cn(
               "absolute right-[4px] top-[4px] flex h-[16px] min-w-[16px] items-center justify-center rounded-full px-[4px] text-[10px] font-semibold leading-none ring-2 ring-white tnum",
-              critical ? "bg-critical text-white" : "bg-warn text-white"
+              critical ? "bg-critical text-white" : onlyInfo ? "bg-info text-white" : "bg-warn text-white"
             )}
           >
             {count > 9 ? "9+" : count}
@@ -160,7 +162,8 @@ export function NotificationsMenu() {
             <ul className="max-h-[min(400px,calc(100dvh-140px))] divide-y divide-line overflow-y-auto overscroll-contain">
               {notes.map((n) => {
                 const crit = n.severity === "critical";
-                const Icon = crit ? AlertOctagon : AlertTriangle;
+                const info = n.severity === "info";
+                const Icon = crit ? AlertOctagon : info ? Info : AlertTriangle;
                 return (
                   <li key={n.key}>
                     <Link
@@ -170,10 +173,10 @@ export function NotificationsMenu() {
                       <span
                         className={cn(
                           "flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-chip",
-                          crit ? "bg-critical-soft text-critical" : "bg-warn-soft text-warn"
+                          crit ? "bg-critical-soft text-critical" : info ? "bg-info-soft text-info" : "bg-warn-soft text-warn"
                         )}
                       >
-                        <Icon size={15} strokeWidth={2} aria-label={crit ? "Critical" : "Follow up"} />
+                        <Icon size={15} strokeWidth={2} aria-label={crit ? "Critical" : info ? "Report" : "Follow up"} />
                       </span>
                       <span className="min-w-0 flex-1 pt-[4px] text-body text-ink">{n.text}</span>
                       {n.at && <span className="shrink-0 pt-[5px] text-micro text-ink-3 tnum">{ago(n.at)}</span>}

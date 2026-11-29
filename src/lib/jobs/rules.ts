@@ -22,8 +22,8 @@ import { fmtIsoDate } from "@/lib/staff";
  *  - never deletes clinical or financial data (the one delete in the set is
  *    expired sessions, which the backup already treats as ephemeral) and
  *    never moves a workflow on: it reports and alerts only;
- *  - writes its alerts to job_alert, which the header bell reads (warn and
- *    critical) and the Background Jobs page lists. An alert names no patient:
+ *  - writes its alerts to job_alert, which the header bell reads (info in a
+ *    neutral style, warn and critical) and the Background Jobs page lists. An alert names no patient:
  *    counts, wards, request numbers and asset tags only.
  */
 
@@ -38,8 +38,22 @@ const IST_OFFSET_MS = 330 * MIN;
 export const JOB_ROW_LIMIT = 1000;
 /** Alerts one run raises, at most. */
 export const MAX_ALERTS_PER_RUN = 50;
-/** A run still marked running after this long is taken to have died, and the next call runs it again. */
+/** A run still marked running after this long is taken to have died, and the next call runs it again (the hospital server's runner). */
 export const RUN_TIMEOUT_MIN = 30;
+/**
+ * The same on Vercel, where the cron route is killed at maxDuration (60 s):
+ * a run still "running" after 2 minutes can only have been killed, so the
+ * next call in the period takes it over instead of waiting half an hour.
+ */
+export const VERCEL_RUN_TIMEOUT_MIN = 2;
+/** The nightly backup's own time limit: shorter than RUN_TIMEOUT_MIN, so a hung backup is stopped before its run is taken over. */
+export const BACKUP_TIMEOUT_MIN = 25;
+/**
+ * Attempts per period for a job whose failure leaves something behind (the
+ * backup's partial folder): after this many it waits for the next period (or
+ * --force). Jobs not listed retry on every call until they succeed.
+ */
+export const MAX_ATTEMPTS: Partial<Record<JobName, number>> = { "nightly-backup": 3 };
 /** A request waiting on one approver longer than this many days is escalated (alert only). */
 export const STUCK_REQUEST_DAYS = 3;
 /** A lab order with no released result this long after it was ordered is late. */
@@ -116,7 +130,7 @@ export const JOBS: readonly JobDef[] = [
     label: "Warranty and AMC reminders",
     what: "Reads assets' warranty and AMC end dates; reminds the maintenance team at 30, 15 and 7 days before each ends.",
     cadence: "daily",
-    at: "07:05",
+    at: "07:15",
     vercel: true,
   },
   {
@@ -124,7 +138,7 @@ export const JOBS: readonly JobDef[] = [
     label: "Stuck request escalation",
     what: `Reads staff and department requests waiting on one approver more than ${STUCK_REQUEST_DAYS} days; alerts that approver and the administrator. Moves no approval.`,
     cadence: "daily",
-    at: "07:10",
+    at: "07:30",
     vercel: true,
   },
   {
@@ -138,17 +152,17 @@ export const JOBS: readonly JobDef[] = [
   {
     name: "bed-census",
     label: "Bed census snapshot",
-    what: "Reads every bed's state; writes one census row per ward for the day (bed_census_snapshot).",
+    what: "Just after midnight, reads every bed's state; writes one census row per ward for the day that just ended (bed_census_snapshot).",
     cadence: "daily",
-    at: "23:55",
+    at: "00:30",
     vercel: true,
   },
   {
     name: "day-end-collections",
     label: "Day-end collections",
-    what: "Reads the day's receipts and refunds; reports collections by payment mode to Accounts (read only).",
+    what: "Just after midnight, reads the day that just ended's receipts and refunds; reports collections by payment mode to Accounts and the administrator (read only).",
     cadence: "daily",
-    at: "23:50",
+    at: "00:45",
     vercel: true,
   },
   {
@@ -156,7 +170,7 @@ export const JOBS: readonly JobDef[] = [
     label: "Stock alerts",
     what: `Reads pharmacy batches and ward stock; alerts Pharmacy to drugs below reorder level or expiring within ${STOCK_EXPIRY_DAYS} days, and each ward to stock below its minimum.`,
     cadence: "daily",
-    at: "07:15",
+    at: "07:45",
     vercel: true,
   },
   {
@@ -172,7 +186,7 @@ export const JOBS: readonly JobDef[] = [
     label: "Insurance chase",
     what: `Reads pre-authorisations awaiting the payer over ${PREAUTH_CHASE_HOURS} h and claims unsettled over ${CLAIM_CHASE_DAYS} days; alerts Insurance.`,
     cadence: "daily",
-    at: "07:20",
+    at: "08:00",
     vercel: true,
   },
   {
@@ -260,6 +274,32 @@ export function isDue(job: JobDef, now: Date): boolean {
   const minute = t.getUTCHours() * 60 + t.getUTCMinutes();
   if (job.cadence === "daily") return minute >= at;
   return t.getUTCDate() > 1 || minute >= at;
+}
+
+/** How long a "running" run may last before it is taken to have died: short on Vercel (killed at maxDuration), long on the hospital server. */
+export function runTimeoutMin(onVercel: boolean): number {
+  return onVercel ? VERCEL_RUN_TIMEOUT_MIN : RUN_TIMEOUT_MIN;
+}
+
+/** A run still marked running past the timeout: it died (killed, crashed) and never finished. */
+export function isStaleRun(run: { status: string; startedAt: Date }, now: Date, onVercel: boolean): boolean {
+  return run.status === "running" && run.startedAt.getTime() < now.getTime() - runTimeoutMin(onVercel) * MIN;
+}
+
+/** The job's attempt cap per period, or null (retries until it succeeds). */
+export function maxAttemptsFor(job: string): number | null {
+  return MAX_ATTEMPTS[job as JobName] ?? null;
+}
+
+/**
+ * May a call take over the period's earlier run? Only when it failed or died
+ * (stale), and the job's attempt cap is not used up. The runner's claim
+ * (ON CONFLICT ... WHERE) is this predicate in SQL.
+ */
+export function mayRetry(prev: { job: string; status: string; startedAt: Date; attempts: number }, now: Date, onVercel: boolean): boolean {
+  const cap = maxAttemptsFor(prev.job);
+  if (cap !== null && prev.attempts >= cap) return false;
+  return prev.status === "failed" || isStaleRun(prev, now, onVercel);
 }
 
 /**
@@ -673,7 +713,11 @@ export function collectionsText(c: Collections, day: string): string {
   return `Collections ${fmtIsoDate(day)}: ${inr(c.net)} net${modes.length ? ` (${modes.join(", ")})` : ""}, ${plural(c.receipts, "receipt")}${c.refunded ? `, refunds ${inr(c.refunded)}` : ""}`;
 }
 
-/** Accounts (billing) and the administrator read the day's report; info, so it stays off the bell (owner decision). */
+/**
+ * Accounts (billing) and the administrator read the day's report. It stays
+ * "info" (a report, not something wrong): the bell shows info alerts too, in
+ * a neutral style (@/lib/jobs/bell, BELL_SEVERITIES).
+ */
 export function collectionsAlerts(c: Collections, day: string): AlertDraft[] {
   return ["billing", "admin"].map((role) => ({
     dedupeKey: `collections:${day}:r-${role}`,
@@ -861,6 +905,34 @@ export function archiveText(counts: { audit: number; security: number }, cutoff:
 }
 
 /* ── Shared ──────────────────────────────────────────────────────────────── */
+
+/** The IST day before `now`'s, yyyy-mm-dd: the day that just ended, for a job run just after midnight. */
+export function istYesterday(now: Date): string {
+  return addIsoDays(istDayKey(now), -1);
+}
+
+/** The day the bed census (run just after midnight) records: the day that just ended. */
+export function censusDayFor(now: Date): string {
+  return istYesterday(now);
+}
+
+/** The day the day-end collections (run just after midnight) report: the day that just ended. */
+export function collectionsDayFor(now: Date): string {
+  return istYesterday(now);
+}
+
+/**
+ * The severities the header bell shows. All three: an info alert (the
+ * day-end collections report) shows in a neutral style, warn and critical as
+ * before.
+ */
+export const BELL_SEVERITIES: readonly AlertSeverity[] = ["critical", "warn", "info"];
+
+/** Does an alert reach this login's bell (its role, or the login itself, and a severity the bell shows)? The bell's query, as a predicate. */
+export function bellReaches(alert: { audience: AlertAudience; severity: AlertSeverity }, user: { id: number; role: string }): boolean {
+  if (!BELL_SEVERITIES.includes(alert.severity)) return false;
+  return "role" in alert.audience ? alert.audience.role === user.role : alert.audience.userId === user.id;
+}
 
 /** Today in IST, yyyy-mm-dd. */
 export function istToday(now: Date): string {

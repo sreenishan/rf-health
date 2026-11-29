@@ -3,7 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { db, jobAlert, jobRun } from "@/lib/db";
 import { failureMessage, isUndefinedTable } from "@/lib/db/errors";
 import { HANDLERS } from "@/lib/jobs/handlers";
-import { RUN_TIMEOUT_MIN, capAlerts, jobByName, runKeyFor, type AlertDraft, type JobName } from "@/lib/jobs/rules";
+import { capAlerts, jobByName, maxAttemptsFor, runKeyFor, runTimeoutMin, type AlertDraft, type JobName } from "@/lib/jobs/rules";
 
 /**
  * Runs one background job, the same way from Vercel Cron (GET
@@ -11,8 +11,11 @@ import { RUN_TIMEOUT_MIN, capAlerts, jobByName, runKeyFor, type AlertDraft, type
  *
  *  1. claims the period: INSERT a job_run row for (job, run key) ON CONFLICT
  *     takes it over only when the earlier attempt failed or has been
- *     running past RUN_TIMEOUT_MIN. Otherwise the period is already done (or
- *     under way) and nothing runs: a second call is a no-op;
+ *     running past runTimeoutMin (2 minutes on Vercel, whose route is killed
+ *     at 60 s; 30 on the hospital server), and the job's attempt cap
+ *     (MAX_ATTEMPTS: the backup's 3) is not used up (mayRetry, in SQL).
+ *     Otherwise the period is already done (or under way, or out of
+ *     attempts) and nothing runs: a second call is a no-op;
  *  2. runs the job's handler (@/lib/jobs/handlers);
  *  3. writes its alerts (capped) to job_alert by dedupe key, and closes the
  *     run with its one-line summary, or as failed with the error's message
@@ -47,6 +50,9 @@ export async function runJob(name: string, opts: { trigger: Trigger; now?: Date;
   // --force runs again within the period under its own key; alerts still dedupe.
   const runKey = opts.trigger === "forced" ? `${period}#forced-${now.getTime()}` : period;
 
+  const staleBefore = new Date(now.getTime() - runTimeoutMin(Boolean(process.env.VERCEL)) * 60_000);
+  const cap = maxAttemptsFor(def.name);
+  const retryable = sql`(${jobRun.status} = 'failed' or (${jobRun.status} = 'running' and ${jobRun.startedAt} < ${staleBefore}))`;
   let runId: number;
   try {
     const claimed = await db
@@ -55,10 +61,10 @@ export async function runJob(name: string, opts: { trigger: Trigger; now?: Date;
       .onConflictDoUpdate({
         target: [jobRun.job, jobRun.runKey],
         set: { status: "running", trigger: opts.trigger, attempts: sql`${jobRun.attempts} + 1`, startedAt: now, finishedAt: null, summary: null },
-        setWhere: sql`${jobRun.status} = 'failed' or (${jobRun.status} = 'running' and ${jobRun.startedAt} < ${new Date(now.getTime() - RUN_TIMEOUT_MIN * 60_000)})`,
+        setWhere: cap === null ? retryable : sql`${retryable} and ${jobRun.attempts} < ${cap}`,
       })
       .returning({ id: jobRun.id });
-    if (claimed.length === 0) return report({ runKey, outcome: "skipped", summary: "Already run (or running) for this period.", alerts: 0 });
+    if (claimed.length === 0) return report({ runKey, outcome: "skipped", summary: cap === null ? "Already run (or running) for this period." : `Already run (or running, or out of its ${cap} attempts) for this period.`, alerts: 0 });
     runId = claimed[0].id;
   } catch (e) {
     if (isUndefinedTable(e)) return report({ runKey, outcome: "not-set-up", summary: "The job tables are not in this database yet (migration 0034_background_jobs). Nothing ran.", alerts: 0 });

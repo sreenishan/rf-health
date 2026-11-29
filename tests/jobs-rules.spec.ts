@@ -5,6 +5,8 @@ import { NAV_BY_ROLE, canAccess } from "../src/lib/access";
 import { ROLE_LABEL } from "../src/lib/role-labels";
 import { bearerMatches } from "../src/lib/cron-auth";
 import {
+  BACKUP_TIMEOUT_MIN,
+  BELL_SEVERITIES,
   CLAIM_CHASE_DAYS,
   FAILED_LOGIN_REPORT_MIN,
   JOBS,
@@ -12,8 +14,17 @@ import {
   MAX_ALERTS_PER_RUN,
   PREAUTH_CHASE_HOURS,
   RADIOLOGY_TAT_HOURS,
+  RUN_TIMEOUT_MIN,
   STUCK_REQUEST_DAYS,
+  VERCEL_RUN_TIMEOUT_MIN,
   archiveCutoff,
+  bellReaches,
+  censusDayFor,
+  collectionsDayFor,
+  isStaleRun,
+  maxAttemptsFor,
+  mayRetry,
+  runTimeoutMin,
   capAlerts,
   censusByWard,
   collectionsAlerts,
@@ -110,13 +121,102 @@ test.describe("registry and schedules", () => {
 
   test("Vercel schedules are UTC; offline ones IST; the backup has no Vercel schedule", () => {
     expect(vercelCron(jobByName("maintenance-due")!)).toBe("30 1 * * *");
-    expect(vercelCron(jobByName("bed-census")!)).toBe("25 18 * * *");
+    expect(vercelCron(jobByName("bed-census")!)).toBe("0 19 * * *");
+    expect(vercelCron(jobByName("day-end-collections")!)).toBe("15 19 * * *");
     expect(vercelCron(jobByName("overdue-doses")!)).toBe("*/15 * * * *");
     expect(vercelCron(jobByName("turnaround")!)).toBe("5 * * * *");
     expect(vercelCron(jobByName("audit-archive-report")!)).toBe("30 0 1 * *");
     expect(vercelCron(jobByName("nightly-backup")!)).toBeNull();
     expect(offlineCron(jobByName("nightly-backup")!)).toBe("0 1 * * *");
     expect(offlineCron(jobByName("follow-up-reminders")!)).toBe("0 16 * * *");
+  });
+
+  test("every daily and monthly time is on the 15-minute grid, so the offline runner's */15 ticks reach it", () => {
+    for (const j of JOBS.filter((j) => j.cadence === "daily" || j.cadence === "monthly")) {
+      const [h, m] = j.at!.split(":").map(Number);
+      expect(m % 15, `${j.name} at ${j.at}`).toBe(0);
+      // Due at its own tick (on the 1st, for a monthly job), not at the tick before.
+      const day = j.cadence === "monthly" ? "2026-12-01" : "2026-11-30";
+      const tick = ist(`${day}T${j.at}`);
+      expect(isDue(j, tick), `${j.name} due at ${j.at}`).toBe(true);
+      if (h * 60 + m >= 15) expect(isDue(j, new Date(tick.getTime() - 15 * 60_000)), `${j.name} not due before ${j.at}`).toBe(false);
+    }
+  });
+
+  test("bed census and day-end collections run just after IST midnight and report the day that just ended", () => {
+    for (const name of ["bed-census", "day-end-collections"] as const) {
+      const j = jobByName(name)!;
+      expect(Number(j.at!.split(":")[0]), name).toBe(0);
+      // Reached by the */15 runner the same night.
+      expect(isDue(j, ist(`2026-12-01T${j.at}`)), name).toBe(true);
+      // Vercel Hobby may call at any minute of the scheduled UTC hour: all of
+      // that hour is after IST midnight and before the 01:30 mark.
+      const utcHour = Number(vercelCron(j)!.split(" ")[1]);
+      const istStart = (utcHour * 60 + 330) % 1440;
+      expect(istStart + 59, name).toBeLessThan(90);
+    }
+    for (const dayFor of [censusDayFor, collectionsDayFor]) {
+      expect(dayFor(ist("2026-12-01T00:30"))).toBe("2026-11-30");
+      expect(dayFor(ist("2026-12-01T00:45"))).toBe("2026-11-30");
+      // A late call (or a retry) the same IST day still reports yesterday.
+      expect(dayFor(ist("2026-12-01T23:59"))).toBe("2026-11-30");
+      // 00:30 IST on 1 Jan is 19:00 UTC on 31 Dec: the day that ended is 31 Dec.
+      expect(dayFor(ist("2027-01-01T00:30"))).toBe("2026-12-31");
+      expect(dayFor(ist("2026-03-01T00:30"))).toBe("2026-02-28");
+    }
+    const handlers = read("src/lib/jobs/handlers.ts");
+    const fn = (name: string) => {
+      const at = handlers.indexOf(`async function ${name}(`);
+      return handlers.slice(at, handlers.indexOf("\n}\n", at));
+    };
+    expect(fn("bedCensus")).toMatch(/const day = censusDayFor\(now\);/);
+    expect(fn("dayEndCollections")).toMatch(/const day = collectionsDayFor\(now\);/);
+    expect(fn("bedCensus")).not.toMatch(/istToday/);
+    expect(fn("dayEndCollections")).not.toMatch(/istToday/);
+  });
+
+  test("a run still running past the timeout died: 2 minutes on Vercel, 30 on the hospital server", () => {
+    expect(runTimeoutMin(true)).toBe(VERCEL_RUN_TIMEOUT_MIN);
+    expect(runTimeoutMin(false)).toBe(RUN_TIMEOUT_MIN);
+    expect(VERCEL_RUN_TIMEOUT_MIN).toBe(2);
+    expect(RUN_TIMEOUT_MIN).toBe(30);
+    // Longer than the route's maxDuration, so a live run is never taken over.
+    const route = read("src/app/api/cron/jobs/[job]/route.ts");
+    const maxDuration = Number(/export const maxDuration = (\d+);/.exec(route)?.[1]);
+    expect(VERCEL_RUN_TIMEOUT_MIN * 60).toBeGreaterThan(maxDuration);
+    const now = ist("2026-11-30T10:00");
+    const run = (minAgo: number, status = "running") => ({ status, startedAt: new Date(now.getTime() - minAgo * 60_000) });
+    expect(isStaleRun(run(3), now, true)).toBe(true);
+    expect(isStaleRun(run(1), now, true)).toBe(false);
+    expect(isStaleRun(run(3), now, false)).toBe(false);
+    expect(isStaleRun(run(31), now, false)).toBe(true);
+    expect(isStaleRun(run(90, "ok"), now, true)).toBe(false);
+    expect(isStaleRun(run(90, "failed"), now, false)).toBe(false);
+    expect(read("src/lib/jobs/runner.ts")).toMatch(/runTimeoutMin\(Boolean\(process\.env\.VERCEL\)\)/);
+    const page = read("src/app/(app)/background-jobs/page.tsx");
+    expect(page).toMatch(/isStaleRun\(run, now, Boolean\(process\.env\.VERCEL\)\)\) return <Badge tone="warn">Did not finish<\/Badge>/);
+    expect(page).not.toMatch(/<Badge tone=\{RUN_TONE\[(last|r)\.status\]\}/);
+  });
+
+  test("the nightly backup tries 3 times a period at most; its own limit is under the run timeout", () => {
+    const now = ist("2026-12-01T03:00");
+    const prev = (job: string, attempts: number, status = "failed", minAgo = 10) => ({ job, attempts, status, startedAt: new Date(now.getTime() - minAgo * 60_000) });
+    expect(maxAttemptsFor("nightly-backup")).toBe(3);
+    expect(maxAttemptsFor("stock-alerts")).toBeNull();
+    expect(mayRetry(prev("nightly-backup", 1), now, false)).toBe(true);
+    expect(mayRetry(prev("nightly-backup", 2), now, false)).toBe(true);
+    expect(mayRetry(prev("nightly-backup", 3), now, false)).toBe(false);
+    expect(mayRetry(prev("nightly-backup", 3, "running", 45), now, false)).toBe(false);
+    expect(mayRetry(prev("nightly-backup", 1, "running", 10), now, false)).toBe(false);
+    expect(mayRetry(prev("nightly-backup", 1, "running", 45), now, false)).toBe(true);
+    expect(mayRetry(prev("nightly-backup", 1, "ok"), now, false)).toBe(false);
+    // Other jobs retry until they succeed.
+    expect(mayRetry(prev("stock-alerts", 12), now, false)).toBe(true);
+    expect(BACKUP_TIMEOUT_MIN).toBeLessThan(RUN_TIMEOUT_MIN);
+    expect(read("src/lib/jobs/handlers.ts")).toMatch(/spawnSync\([^;]*timeout: BACKUP_TIMEOUT_MIN \* 60_000 \}\)/);
+    const runner = read("src/lib/jobs/runner.ts");
+    expect(runner).toMatch(/const cap = maxAttemptsFor\(def\.name\);/);
+    expect(runner).toMatch(/setWhere: cap === null \? retryable : sql`\$\{retryable\} and \$\{jobRun\.attempts\} < \$\{cap\}`/);
   });
 
   test("the proposed vercel.json diff lists every Vercel job at its schedule; vercel.json itself is unchanged", () => {
@@ -327,6 +427,24 @@ test.describe("6 and 7. census and collections", () => {
       [{ role: "admin" }, "info"],
     ]);
   });
+
+  test("a billing login's bell receives the day-end collections report (info, in the bell's neutral style)", () => {
+    const c = collectionsByMode([{ mode: "card", amount: 4200, cancelled: false }], []);
+    const [billing, admin] = collectionsAlerts(c, "2026-11-30");
+    expect(BELL_SEVERITIES).toContain("info");
+    expect(bellReaches(billing, { id: 41, role: "billing" })).toBe(true);
+    expect(bellReaches(admin, { id: 1, role: "admin" })).toBe(true);
+    expect(bellReaches(billing, { id: 41, role: "front_desk" })).toBe(false);
+    expect(bellReaches(billing, { id: 1, role: "admin" })).toBe(false);
+    expect(billing.text).toBe("Collections 30 Nov 2026: ₹4,200 net (Card ₹4,200), 1 receipt");
+    // The bell's query reads exactly these severities and hands info to the header as info.
+    const bell = read("src/lib/jobs/bell.ts");
+    expect(bell).toMatch(/inArray\(jobAlert\.severity, \[\.\.\.BELL_SEVERITIES\]\)/);
+    expect(bell).toMatch(/r\.severity === "info" \? "info"/);
+    const header = read("src/components/header-menus.tsx");
+    expect(header).toMatch(/severity: "critical" \| "warn" \| "info"/);
+    expect(header).toMatch(/info \? "bg-info-soft text-info"/);
+  });
 });
 
 test.describe("8 to 11", () => {
@@ -439,11 +557,17 @@ test.describe("routes, page and access", () => {
     expect(read("src/components/nav-icons.ts")).toMatch(/\bTimer,/);
   });
 
-  test("the bell reads warn and critical job alerts only, and survives the tables being absent", () => {
+  test("the bell survives the job tables being absent, and a failing job-alert read never fails /api/alerts", () => {
     const bell = read("src/lib/jobs/bell.ts");
-    expect(bell).toMatch(/inArray\(jobAlert\.severity, \["warn", "critical"\]\)/);
     expect(bell).toMatch(/isUndefinedTable\(e\)\) return \[\]/);
-    expect(read("src/app/api/alerts/route.ts")).toMatch(/jobBellNotes\(user, now\)/);
+    const route = read("src/app/api/alerts/route.ts");
+    expect(route).toMatch(/const jobs = await jobNotesOrNone\(user, now\);/);
+    const helper = route.slice(route.indexOf("async function jobNotesOrNone"));
+    expect(helper).toMatch(/try \{\s*return await jobBellNotes\(user, now\);\s*\} catch \(e\) \{/);
+    expect(helper).toMatch(/return \[\];\s*\}\s*\}/);
+    // Logs the error code only: never the error object or its message (a query's parameters).
+    expect(helper).not.toMatch(/console\.\w+\([^)]*\b(e|err)\b\s*[,)]/);
+    expect(helper).not.toMatch(/\.message|failureMessage/);
   });
 
   test("migration 0034 closes every new table to Supabase's API roles and allows every role as an audience", () => {
