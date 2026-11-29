@@ -1,5 +1,5 @@
 import "server-only";
-import { aliasedTable, and, asc, desc, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
+import { aliasedTable, and, asc, desc, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 import { appUser, asset, db, department, departmentRequest, departmentRequestStep, first } from "@/lib/db";
 import { auditEntries, type AuditEntry } from "@/lib/audit";
 import { hasModule } from "@/lib/modules";
@@ -102,6 +102,13 @@ export type DeptRequestFilter = {
   limit?: number;
 };
 
+/**
+ * Waiting on the administrator: no approver named, or the approver named can no
+ * longer act (left, no login, or a disabled login; the same test as currentCanAct).
+ * The administrator decides those, so they are in the administrator's queue and count.
+ */
+const waitsOnAdmin = sql`(${departmentRequest.currentApprover} is null or not exists (select 1 from app_user u join staff m on m.user_id = u.id where u.id = ${departmentRequest.currentApprover} and m.status = 'active' and u.active))`;
+
 /** Requests matching the filter, newest first (or oldest first, "oldest": a work queue). */
 export async function deptRequestList(f: DeptRequestFilter = {}): Promise<DeptRequestRow[]> {
   const conds: SQL[] = [];
@@ -114,7 +121,7 @@ export async function deptRequestList(f: DeptRequestFilter = {}): Promise<DeptRe
   if (f.awaitingUserId) {
     conds.push(eq(departmentRequest.status, "pending"), eq(departmentRequest.currentApprover, f.awaitingUserId), ne(departmentRequest.raisedBy, f.awaitingUserId));
   }
-  if (f.atAdminFor) conds.push(eq(departmentRequest.status, "pending"), isNull(departmentRequest.currentApprover), ne(departmentRequest.raisedBy, f.atAdminFor));
+  if (f.atAdminFor) conds.push(eq(departmentRequest.status, "pending"), waitsOnAdmin, ne(departmentRequest.raisedBy, f.atAdminFor));
   if (f.maintenanceCheck) conds.push(eq(departmentRequest.status, "maintenance_check"));
   if (f.notRaisedBy) conds.push(ne(departmentRequest.raisedBy, f.notRaisedBy));
   const q = rows()
@@ -252,7 +259,7 @@ export async function deptRequestViewer(user: { id: number; role: string; active
   const [hod, allRequests, maintenanceTeam] = await Promise.all([hodRoleOf(user.id), hasModule(user, "department_requests"), hasModule(user, "maintenance")]);
   const [toMe, toAdmin, checks] = await Promise.all([
     count(and(eq(departmentRequest.status, "pending"), eq(departmentRequest.currentApprover, user.id), ne(departmentRequest.raisedBy, user.id))),
-    isAdmin ? count(and(eq(departmentRequest.status, "pending"), isNull(departmentRequest.currentApprover), ne(departmentRequest.raisedBy, user.id))) : Promise.resolve(0),
+    isAdmin ? count(and(eq(departmentRequest.status, "pending"), waitsOnAdmin, ne(departmentRequest.raisedBy, user.id))) : Promise.resolve(0),
     maintenanceTeam ? count(and(eq(departmentRequest.status, "maintenance_check"), ne(departmentRequest.raisedBy, user.id))) : Promise.resolve(0),
   ]);
   return { hod, allRequests, maintenanceTeam, isAdmin, awaiting: toMe + toAdmin, checks };

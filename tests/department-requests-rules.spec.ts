@@ -381,3 +381,25 @@ test("approvals reuse the staff requests' walk and limit (nothing of requests.ts
   expect(text).toContain("chainPeople(tx)");
   expect(lib).not.toMatch(/function nextStop|function limitCovers/);
 });
+
+/* ── Review fixes, 29 Nov 2026 ───────────────────────────────────────────── */
+
+test("review fixes: a moved head no longer acts; stuck requests reach the administrator; lengths count characters as Postgres does", () => {
+  const actions = read("src/app/actions/department-requests.ts");
+  // A head or deputy moved to another department keeps the name but no longer raises or resubmits for it.
+  expect(actions).toContain('if (!mine || mine.status !== "active" || mine.departmentId !== dept.id) throw new Refused(refusal);');
+  // A request whose named approver left or lost the login is in the administrator's queue and count.
+  const data = read("src/lib/department-request-data.ts");
+  expect(data).toMatch(/const waitsOnAdmin = sql`\(\$\{departmentRequest\.currentApprover\} is null or not exists/);
+  expect(data.match(/waitsOnAdmin, ne\(departmentRequest\.raisedBy/g) ?? []).toHaveLength(2);
+  // One emoji is one character in Postgres: an item name of one emoji is refused by the form, not by the CHECK.
+  const r = readDeptRequestInput({ kind: "new_item", assetId: null, itemName: "🩺", quantity: "1", amount: "100", justification: "A needed item for the ward", urgency: "routine" });
+  expect(r.ok).toBe(false);
+  expect(read("src/lib/department-requests.ts")).not.toMatch(/\b(itemName|justification|comment)\.length\b/);
+  // The head and deputy foreign keys are checked at commit, so a restore (departments before staff) works.
+  const sql = read("drizzle/0033_operations_modules.sql");
+  expect(sql).toMatch(/"department_head_staff_id_staff_id_fk"[^;]*DEFERRABLE INITIALLY DEFERRED;/);
+  expect(sql).toMatch(/"department_deputy_staff_id_staff_id_fk"[^;]*DEFERRABLE INITIALLY DEFERRED;/);
+  // Assigning puts the name in front of the note: the two together stay within the note CHECK.
+  expect(read("src/app/actions/maintenance.ts")).toContain("if (charLength(eventNote) > NOTE_MAX)");
+});

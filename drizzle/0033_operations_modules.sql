@@ -14,6 +14,10 @@
 -- department.head_staff_id / deputy_staff_id: the Head of Department and an
 -- optional deputy, named by the administrator.
 --   department_head_deputy_check          never the same staff record
+--   the two foreign keys to staff are DEFERRABLE INITIALLY DEFERRED:
+--   staff.department_id already points at department, so the two tables now
+--   point at each other, and a restore (scripts/backup.ts, one transaction,
+--   departments before staff) needs the head and deputy checked at commit
 --   (that each is a staff record of the department is checked by the action,
 --   under a lock: a CHECK cannot read another table)
 --
@@ -190,8 +194,8 @@ ALTER TABLE "maintenance_ticket" ADD CONSTRAINT "maintenance_ticket_plan_id_main
 ALTER TABLE "maintenance_ticket" ADD CONSTRAINT "maintenance_ticket_reported_by_app_user_id_fk" FOREIGN KEY ("reported_by") REFERENCES "public"."app_user"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "maintenance_ticket" ADD CONSTRAINT "maintenance_ticket_assigned_to_app_user_id_fk" FOREIGN KEY ("assigned_to") REFERENCES "public"."app_user"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "maintenance_ticket" ADD CONSTRAINT "maintenance_ticket_resolved_by_app_user_id_fk" FOREIGN KEY ("resolved_by") REFERENCES "public"."app_user"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "department" ADD CONSTRAINT "department_head_staff_id_staff_id_fk" FOREIGN KEY ("head_staff_id") REFERENCES "public"."staff"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "department" ADD CONSTRAINT "department_deputy_staff_id_staff_id_fk" FOREIGN KEY ("deputy_staff_id") REFERENCES "public"."staff"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "department" ADD CONSTRAINT "department_head_staff_id_staff_id_fk" FOREIGN KEY ("head_staff_id") REFERENCES "public"."staff"("id") ON DELETE no action ON UPDATE no action DEFERRABLE INITIALLY DEFERRED;--> statement-breakpoint
+ALTER TABLE "department" ADD CONSTRAINT "department_deputy_staff_id_staff_id_fk" FOREIGN KEY ("deputy_staff_id") REFERENCES "public"."staff"("id") ON DELETE no action ON UPDATE no action DEFERRABLE INITIALLY DEFERRED;--> statement-breakpoint
 CREATE UNIQUE INDEX IF NOT EXISTS "maintenance_plan_active_unique" ON "maintenance_plan" ("asset_id", "kind") WHERE "active";--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "maintenance_plan_due_idx" ON "maintenance_plan" ("next_due") WHERE "active";--> statement-breakpoint
 CREATE UNIQUE INDEX IF NOT EXISTS "maintenance_ticket_planned_open_unique" ON "maintenance_ticket" ("plan_id") WHERE "plan_id" IS NOT NULL AND "status" IN ('open', 'in_progress', 'on_hold');--> statement-breakpoint

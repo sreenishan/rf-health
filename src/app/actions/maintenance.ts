@@ -25,6 +25,8 @@ import {
   conditionAfter,
   fmtCost,
   isPriority,
+  NOTE_MAX,
+  charLength,
   isTicketStep,
   nextDueAfter,
   plannedProblem,
@@ -500,6 +502,9 @@ export async function updateMaintenanceTicket(fd: FormData): Promise<void> {
         if (t.assignedTo === member.id) throw new Refused(`The ticket is with ${member.name} already. Nothing was changed.`);
         assignedTo = member.id;
         eventNote = note.value ? `To ${member.name}. ${note.value}` : `To ${member.name}.`;
+        // The name goes in front of the note: the two together stay within maintenance_event_note_check.
+        if (charLength(eventNote) > NOTE_MAX)
+          throw new Refused(`Keep the note within ${NOTE_MAX - charLength(`To ${member.name}. `)} characters when assigning (the assignee's name is added in front). Nothing was changed.`);
       }
       if (step === "start" && assignedTo === null) assignedTo = me.id;
       await claimSubmission(tx, sent);
@@ -571,7 +576,7 @@ export async function resolveMaintenanceTicket(fd: FormData): Promise<void> {
         .where(and(eq(maintenanceTicket.id, t.id), inArray(maintenanceTicket.status, [...OPEN_TICKET_STATUSES])));
       if (updated.rowCount !== 1) throw new Refused("The ticket changed at the same moment. Nothing was changed; look at it again.");
       const costNote = `Cost ${fmtCost(v.cost)}${v.vendor ? `, by ${v.vendor}` : ""}.`;
-      await event(tx, t.id, "resolved", me.id, now, `${v.resolution}\n${costNote}`.slice(0, 1000));
+      await event(tx, t.id, "resolved", me.id, now, [...`${v.resolution}\n${costNote}`].slice(0, NOTE_MAX).join(""));
       const to = conditionAfter("resolved", t, a, v.outcome);
       if (to) await recordCondition(tx, a, to, t.id, me.id, now);
       let nextDue: string | null = null;

@@ -191,7 +191,9 @@ async function lockOwnStaff(tx: Tx, userId: number) {
 async function hodStanding(tx: Tx, userId: number, departmentId: number, refusal: string) {
   const dept = await lockDepartment(tx, departmentId);
   const mine = await lockOwnStaff(tx, userId);
-  if (!mine || mine.status !== "active") throw new Refused(refusal);
+  // Only while they still work in that department (hodRolesOf): a head or deputy moved
+  // elsewhere keeps the name on the department, with a warning, but no longer acts for it.
+  if (!mine || mine.status !== "active" || mine.departmentId !== dept.id) throw new Refused(refusal);
   const role = dept.headStaffId === mine.id ? ("head" as const) : dept.deputyStaffId === mine.id ? ("deputy" as const) : null;
   if (!role) throw new Refused(refusal);
   if (!dept.active) throw new Refused(`${dept.name} is inactive, so no request is raised for it. Nothing was sent.`);

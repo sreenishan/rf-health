@@ -1,3 +1,4 @@
+import { charLength } from "@/lib/maintenance";
 import {
   DEPARTMENT_REQUEST_ACTIONS,
   DEPARTMENT_REQUEST_KINDS,
@@ -223,8 +224,8 @@ export function readDeptRequestInput(input: DeptRequestInput): { ok: true; value
   const kind = input.kind;
   if (kind === "replacement" && !input.assetId) return { ok: false, error: "Choose the asset to replace." };
   const itemName = input.itemName.replace(/\s+/g, " ").trim();
-  if (itemName.length < ITEM_MIN) return { ok: false, error: `Give the item's name (at least ${ITEM_MIN} characters).` };
-  if (itemName.length > ITEM_MAX) return { ok: false, error: `Keep the item's name within ${ITEM_MAX} characters.` };
+  if (charLength(itemName) < ITEM_MIN) return { ok: false, error: `Give the item's name (at least ${ITEM_MIN} characters).` };
+  if (charLength(itemName) > ITEM_MAX) return { ok: false, error: `Keep the item's name within ${ITEM_MAX} characters.` };
   const quantity = readQuantity(input.quantity);
   if (quantity === null) return { ok: false, error: `Give the quantity as a whole number from ${QUANTITY_MIN} to ${QUANTITY_MAX.toLocaleString("en-IN")}.` };
   const amount = readDeptAmount(input.amount);
@@ -232,8 +233,8 @@ export function readDeptRequestInput(input: DeptRequestInput): { ok: true; value
     return { ok: false, error: `Give the estimated amount in whole rupees, from ${fmtRupees(DEPT_AMOUNT_MIN)} to ${fmtRupees(DEPT_AMOUNT_MAX)}.` };
   }
   const justification = tidy(input.justification);
-  if (justification.length < JUSTIFICATION_MIN) return { ok: false, error: `Give the justification in at least ${JUSTIFICATION_MIN} characters: why it is needed.` };
-  if (justification.length > JUSTIFICATION_MAX) return { ok: false, error: `Keep the justification within ${JUSTIFICATION_MAX} characters.` };
+  if (charLength(justification) < JUSTIFICATION_MIN) return { ok: false, error: `Give the justification in at least ${JUSTIFICATION_MIN} characters: why it is needed.` };
+  if (charLength(justification) > JUSTIFICATION_MAX) return { ok: false, error: `Keep the justification within ${JUSTIFICATION_MAX} characters.` };
   if (!isUrgency(input.urgency)) return { ok: false, error: "Choose the urgency: routine or urgent." };
   return {
     ok: true,
@@ -257,8 +258,8 @@ export function replacementAssetRefusal(a: { departmentId: number; status: strin
  */
 export function readComment(raw: string, required: "repairable" | "reject" | "return" | null): { ok: true; comment: string | null } | { ok: false; error: string } {
   const comment = raw.replace(/\s+/g, " ").trim() || null;
-  if (comment && comment.length > DEPT_COMMENT_MAX) return { ok: false, error: `Keep the comment within ${DEPT_COMMENT_MAX} characters.` };
-  if (required === "repairable" && (!comment || comment.length < REPAIR_COMMENT_MIN)) {
+  if (comment && charLength(comment) > DEPT_COMMENT_MAX) return { ok: false, error: `Keep the comment within ${DEPT_COMMENT_MAX} characters.` };
+  if (required === "repairable" && (!comment || charLength(comment) < REPAIR_COMMENT_MIN)) {
     return { ok: false, error: "Say what is wrong and how it can be repaired. Nothing was changed." };
   }
   if (required === "reject" && !comment) return { ok: false, error: "Give a comment saying why the request is rejected. Nothing was changed." };
