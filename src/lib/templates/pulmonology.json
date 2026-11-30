@@ -1,0 +1,788 @@
+{
+  "$comment": "Draft clinical template: must be reviewed and approved by a qualified pulmonologist before production use.",
+  "key": "pulmonology",
+  "version": 1,
+  "department": "Pulmonology",
+  "title": "Pulmonology Consultation Note",
+  "sections": [
+    {
+      "title": "Presenting Complaint",
+      "fields": [
+        {
+          "key": "chief_complaint",
+          "label": "Chief Complaint",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Each complaint with its duration, in the patient's own words"
+        },
+        {
+          "key": "duration",
+          "label": "Duration",
+          "type": "text",
+          "span": 4,
+          "formSpan": 6,
+          "placeholder": "How long, as the patient gives it"
+        },
+        {
+          "key": "cough",
+          "label": "Cough",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Dry",
+            "Productive"
+          ]
+        },
+        {
+          "key": "cough_duration",
+          "label": "Cough Duration",
+          "type": "text",
+          "span": 4,
+          "formSpan": 6,
+          "placeholder": "Days, weeks or months"
+        },
+        {
+          "key": "sputum",
+          "label": "Sputum",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "None",
+            "Mucoid",
+            "Mucopurulent",
+            "Purulent",
+            "Blood-stained"
+          ]
+        },
+        {
+          "key": "haemoptysis",
+          "label": "Haemoptysis",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Absent",
+            "Blood-streaked sputum",
+            "Frank blood",
+            "Massive, large volume"
+          ]
+        },
+        {
+          "key": "dyspnoea_mmrc",
+          "label": "Breathlessness (mMRC Grade)",
+          "type": "select",
+          "span": 12,
+          "options": [
+            "Grade 0: only on strenuous exercise",
+            "Grade 1: hurrying on level ground or up a slight hill",
+            "Grade 2: walks slower than peers, or stops at own pace",
+            "Grade 3: stops after about 100 metres or a few minutes",
+            "Grade 4: too breathless to leave the house, or when dressing"
+          ]
+        },
+        {
+          "key": "wheeze",
+          "label": "Wheeze",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Episodic",
+            "Persistent",
+            "Nocturnal"
+          ]
+        },
+        {
+          "key": "chest_pain",
+          "label": "Chest Pain",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Pleuritic",
+            "Dull aching",
+            "Central tightness"
+          ]
+        },
+        {
+          "key": "fever",
+          "label": "Fever",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Low grade",
+            "High grade",
+            "Evening rise"
+          ]
+        },
+        {
+          "key": "constitutional",
+          "label": "Weight Loss / Night Sweats",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Absent",
+            "Weight loss",
+            "Night sweats",
+            "Weight loss and night sweats"
+          ]
+        },
+        {
+          "key": "sputum_details",
+          "label": "Sputum Amount and Pattern",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Amount per day, worse in the morning, smell"
+        },
+        {
+          "key": "hopi",
+          "label": "History of Presenting Illness",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Onset, progression, triggers, seasonal variation, exacerbations, hospital admissions"
+        }
+      ]
+    },
+    {
+      "title": "History",
+      "fields": [
+        {
+          "key": "smoking",
+          "label": "Smoking Status",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Never",
+            "Former smoker",
+            "Current smoker"
+          ]
+        },
+        {
+          "key": "pack_years",
+          "label": "Pack-Years",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 0,
+          "max": 200
+        },
+        {
+          "key": "biomass_exposure",
+          "label": "Biomass / Chulha Smoke Exposure",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Absent",
+            "Present"
+          ]
+        },
+        {
+          "key": "tb_history",
+          "label": "Tuberculosis History",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "Treated in the past, completed",
+            "On treatment now",
+            "Treatment incomplete or defaulted"
+          ]
+        },
+        {
+          "key": "tb_contact",
+          "label": "TB Contact",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "Household contact",
+            "Other close contact"
+          ]
+        },
+        {
+          "key": "occupational_exposure",
+          "label": "Occupational Exposure",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Mining, stone cutting, construction, textile, farming, birds, years exposed"
+        },
+        {
+          "key": "airway_disease",
+          "label": "Asthma / COPD",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "None",
+            "Asthma",
+            "COPD",
+            "Asthma-COPD overlap",
+            "Bronchiectasis"
+          ]
+        },
+        {
+          "key": "inhaler_use",
+          "label": "Inhaler Use",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Not on inhalers",
+            "Reliever only",
+            "Controller inhaler",
+            "Controller and reliever",
+            "Nebuliser"
+          ]
+        },
+        {
+          "key": "exacerbations",
+          "label": "Exacerbations in Last 12 Months",
+          "type": "number",
+          "span": 4,
+          "formSpan": 12,
+          "min": 0,
+          "max": 50,
+          "integer": true
+        },
+        {
+          "key": "past_history",
+          "label": "Past History",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Diabetes, heart disease, allergies, pneumonia, admissions, ventilation, vaccination"
+        },
+        {
+          "key": "current_medications",
+          "label": "Current Medications",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Inhalers and devices, oral medicines, home oxygen, with doses"
+        }
+      ]
+    },
+    {
+      "title": "Examination",
+      "fields": [
+        {
+          "key": "respiratory_rate",
+          "label": "Respiratory Rate (/min)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 4,
+          "max": 80,
+          "integer": true
+        },
+        {
+          "key": "spo2",
+          "label": "SpO2 on Room Air (%)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 50,
+          "max": 100,
+          "integer": true
+        },
+        {
+          "key": "pulse_rate",
+          "label": "Pulse Rate (/min)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 20,
+          "max": 250,
+          "integer": true
+        },
+        {
+          "key": "clubbing",
+          "label": "Clubbing",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Present"
+          ]
+        },
+        {
+          "key": "cyanosis",
+          "label": "Cyanosis",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Central",
+            "Peripheral"
+          ]
+        },
+        {
+          "key": "accessory_muscles",
+          "label": "Use of Accessory Muscles",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Absent",
+            "Present"
+          ]
+        },
+        {
+          "key": "trachea",
+          "label": "Trachea",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Central",
+            "Shifted to right",
+            "Shifted to left"
+          ]
+        },
+        {
+          "key": "chest_inspection",
+          "label": "Chest Inspection",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Shape, deformity, scars, movement",
+          "normalText": "Chest bilaterally symmetrical, no deformity"
+        },
+        {
+          "key": "right_chest_expansion",
+          "label": "Chest Expansion, Right",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Normal",
+            "Reduced"
+          ]
+        },
+        {
+          "key": "left_chest_expansion",
+          "label": "Chest Expansion, Left",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Normal",
+            "Reduced"
+          ]
+        },
+        {
+          "key": "right_percussion",
+          "label": "Percussion Note, Right",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Resonant",
+            "Dull",
+            "Stony dull",
+            "Hyper-resonant"
+          ]
+        },
+        {
+          "key": "left_percussion",
+          "label": "Percussion Note, Left",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Resonant",
+            "Dull",
+            "Stony dull",
+            "Hyper-resonant"
+          ]
+        },
+        {
+          "key": "right_breath_sounds",
+          "label": "Breath Sounds, Right",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Vesicular",
+            "Reduced",
+            "Absent",
+            "Bronchial"
+          ]
+        },
+        {
+          "key": "left_breath_sounds",
+          "label": "Breath Sounds, Left",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Vesicular",
+            "Reduced",
+            "Absent",
+            "Bronchial"
+          ]
+        },
+        {
+          "key": "right_added_sounds",
+          "label": "Added Sounds, Right",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "Wheeze",
+            "Fine crackles",
+            "Coarse crackles",
+            "Wheeze and crackles",
+            "Pleural rub"
+          ]
+        },
+        {
+          "key": "left_added_sounds",
+          "label": "Added Sounds, Left",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "Wheeze",
+            "Fine crackles",
+            "Coarse crackles",
+            "Wheeze and crackles",
+            "Pleural rub"
+          ]
+        },
+        {
+          "key": "chest_findings",
+          "label": "Zones and Other Chest Findings",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Zones involved, inspiratory or expiratory, vocal resonance"
+        }
+      ]
+    },
+    {
+      "title": "Investigations",
+      "fields": [
+        {
+          "key": "cxr",
+          "label": "Chest X-ray",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Date, view, findings, comparison with earlier films"
+        },
+        {
+          "key": "pft_pattern",
+          "label": "PFT Pattern",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Not done",
+            "Normal",
+            "Obstructive",
+            "Restrictive",
+            "Mixed"
+          ]
+        },
+        {
+          "key": "fev1_fvc",
+          "label": "FEV1/FVC (%)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 20,
+          "max": 100,
+          "integer": true
+        },
+        {
+          "key": "fev1_predicted",
+          "label": "FEV1 (% predicted)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 5,
+          "max": 150,
+          "integer": true
+        },
+        {
+          "key": "bronchodilator_reversibility",
+          "label": "Bronchodilator Reversibility",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Not tested",
+            "Significant",
+            "Not significant"
+          ]
+        },
+        {
+          "key": "sputum_afb",
+          "label": "Sputum AFB Smear",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Not done",
+            "Negative",
+            "Scanty",
+            "1+",
+            "2+",
+            "3+",
+            "Awaited"
+          ]
+        },
+        {
+          "key": "cbnaat",
+          "label": "Sputum CBNAAT (Xpert MTB/RIF)",
+          "type": "select",
+          "span": 12,
+          "options": [
+            "Not done",
+            "MTB not detected",
+            "MTB detected, rifampicin resistance not detected",
+            "MTB detected, rifampicin resistance detected",
+            "MTB detected, rifampicin resistance indeterminate",
+            "Awaited"
+          ]
+        },
+        {
+          "key": "hrct",
+          "label": "HRCT Chest",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Pattern and distribution, nodules, cavities, bronchiectasis, fibrosis"
+        },
+        {
+          "key": "abg_ph",
+          "label": "ABG pH",
+          "type": "number",
+          "span": 3,
+          "formSpan": 6,
+          "min": 6.8,
+          "max": 7.8
+        },
+        {
+          "key": "abg_pao2",
+          "label": "ABG PaO2 (mmHg)",
+          "type": "number",
+          "span": 3,
+          "formSpan": 6,
+          "min": 20,
+          "max": 600,
+          "integer": true
+        },
+        {
+          "key": "abg_paco2",
+          "label": "ABG PaCO2 (mmHg)",
+          "type": "number",
+          "span": 3,
+          "formSpan": 6,
+          "min": 10,
+          "max": 150,
+          "integer": true
+        },
+        {
+          "key": "abg_hco3",
+          "label": "ABG HCO3 (mmol/L)",
+          "type": "number",
+          "span": 3,
+          "formSpan": 6,
+          "min": 2,
+          "max": 60
+        },
+        {
+          "key": "investigations",
+          "label": "Other Investigations",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "FiO2 at ABG, blood counts, sputum culture, pleural fluid, bronchoscopy, CT pulmonary angiogram"
+        }
+      ]
+    },
+    {
+      "title": "Assessment & Plan",
+      "fields": [
+        {
+          "key": "provisional_diagnosis",
+          "label": "Provisional Diagnosis",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Working diagnosis, and the differentials to be ruled out"
+        },
+        {
+          "key": "severity",
+          "label": "Severity",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Mild",
+            "Moderate",
+            "Severe",
+            "Life-threatening"
+          ]
+        },
+        {
+          "key": "inhaler_technique",
+          "label": "Inhaler Technique Counselled",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Yes",
+            "No"
+          ]
+        },
+        {
+          "key": "plan",
+          "label": "Plan of Management",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Inhalers and devices, antibiotics, antitubercular treatment and notification, oxygen, pulmonary rehabilitation, smoking cessation, vaccination"
+        },
+        {
+          "key": "follow_up",
+          "label": "Follow-up",
+          "type": "text",
+          "span": 12,
+          "placeholder": "When to review, and what for"
+        }
+      ]
+    }
+  ],
+  "roundSections": [
+    {
+      "title": "Progress",
+      "fields": [
+        {
+          "key": "subjective",
+          "label": "Subjective / Complaints Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Breathlessness, cough, sputum, haemoptysis, fever since the last round"
+        },
+        {
+          "key": "general_condition",
+          "label": "General Condition",
+          "type": "select",
+          "span": 4,
+          "options": [
+            "Improving",
+            "Stable",
+            "Static",
+            "Deteriorating"
+          ]
+        },
+        {
+          "key": "febrile_status",
+          "label": "Febrile Status",
+          "type": "select",
+          "span": 4,
+          "formSpan": 3,
+          "options": [
+            "Afebrile",
+            "Febrile"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Examination",
+      "fields": [
+        {
+          "key": "respiratory_rate",
+          "label": "Respiratory Rate (/min)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 4,
+          "max": 80,
+          "integer": true
+        },
+        {
+          "key": "spo2_round",
+          "label": "SpO2 (%)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 50,
+          "max": 100,
+          "integer": true
+        },
+        {
+          "key": "oxygen_support",
+          "label": "Oxygen Support",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Room air",
+            "Nasal prongs",
+            "Face mask",
+            "Non-rebreather mask",
+            "High-flow nasal oxygen",
+            "NIV (BiPAP)",
+            "Invasive ventilation"
+          ]
+        },
+        {
+          "key": "oxygen_flow",
+          "label": "Oxygen Flow (L/min)",
+          "type": "number",
+          "span": 6,
+          "formSpan": 12,
+          "min": 0,
+          "max": 60
+        },
+        {
+          "key": "accessory_muscles",
+          "label": "Use of Accessory Muscles",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Absent",
+            "Present"
+          ]
+        },
+        {
+          "key": "chest_auscultation",
+          "label": "Chest Auscultation",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Breath sounds and added sounds, with side",
+          "normalText": "Bilateral air entry equal, vesicular breath sounds, no added sounds"
+        }
+      ]
+    },
+    {
+      "title": "Plan",
+      "fields": [
+        {
+          "key": "plan",
+          "label": "Plan for Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Oxygen and ventilation weaning, nebulisation, antibiotics, chest physiotherapy, discharge planning"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,524 @@
+{
+  "$comment": "Draft clinical template: must be reviewed and approved by a qualified rheumatologist before production use.",
+  "key": "rheumatology",
+  "version": 1,
+  "department": "Rheumatology",
+  "title": "Rheumatology Consultation Note",
+  "sections": [
+    {
+      "title": "Presenting Complaint",
+      "fields": [
+        {
+          "key": "chief_complaint",
+          "label": "Chief Complaint",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Each complaint with its duration, in the patient's own words"
+        },
+        {
+          "key": "duration",
+          "label": "Duration",
+          "type": "text",
+          "span": 4,
+          "formSpan": 6,
+          "placeholder": "How long, as the patient gives it"
+        },
+        {
+          "key": "joint_pattern",
+          "label": "Joint Pain Pattern",
+          "type": "select",
+          "span": 8,
+          "formSpan": 12,
+          "options": [
+            "No joint pain",
+            "Monoarthritis",
+            "Oligoarthritis (2 to 4 joints)",
+            "Polyarthritis, symmetrical",
+            "Polyarthritis, asymmetrical",
+            "Axial (spine and sacroiliac)",
+            "Migratory"
+          ]
+        },
+        {
+          "key": "morning_stiffness_min",
+          "label": "Morning Stiffness (minutes)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 0,
+          "max": 1440,
+          "integer": true
+        },
+        {
+          "key": "joints_involved",
+          "label": "Number of Joints Involved",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 0,
+          "max": 68,
+          "integer": true
+        },
+        {
+          "key": "joint_swelling",
+          "label": "Joint Swelling",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Present"
+          ]
+        },
+        {
+          "key": "inflammatory_back_pain",
+          "label": "Back Pain",
+          "type": "select",
+          "span": 12,
+          "options": [
+            "No back pain",
+            "Mechanical",
+            "Inflammatory: insidious, under 40, better with exercise, night pain"
+          ]
+        },
+        {
+          "key": "rash",
+          "label": "Rash",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Malar",
+            "Photosensitive",
+            "Psoriatic",
+            "Other"
+          ]
+        },
+        {
+          "key": "raynauds",
+          "label": "Raynaud's Phenomenon",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Present",
+            "With digital ulcers"
+          ]
+        },
+        {
+          "key": "sicca",
+          "label": "Dry Eyes / Dry Mouth",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Absent",
+            "Dry eyes",
+            "Dry mouth",
+            "Both"
+          ]
+        },
+        {
+          "key": "hopi",
+          "label": "History of Presenting Illness",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Onset, joints involved and their sequence, fever, oral ulcers, hair loss, red eye, bowel or urinary symptoms"
+        }
+      ]
+    },
+    {
+      "title": "History",
+      "fields": [
+        {
+          "key": "prior_dmards",
+          "label": "Prior DMARDs and Biologics",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Drug, dose, duration, response and why stopped"
+        },
+        {
+          "key": "steroid_use",
+          "label": "Steroid Use",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Never",
+            "In the past",
+            "Current, low dose",
+            "Current, high dose",
+            "Intra-articular only"
+          ]
+        },
+        {
+          "key": "past_history",
+          "label": "Past History",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Tuberculosis, hepatitis B or C, diabetes, kidney disease, uveitis, psoriasis, inflammatory bowel disease"
+        },
+        {
+          "key": "family_history",
+          "label": "Family History",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Arthritis, psoriasis, spondyloarthritis, lupus or other autoimmune disease"
+        },
+        {
+          "key": "current_medications",
+          "label": "Current Medications",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Medicines taken regularly, with doses, including painkillers"
+        }
+      ]
+    },
+    {
+      "title": "Examination",
+      "fields": [
+        {
+          "key": "tender_joint_count",
+          "label": "Tender Joint Count (0–28)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 0,
+          "max": 28,
+          "integer": true
+        },
+        {
+          "key": "swollen_joint_count",
+          "label": "Swollen Joint Count (0–28)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 0,
+          "max": 28,
+          "integer": true
+        },
+        {
+          "key": "patient_global",
+          "label": "Patient Global Assessment (0–100 mm)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 12,
+          "min": 0,
+          "max": 100,
+          "integer": true
+        },
+        {
+          "key": "joint_findings",
+          "label": "Joints Involved and Findings",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Joints with tenderness, swelling, effusion, range of movement"
+        },
+        {
+          "key": "deformities",
+          "label": "Deformities",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Ulnar deviation, swan neck, boutonniere, Z-thumb, hallux valgus",
+          "normalText": "No deformity"
+        },
+        {
+          "key": "schober_cm",
+          "label": "Modified Schober's Test (cm)",
+          "type": "number",
+          "span": 6,
+          "formSpan": 12,
+          "min": 0,
+          "max": 15
+        },
+        {
+          "key": "spine_exam",
+          "label": "Spine and Sacroiliac Joints",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Chest expansion, occiput-to-wall distance, sacroiliac tenderness",
+          "normalText": "Spinal movements full, sacroiliac joints not tender"
+        },
+        {
+          "key": "enthesitis",
+          "label": "Enthesitis",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Absent",
+            "Achilles",
+            "Plantar fascia",
+            "Multiple sites"
+          ]
+        },
+        {
+          "key": "skin_nail_changes",
+          "label": "Skin and Nail Changes",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Psoriasis, nail pitting, onycholysis, nodules, vasculitic lesions, skin thickening",
+          "normalText": "No skin or nail changes"
+        },
+        {
+          "key": "systemic_exam",
+          "label": "Systemic Examination",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Eyes, oral ulcers, lungs, heart, lymph nodes",
+          "normalText": "Other systems normal"
+        }
+      ]
+    },
+    {
+      "title": "Investigations",
+      "fields": [
+        {
+          "key": "esr",
+          "label": "ESR (mm/hr)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 0,
+          "max": 160,
+          "integer": true
+        },
+        {
+          "key": "crp",
+          "label": "CRP (mg/L)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 0,
+          "max": 500
+        },
+        {
+          "key": "rf",
+          "label": "Rheumatoid Factor",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Not done",
+            "Negative",
+            "Positive",
+            "Awaited"
+          ]
+        },
+        {
+          "key": "anti_ccp",
+          "label": "Anti-CCP",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Not done",
+            "Negative",
+            "Positive",
+            "Awaited"
+          ]
+        },
+        {
+          "key": "ana",
+          "label": "ANA",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Not done",
+            "Negative",
+            "Positive",
+            "Awaited"
+          ]
+        },
+        {
+          "key": "hla_b27",
+          "label": "HLA-B27",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Not done",
+            "Negative",
+            "Positive",
+            "Awaited"
+          ]
+        },
+        {
+          "key": "serology_details",
+          "label": "Titres and ANA Pattern",
+          "type": "text",
+          "span": 12,
+          "placeholder": "RF and anti-CCP titres, ANA titre and pattern, ENA profile, dsDNA, complements"
+        },
+        {
+          "key": "xray_findings",
+          "label": "X-ray Findings",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Joints or spine imaged: erosions, joint space, sacroiliitis, syndesmophytes"
+        },
+        {
+          "key": "investigations",
+          "label": "Other Investigations",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Blood counts, liver and renal function, uric acid, urine analysis, ultrasound or MRI"
+        }
+      ]
+    },
+    {
+      "title": "Assessment & Plan",
+      "fields": [
+        {
+          "key": "provisional_diagnosis",
+          "label": "Provisional Diagnosis",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Working diagnosis, classification criteria met, and what is to be ruled out"
+        },
+        {
+          "key": "das28",
+          "label": "DAS28 Score",
+          "type": "number",
+          "span": 6,
+          "formSpan": 12,
+          "min": 0,
+          "max": 10
+        },
+        {
+          "key": "das28_marker",
+          "label": "DAS28 Calculated With",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "ESR",
+            "CRP",
+            "Not calculated"
+          ]
+        },
+        {
+          "key": "plan",
+          "label": "Plan of Management",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "DMARDs and doses, steroid taper, screening before biologics, vaccination, physiotherapy, monitoring blood tests"
+        },
+        {
+          "key": "follow_up",
+          "label": "Follow-up",
+          "type": "text",
+          "span": 12,
+          "placeholder": "When to review, and what for"
+        }
+      ]
+    }
+  ],
+  "roundSections": [
+    {
+      "title": "Progress",
+      "fields": [
+        {
+          "key": "subjective",
+          "label": "Subjective / Complaints Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Joint pain, stiffness, fever, new symptoms since the last round"
+        },
+        {
+          "key": "general_condition",
+          "label": "General Condition",
+          "type": "select",
+          "span": 4,
+          "options": [
+            "Improving",
+            "Stable",
+            "Static",
+            "Deteriorating"
+          ]
+        },
+        {
+          "key": "febrile_status",
+          "label": "Febrile Status",
+          "type": "select",
+          "span": 4,
+          "formSpan": 3,
+          "options": [
+            "Afebrile",
+            "Febrile"
+          ]
+        },
+        {
+          "key": "pain_score",
+          "label": "Pain Score (VAS 0–10)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 5,
+          "placeholder": "As the patient rates it",
+          "min": 0,
+          "max": 10,
+          "integer": true
+        }
+      ]
+    },
+    {
+      "title": "Examination",
+      "fields": [
+        {
+          "key": "tender_joint_count",
+          "label": "Tender Joint Count (0–28)",
+          "type": "number",
+          "span": 6,
+          "formSpan": 12,
+          "min": 0,
+          "max": 28,
+          "integer": true
+        },
+        {
+          "key": "swollen_joint_count",
+          "label": "Swollen Joint Count (0–28)",
+          "type": "number",
+          "span": 6,
+          "formSpan": 12,
+          "min": 0,
+          "max": 28,
+          "integer": true
+        },
+        {
+          "key": "joint_findings",
+          "label": "Joints Involved and Findings",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Change in tenderness, swelling, effusion, range of movement"
+        },
+        {
+          "key": "systemic_exam",
+          "label": "Systemic Examination",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Skin, chest, heart, abdomen",
+          "normalText": "Other systems normal"
+        }
+      ]
+    },
+    {
+      "title": "Plan",
+      "fields": [
+        {
+          "key": "plan",
+          "label": "Plan for Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Treatment changes, monitoring blood tests, physiotherapy, discharge planning"
+        }
+      ]
+    }
+  ]
+}

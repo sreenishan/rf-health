@@ -1,0 +1,555 @@
+{
+  "$comment": "Draft clinical template: must be reviewed and approved by a qualified psychiatrist before production use.",
+  "key": "psychiatry",
+  "version": 1,
+  "department": "Psychiatry",
+  "title": "Psychiatry Consultation Note",
+  "sections": [
+    {
+      "title": "Presenting Complaint",
+      "fields": [
+        {
+          "key": "chief_complaint",
+          "label": "Chief Complaint",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Each complaint with its duration, in the patient's own words"
+        },
+        {
+          "key": "duration",
+          "label": "Duration",
+          "type": "text",
+          "span": 4,
+          "formSpan": 6,
+          "placeholder": "How long, as the patient gives it"
+        },
+        {
+          "key": "onset",
+          "label": "Onset",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Abrupt (within 48 hours)",
+            "Acute (within 2 weeks)",
+            "Subacute (2 weeks to 3 months)",
+            "Insidious (over 3 months)"
+          ]
+        },
+        {
+          "key": "course",
+          "label": "Course",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Continuous",
+            "Episodic",
+            "Fluctuating",
+            "Deteriorating",
+            "Improving"
+          ]
+        },
+        {
+          "key": "informant",
+          "label": "Informant and Reliability",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Who gave the history, and how reliable and adequate it is"
+        },
+        {
+          "key": "precipitating_factors",
+          "label": "Precipitating Factors",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Life events, stressors, illness, substance use, stopping medicines"
+        },
+        {
+          "key": "hopi",
+          "label": "History of Presenting Illness",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Symptoms in order of onset, sleep, appetite, biological functions, effect on work and relationships"
+        }
+      ]
+    },
+    {
+      "title": "History",
+      "fields": [
+        {
+          "key": "past_history",
+          "label": "Past Psychiatric History",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Earlier episodes, diagnoses, admissions, treatment and response, self-harm"
+        },
+        {
+          "key": "medical_history",
+          "label": "Medical History",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Epilepsy, head injury, thyroid, diabetes, other illness and medicines"
+        },
+        {
+          "key": "substance_use",
+          "label": "Substance Use",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "Alcohol",
+            "Tobacco",
+            "Cannabis",
+            "Opioids",
+            "Other or more than one"
+          ]
+        },
+        {
+          "key": "substance_details",
+          "label": "Substance Type, Quantity and Pattern",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Each substance with quantity, frequency, last use, dependence features"
+        },
+        {
+          "key": "family_history",
+          "label": "Family History",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Psychiatric illness, suicide or substance use in the family"
+        },
+        {
+          "key": "personal_history",
+          "label": "Personal and Social History",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Development, education, occupation, marital and family life, supports, premorbid personality"
+        },
+        {
+          "key": "forensic_history",
+          "label": "Forensic History",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Any legal involvement, as the patient or informant reports it"
+        }
+      ]
+    },
+    {
+      "title": "Mental Status Examination",
+      "fields": [
+        {
+          "key": "appearance_behaviour",
+          "label": "Appearance and Behaviour",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Grooming, eye contact, rapport, psychomotor activity",
+          "normalText": "Well kempt, good eye contact, rapport established, psychomotor activity normal"
+        },
+        {
+          "key": "speech",
+          "label": "Speech",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Rate, volume, tone, relevance, coherence",
+          "normalText": "Normal rate and volume, relevant and coherent"
+        },
+        {
+          "key": "mood_subjective",
+          "label": "Mood (Subjective)",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "In the patient's own words"
+        },
+        {
+          "key": "affect",
+          "label": "Affect",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Euthymic, reactive",
+            "Depressed",
+            "Anxious",
+            "Elevated or euphoric",
+            "Irritable",
+            "Restricted",
+            "Blunted or flat",
+            "Labile",
+            "Incongruent with mood"
+          ]
+        },
+        {
+          "key": "thought_form",
+          "label": "Thought Form",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Flight of ideas, loosening of association, circumstantiality, thought block",
+          "normalText": "No formal thought disorder"
+        },
+        {
+          "key": "thought_content",
+          "label": "Thought Content",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Preoccupations, obsessions, delusions with type and conviction, hopelessness"
+        },
+        {
+          "key": "suicidal_ideation",
+          "label": "Suicidal Ideation",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "Passive: wishes to be dead, no intent",
+            "Active, without a plan",
+            "Active, with a plan"
+          ]
+        },
+        {
+          "key": "homicidal_ideation",
+          "label": "Homicidal Ideation",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "Passive: wishes to be dead, no intent",
+            "Active, without a plan",
+            "Active, with a plan"
+          ]
+        },
+        {
+          "key": "hallucinations",
+          "label": "Perception: Hallucinations",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "Auditory",
+            "Visual",
+            "Olfactory or gustatory",
+            "Tactile",
+            "More than one type"
+          ]
+        },
+        {
+          "key": "perception_details",
+          "label": "Perception Details",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Content, person and frequency of voices, illusions, depersonalisation"
+        },
+        {
+          "key": "orientation",
+          "label": "Orientation",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Oriented to time, place and person",
+            "Disoriented to time",
+            "Disoriented to time and place",
+            "Disoriented to time, place and person"
+          ]
+        },
+        {
+          "key": "cognition",
+          "label": "Attention, Memory and Intelligence",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Digit span, serial sevens, recall, general knowledge",
+          "normalText": "Attention sustained, memory intact, intelligence average"
+        },
+        {
+          "key": "insight",
+          "label": "Insight",
+          "type": "select",
+          "span": 12,
+          "options": [
+            "Grade 1: complete denial of illness",
+            "Grade 2: slight awareness, yet denies",
+            "Grade 3: aware, but blames others or external factors",
+            "Grade 4: aware the cause is something unknown in self",
+            "Grade 5: intellectual insight",
+            "Grade 6: true emotional insight"
+          ]
+        },
+        {
+          "key": "judgement",
+          "label": "Judgement",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Social and test judgement",
+          "normalText": "Social and test judgement intact"
+        }
+      ]
+    },
+    {
+      "title": "Risk Assessment",
+      "fields": [
+        {
+          "key": "risk_self",
+          "label": "Risk to Self",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Low",
+            "Medium",
+            "High"
+          ]
+        },
+        {
+          "key": "risk_others",
+          "label": "Risk to Others",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Low",
+            "Medium",
+            "High"
+          ]
+        },
+        {
+          "key": "risk_vulnerability",
+          "label": "Risk from Others / Vulnerability",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Low",
+            "Medium",
+            "High"
+          ]
+        },
+        {
+          "key": "risk_factors",
+          "label": "Risk and Protective Factors",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Past attempts, access to means, intent, impulsivity, supports, reasons for living"
+        },
+        {
+          "key": "safeguarding_note",
+          "label": "Safeguarding Note",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Concerns for the patient, children or dependants, and action taken"
+        }
+      ]
+    },
+    {
+      "title": "Rating Scales",
+      "fields": [
+        {
+          "key": "phq9",
+          "label": "PHQ-9 Score (0–27)",
+          "type": "number",
+          "span": 6,
+          "formSpan": 12,
+          "min": 0,
+          "max": 27,
+          "integer": true
+        },
+        {
+          "key": "gad7",
+          "label": "GAD-7 Score (0–21)",
+          "type": "number",
+          "span": 6,
+          "formSpan": 12,
+          "min": 0,
+          "max": 21,
+          "integer": true
+        },
+        {
+          "key": "other_scales",
+          "label": "Other Scales",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Scale used and its score, such as HAM-D, YMRS, BPRS, AUDIT, MMSE"
+        }
+      ]
+    },
+    {
+      "title": "Assessment & Plan",
+      "fields": [
+        {
+          "key": "provisional_diagnosis",
+          "label": "Provisional Diagnosis",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Working diagnosis, and differentials to be ruled out"
+        },
+        {
+          "key": "icd_code",
+          "label": "ICD Code",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "ICD-10 or ICD-11 code"
+        },
+        {
+          "key": "plan",
+          "label": "Plan of Management",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Overall plan: investigations, admission decision, involvement of family, legal status if admitted"
+        },
+        {
+          "key": "medications",
+          "label": "Medications",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Psychotropic medicines, dose and titration, side effects to watch"
+        },
+        {
+          "key": "psychotherapy",
+          "label": "Psychotherapy and Psychosocial Support",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Psychoeducation, counselling, CBT, family sessions, rehabilitation"
+        },
+        {
+          "key": "follow_up",
+          "label": "Follow-up",
+          "type": "text",
+          "span": 12,
+          "placeholder": "When to review, and what for"
+        }
+      ]
+    }
+  ],
+  "roundSections": [
+    {
+      "title": "Progress",
+      "fields": [
+        {
+          "key": "subjective",
+          "label": "Subjective / Complaints Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Sleep, appetite, mood, behaviour on the ward, medicine adherence, side effects"
+        },
+        {
+          "key": "general_condition",
+          "label": "General Condition",
+          "type": "select",
+          "span": 4,
+          "options": [
+            "Improving",
+            "Stable",
+            "Static",
+            "Deteriorating"
+          ]
+        },
+        {
+          "key": "febrile_status",
+          "label": "Febrile Status",
+          "type": "select",
+          "span": 4,
+          "formSpan": 3,
+          "options": [
+            "Afebrile",
+            "Febrile"
+          ]
+        },
+        {
+          "key": "sleep",
+          "label": "Sleep",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Adequate",
+            "Reduced",
+            "Disturbed",
+            "Excessive"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Examination",
+      "fields": [
+        {
+          "key": "mse_summary",
+          "label": "Mental Status Today",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Behaviour, mood and affect, thought, perception, insight"
+        },
+        {
+          "key": "suicidal_ideation",
+          "label": "Suicidal Ideation",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "Passive: wishes to be dead, no intent",
+            "Active, without a plan",
+            "Active, with a plan"
+          ]
+        },
+        {
+          "key": "risk_self",
+          "label": "Risk to Self",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Low",
+            "Medium",
+            "High"
+          ]
+        },
+        {
+          "key": "side_effects",
+          "label": "Medication Side Effects",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Extrapyramidal signs, sedation, rigidity, fever, autonomic instability",
+          "normalText": "No extrapyramidal signs, no rigidity"
+        }
+      ]
+    },
+    {
+      "title": "Plan",
+      "fields": [
+        {
+          "key": "observation_level",
+          "label": "Observation Level",
+          "type": "select",
+          "span": 12,
+          "options": [
+            "General observation",
+            "Intermittent observation",
+            "Continuous observation, within sight",
+            "One-to-one, within arm's length"
+          ]
+        },
+        {
+          "key": "plan",
+          "label": "Plan for Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Medication changes, observation, family meeting, leave or discharge planning"
+        }
+      ]
+    }
+  ]
+}

@@ -310,7 +310,7 @@ test("new logins are appended, so every earlier login keeps its id; usernames st
   expect(new Set(names).size, "each login's name is unique (the seeds find logins by name)").toBe(names.length);
   const firstNew = names.indexOf("Sr. Beena Mathew");
   expect(firstNew, "the first Head login added on 30 Nov 2026").toBeGreaterThan(names.indexOf("Joseph Mathew"));
-  // The Heads' eleven, then the four doctors of the new specialty templates (0036), appended after them.
+  // The Heads' eleven, then the four doctors of the new specialty templates (0036) and the twenty-eight of 0037, appended after them.
   expect(logins.slice(firstNew, firstNew + 11).map((l) => l.name)).toEqual([
     "Sr. Beena Mathew",
     "Sr. Nirmala Fernandes",
@@ -329,6 +329,35 @@ test("new logins are appended, so every earlier login keeps its id; usernames st
     "Dr. Prashanth Shetty (doctor)",
     "Dr. Suresh Babu Naidu (doctor)",
     "Dr. Ayesha Fathima (doctor)",
+    // Every clinical department its own template (0037): two per new specialty, then a second for each of the four above.
+    "Dr. Vivek Menon (doctor)",
+    "Dr. Nandita Banerjee (doctor)",
+    "Dr. Sanjay Deshmukh (doctor)",
+    "Dr. Rukhsana Ansari (doctor)",
+    "Dr. Gaurav Malhotra (doctor)",
+    "Dr. Kalpana Iyer (doctor)",
+    "Dr. Manpreet Singh Gill (doctor)",
+    "Dr. Shruti Patwardhan (doctor)",
+    "Dr. Ritu Saxena (doctor)",
+    "Dr. Arun Pillai (doctor)",
+    "Dr. Smita Bhattacharya (doctor)",
+    "Dr. Nikhil Joshi (doctor)",
+    "Dr. Ashok Varghese (doctor)",
+    "Dr. Pallavi Sinha (doctor)",
+    "Dr. Ananya Rathore (doctor)",
+    "Dr. Tushar Kale (doctor)",
+    "Dr. Vinod Chauhan (doctor)",
+    "Dr. Vandana Hiremath (doctor)",
+    "Dr. Amit Thakkar (doctor)",
+    "Dr. Snehal Gokhale (doctor)",
+    "Dr. Girish Bhat (doctor)",
+    "Dr. Preeti Choudhary (doctor)",
+    "Nilesh Kadam (doctor)",
+    "Shweta Kapoor (doctor)",
+    "Dr. Swapna Kurian (doctor)",
+    "Dr. Madhuri Sharma (doctor)",
+    "Dr. Tanvi Mohanty (doctor)",
+    "Dr. Sameer Kazi (doctor)",
   ]);
   const usernames = logins.flatMap((l) => (l.username ? [l.username] : []));
   expect(new Set(usernames).size).toBe(usernames.length);

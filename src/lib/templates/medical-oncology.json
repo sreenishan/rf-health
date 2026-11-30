@@ -1,0 +1,618 @@
+{
+  "$comment": "Draft clinical template: must be reviewed and approved by a qualified medical oncologist before production use.",
+  "key": "medical-oncology",
+  "version": 1,
+  "department": "Medical Oncology",
+  "title": "Medical Oncology Consultation Note",
+  "sections": [
+    {
+      "title": "Presenting Complaint",
+      "fields": [
+        {
+          "key": "chief_complaint",
+          "label": "Chief Complaint",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Each complaint with its duration, in the patient's own words"
+        },
+        {
+          "key": "duration",
+          "label": "Duration",
+          "type": "text",
+          "span": 4,
+          "formSpan": 6,
+          "placeholder": "How long, as the patient gives it"
+        },
+        {
+          "key": "visit_type",
+          "label": "Visit Type",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "New patient",
+            "Before a chemotherapy cycle",
+            "Review on treatment",
+            "Follow-up after treatment",
+            "Unplanned, new symptoms"
+          ]
+        },
+        {
+          "key": "hopi",
+          "label": "History of Presenting Illness",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Symptoms since the last visit or since onset, events between cycles, admissions"
+        }
+      ]
+    },
+    {
+      "title": "Cancer History",
+      "fields": [
+        {
+          "key": "primary_site",
+          "label": "Primary Site",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Organ and side"
+        },
+        {
+          "key": "histology",
+          "label": "Histology",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Histological type and grade, as reported"
+        },
+        {
+          "key": "date_first_detected",
+          "label": "Date of Diagnosis",
+          "type": "text",
+          "span": 4,
+          "formSpan": 6,
+          "placeholder": "Date of the biopsy that confirmed it"
+        },
+        {
+          "key": "tnm_stage",
+          "label": "TNM Stage",
+          "type": "text",
+          "span": 4,
+          "formSpan": 6,
+          "placeholder": "Such as cT2 N1 M0, with the edition used"
+        },
+        {
+          "key": "stage_group",
+          "label": "Stage Group",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Stage I",
+            "Stage II",
+            "Stage III",
+            "Stage IV",
+            "Not yet staged"
+          ]
+        },
+        {
+          "key": "biomarkers",
+          "label": "Biomarkers",
+          "type": "text",
+          "span": 12,
+          "placeholder": "ER, PR, HER2, EGFR, ALK, PD-L1, MSI, KRAS, as reported"
+        },
+        {
+          "key": "prior_surgery",
+          "label": "Prior Surgery",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Operation, date, margins and nodes"
+        },
+        {
+          "key": "prior_radiotherapy",
+          "label": "Prior Radiotherapy",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Site, dose and fractions, dates"
+        },
+        {
+          "key": "prior_chemotherapy",
+          "label": "Prior Systemic Therapy (Lines)",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Each line: regimen, number of cycles, dates, best response, reason stopped"
+        },
+        {
+          "key": "past_history",
+          "label": "Past History",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Diabetes, hypertension, heart, liver or kidney disease, hepatitis B or C, HIV"
+        },
+        {
+          "key": "family_history",
+          "label": "Family History",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Cancers in the family and age at diagnosis"
+        }
+      ]
+    },
+    {
+      "title": "Current Status",
+      "fields": [
+        {
+          "key": "ecog",
+          "label": "ECOG Performance Status",
+          "type": "select",
+          "span": 12,
+          "options": [
+            "ECOG 0: fully active",
+            "ECOG 1: restricted in strenuous activity, does light work",
+            "ECOG 2: up and about over half the day, cannot work",
+            "ECOG 3: in bed or chair over half the day, limited self-care",
+            "ECOG 4: completely disabled, confined to bed or chair"
+          ]
+        },
+        {
+          "key": "weight",
+          "label": "Weight (kg)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "placeholder": "As weighed today",
+          "min": 2,
+          "max": 300
+        },
+        {
+          "key": "pain_score",
+          "label": "Pain Score (0–10)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "placeholder": "As the patient rates it",
+          "min": 0,
+          "max": 10,
+          "integer": true
+        },
+        {
+          "key": "nausea_grade",
+          "label": "Nausea",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Grade 0: none",
+            "Grade 1: mild",
+            "Grade 2: moderate",
+            "Grade 3: severe"
+          ]
+        },
+        {
+          "key": "mucositis_grade",
+          "label": "Mucositis",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Grade 0: none",
+            "Grade 1: mild",
+            "Grade 2: moderate",
+            "Grade 3: severe",
+            "Grade 4: life-threatening"
+          ]
+        },
+        {
+          "key": "neuropathy_grade",
+          "label": "Peripheral Neuropathy",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Grade 0: none",
+            "Grade 1: mild",
+            "Grade 2: moderate",
+            "Grade 3: severe",
+            "Grade 4: life-threatening"
+          ]
+        },
+        {
+          "key": "fatigue_grade",
+          "label": "Fatigue",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Grade 0: none",
+            "Grade 1: mild",
+            "Grade 2: moderate",
+            "Grade 3: severe"
+          ]
+        },
+        {
+          "key": "other_toxicities",
+          "label": "Other Toxicities",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Diarrhoea, vomiting, febrile neutropenia, rash, hand-foot syndrome, with CTCAE grade"
+        }
+      ]
+    },
+    {
+      "title": "Examination",
+      "fields": [
+        {
+          "key": "pallor",
+          "label": "Pallor",
+          "type": "select",
+          "span": 3,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Present"
+          ]
+        },
+        {
+          "key": "icterus",
+          "label": "Icterus",
+          "type": "select",
+          "span": 3,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Present"
+          ]
+        },
+        {
+          "key": "lymph_nodes",
+          "label": "Lymph Nodes",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Not palpable",
+            "Palpable, regional",
+            "Palpable, generalised"
+          ]
+        },
+        {
+          "key": "lymph_node_details",
+          "label": "Lymph Node Details",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Site, size, number, consistency, fixity"
+        },
+        {
+          "key": "organomegaly",
+          "label": "Organomegaly and Ascites",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Liver and spleen below the costal margin, ascites",
+          "normalText": "No organomegaly, no ascites"
+        },
+        {
+          "key": "site_exam",
+          "label": "Examination of the Primary Site",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Size of the primary or residual disease, local spread, wound or stoma"
+        },
+        {
+          "key": "systemic_exam",
+          "label": "Systemic Examination",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Chest, heart, neurological, effusions",
+          "normalText": "Chest clear, other systems normal"
+        }
+      ]
+    },
+    {
+      "title": "Investigations",
+      "fields": [
+        {
+          "key": "hb",
+          "label": "Haemoglobin (g/dL)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 2,
+          "max": 25
+        },
+        {
+          "key": "anc",
+          "label": "ANC (/mm³)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 0,
+          "max": 100000,
+          "integer": true
+        },
+        {
+          "key": "platelets",
+          "label": "Platelets (×10³/µL)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 0,
+          "max": 2000,
+          "integer": true
+        },
+        {
+          "key": "lft",
+          "label": "Liver Function",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Bilirubin, AST, ALT, ALP, albumin"
+        },
+        {
+          "key": "rft",
+          "label": "Renal Function",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Urea, creatinine, eGFR or creatinine clearance, electrolytes"
+        },
+        {
+          "key": "recist_response",
+          "label": "Imaging Response (RECIST)",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Not assessed",
+            "CR: complete response",
+            "PR: partial response",
+            "SD: stable disease",
+            "PD: progressive disease"
+          ]
+        },
+        {
+          "key": "tumour_markers",
+          "label": "Tumour Markers",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "CEA, CA 125, CA 19-9, PSA, AFP, with trend"
+        },
+        {
+          "key": "imaging",
+          "label": "Imaging Findings",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Scan, date and findings compared with the baseline"
+        }
+      ]
+    },
+    {
+      "title": "Treatment Plan",
+      "fields": [
+        {
+          "key": "treatment_intent",
+          "label": "Treatment Intent",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Neoadjuvant",
+            "Adjuvant",
+            "Curative or definitive",
+            "Palliative",
+            "Maintenance"
+          ]
+        },
+        {
+          "key": "regimen",
+          "label": "Regimen",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Drugs, with doses in mg/m² or AUC"
+        },
+        {
+          "key": "cycle_number",
+          "label": "Cycle Number",
+          "type": "number",
+          "span": 3,
+          "formSpan": 6,
+          "min": 1,
+          "max": 100,
+          "integer": true
+        },
+        {
+          "key": "cycle_day",
+          "label": "Day of Cycle",
+          "type": "number",
+          "span": 3,
+          "formSpan": 6,
+          "min": 1,
+          "max": 42,
+          "integer": true
+        },
+        {
+          "key": "dose_modified",
+          "label": "Dose Modification",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "No",
+            "Yes"
+          ]
+        },
+        {
+          "key": "dose_modification_reason",
+          "label": "Reason for Dose Modification",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Toxicity and grade, delay or percentage reduction"
+        },
+        {
+          "key": "supportive_care",
+          "label": "Supportive Care",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Antiemetics, growth factor, transfusion, pain relief, nutrition, bone protection"
+        },
+        {
+          "key": "next_cycle_date",
+          "label": "Next Cycle Date",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Date, and the counts or tests needed before it"
+        }
+      ]
+    },
+    {
+      "title": "Assessment & Plan",
+      "fields": [
+        {
+          "key": "provisional_diagnosis",
+          "label": "Provisional Diagnosis",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Cancer and its current status, toxicity, and what is to be ruled out"
+        },
+        {
+          "key": "plan",
+          "label": "Plan of Management",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Decision on treatment, investigations advised, referrals, palliative care, counselling given"
+        },
+        {
+          "key": "follow_up",
+          "label": "Follow-up",
+          "type": "text",
+          "span": 12,
+          "placeholder": "When to review, and what for"
+        }
+      ]
+    }
+  ],
+  "roundSections": [
+    {
+      "title": "Progress",
+      "fields": [
+        {
+          "key": "subjective",
+          "label": "Subjective / Complaints Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Fever, pain, vomiting, mouth ulcers, bowel and urine since the last round"
+        },
+        {
+          "key": "general_condition",
+          "label": "General Condition",
+          "type": "select",
+          "span": 4,
+          "options": [
+            "Improving",
+            "Stable",
+            "Static",
+            "Deteriorating"
+          ]
+        },
+        {
+          "key": "febrile_status",
+          "label": "Febrile Status",
+          "type": "select",
+          "span": 4,
+          "formSpan": 3,
+          "options": [
+            "Afebrile",
+            "Febrile"
+          ]
+        },
+        {
+          "key": "pain_score",
+          "label": "Pain Score (0–10)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 5,
+          "placeholder": "As the patient rates it",
+          "min": 0,
+          "max": 10,
+          "integer": true
+        },
+        {
+          "key": "ecog",
+          "label": "ECOG Performance Status",
+          "type": "select",
+          "span": 12,
+          "options": [
+            "ECOG 0: fully active",
+            "ECOG 1: restricted in strenuous activity, does light work",
+            "ECOG 2: up and about over half the day, cannot work",
+            "ECOG 3: in bed or chair over half the day, limited self-care",
+            "ECOG 4: completely disabled, confined to bed or chair"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Examination",
+      "fields": [
+        {
+          "key": "mucositis_grade",
+          "label": "Mucositis",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Grade 0: none",
+            "Grade 1: mild",
+            "Grade 2: moderate",
+            "Grade 3: severe",
+            "Grade 4: life-threatening"
+          ]
+        },
+        {
+          "key": "anc",
+          "label": "ANC (/mm³)",
+          "type": "number",
+          "span": 6,
+          "formSpan": 12,
+          "min": 0,
+          "max": 100000,
+          "integer": true
+        },
+        {
+          "key": "toxicity_notes",
+          "label": "Toxicities Today",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Diarrhoea, neutropenia, infection, line site, with CTCAE grade"
+        },
+        {
+          "key": "systemic_exam",
+          "label": "Systemic Examination",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Chest, abdomen, line or port site",
+          "normalText": "Chest clear, abdomen soft, line site clean"
+        }
+      ]
+    },
+    {
+      "title": "Plan",
+      "fields": [
+        {
+          "key": "plan",
+          "label": "Plan for Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Treatment changes, antibiotics, transfusion, growth factor, symptom control, discharge planning"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,593 @@
+{
+  "$comment": "Draft clinical template: must be reviewed and approved by a qualified dental surgeon before production use.",
+  "key": "dental",
+  "version": 1,
+  "department": "Dental",
+  "title": "Dental Consultation Note",
+  "sections": [
+    {
+      "title": "Presenting Complaint",
+      "fields": [
+        {
+          "key": "chief_complaint",
+          "label": "Chief Complaint",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Each complaint with its duration and the tooth or region, in the patient's own words"
+        },
+        {
+          "key": "duration",
+          "label": "Duration",
+          "type": "text",
+          "span": 4,
+          "formSpan": 6,
+          "placeholder": "How long, as the patient gives it"
+        },
+        {
+          "key": "tooth_pain",
+          "label": "Tooth Pain",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Absent",
+            "On chewing or biting",
+            "With hot or cold, brief",
+            "Lingering after hot or cold",
+            "Spontaneous, throbbing",
+            "Night pain, disturbs sleep"
+          ]
+        },
+        {
+          "key": "swelling",
+          "label": "Swelling",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Intra-oral",
+            "Facial, right",
+            "Facial, left",
+            "Facial, both sides"
+          ]
+        },
+        {
+          "key": "bleeding_gums",
+          "label": "Bleeding Gums",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "On brushing",
+            "Spontaneous"
+          ]
+        },
+        {
+          "key": "sensitivity",
+          "label": "Sensitivity",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "To cold",
+            "To hot",
+            "To sweets",
+            "To more than one of these"
+          ]
+        },
+        {
+          "key": "tooth_mobility_complaint",
+          "label": "Loose Teeth",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "No",
+            "Yes"
+          ]
+        },
+        {
+          "key": "dental_trauma",
+          "label": "Trauma",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "No",
+            "Tooth fracture",
+            "Tooth avulsed or displaced",
+            "Jaw or facial injury"
+          ]
+        },
+        {
+          "key": "hopi",
+          "label": "History of Presenting Illness",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Onset, progression, pus discharge, fever, difficulty in opening the mouth or swallowing, treatment taken"
+        }
+      ]
+    },
+    {
+      "title": "History",
+      "fields": [
+        {
+          "key": "last_dental_visit",
+          "label": "Last Dental Visit",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "When, and the treatment done"
+        },
+        {
+          "key": "brushing_habit",
+          "label": "Brushing Habit",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Twice daily, toothbrush",
+            "Once daily, toothbrush",
+            "Irregular",
+            "Finger, neem stick or powder"
+          ]
+        },
+        {
+          "key": "tobacco",
+          "label": "Tobacco / Pan Chewing",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "Smoking",
+            "Chewing tobacco or gutka",
+            "Betel quid (pan) with areca nut",
+            "More than one of these",
+            "Former user"
+          ]
+        },
+        {
+          "key": "bleeding_disorder",
+          "label": "Bleeding Disorder",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "None known",
+            "Prolonged bleeding after extraction or cuts",
+            "Known bleeding disorder"
+          ]
+        },
+        {
+          "key": "anticoagulants",
+          "label": "Anticoagulants / Antiplatelets",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "Aspirin",
+            "Clopidogrel or other antiplatelet",
+            "Warfarin",
+            "Newer oral anticoagulant",
+            "More than one of these"
+          ]
+        },
+        {
+          "key": "la_allergy",
+          "label": "Allergy to Local Anaesthetic",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "None known",
+            "Reported allergy",
+            "Not known, never had LA"
+          ]
+        },
+        {
+          "key": "past_history",
+          "label": "Medical History",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Diabetes, hypertension, heart disease or valve replacement, bisphosphonates, pregnancy, other allergies"
+        },
+        {
+          "key": "past_dental_history",
+          "label": "Past Dental History",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Extractions, fillings, root canal treatment, dentures, orthodontic treatment"
+        }
+      ]
+    },
+    {
+      "title": "Extra-oral & Intra-oral Examination",
+      "fields": [
+        {
+          "key": "facial_swelling",
+          "label": "Facial Swelling / Asymmetry",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Site, size, tenderness, warmth, fluctuation",
+          "normalText": "Face bilaterally symmetrical, no swelling"
+        },
+        {
+          "key": "tmj",
+          "label": "TMJ",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Clicking, crepitus, tenderness, deviation on opening",
+          "normalText": "Both TMJs normal, no click or tenderness, no deviation"
+        },
+        {
+          "key": "mouth_opening",
+          "label": "Mouth Opening (mm)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "placeholder": "Inter-incisal distance",
+          "min": 0,
+          "max": 80,
+          "integer": true
+        },
+        {
+          "key": "lymph_nodes",
+          "label": "Lymph Nodes",
+          "type": "text",
+          "span": 8,
+          "formSpan": 12,
+          "placeholder": "Submandibular, submental, cervical: size, tenderness, fixity",
+          "normalText": "No palpable lymph nodes"
+        },
+        {
+          "key": "oral_mucosa",
+          "label": "Oral Mucosa",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Ulcers, white or red patches, submucous fibrosis bands, pigmentation",
+          "normalText": "Oral mucosa healthy, no ulcer, patch or fibrosis"
+        },
+        {
+          "key": "oral_hygiene",
+          "label": "Oral Hygiene",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Good",
+            "Fair",
+            "Poor"
+          ]
+        },
+        {
+          "key": "gingival_status",
+          "label": "Gingival Status",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Healthy",
+            "Marginal gingivitis",
+            "Generalised gingivitis",
+            "Gingival recession",
+            "Gingival enlargement"
+          ]
+        },
+        {
+          "key": "pocket_depth",
+          "label": "Deepest Periodontal Pocket (mm)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 12,
+          "min": 0,
+          "max": 15,
+          "integer": true
+        },
+        {
+          "key": "periodontal_notes",
+          "label": "Periodontal Findings",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Sites of pockets, calculus, stains, furcation involvement"
+        }
+      ]
+    },
+    {
+      "title": "Teeth",
+      "fields": [
+        {
+          "key": "teeth_involved",
+          "label": "Teeth Involved (FDI)",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "FDI numbers, such as 36, 37"
+        },
+        {
+          "key": "caries",
+          "label": "Carious Teeth (FDI)",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Teeth with caries, and depth if known"
+        },
+        {
+          "key": "missing_teeth",
+          "label": "Missing Teeth (FDI)",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Teeth missing or extracted"
+        },
+        {
+          "key": "restored_teeth",
+          "label": "Restored Teeth (FDI)",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Fillings, crowns, root canal treated teeth"
+        },
+        {
+          "key": "mobility_grade",
+          "label": "Mobility of Involved Tooth",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Grade 0: physiological",
+            "Grade 1: up to 1 mm horizontal",
+            "Grade 2: more than 1 mm horizontal",
+            "Grade 3: vertical or rotational"
+          ]
+        },
+        {
+          "key": "percussion_tenderness",
+          "label": "Tenderness on Percussion",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Absent",
+            "Vertical percussion",
+            "Horizontal percussion",
+            "Vertical and horizontal"
+          ]
+        },
+        {
+          "key": "pulp_vitality",
+          "label": "Pulp Vitality Test",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Not done",
+            "Normal response",
+            "Exaggerated, lingering",
+            "Delayed response",
+            "No response"
+          ]
+        },
+        {
+          "key": "occlusion",
+          "label": "Occlusion",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Molar relation, crowding, spacing, deep bite"
+        }
+      ]
+    },
+    {
+      "title": "Investigations",
+      "fields": [
+        {
+          "key": "iopa",
+          "label": "IOPA Findings",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Tooth, caries depth, periapical radiolucency, root resorption, bone loss"
+        },
+        {
+          "key": "opg",
+          "label": "OPG Findings",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Impacted teeth, cysts, bone loss, fractures"
+        },
+        {
+          "key": "investigations",
+          "label": "Other Investigations",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Blood sugar, bleeding and clotting time, INR, CBCT, biopsy"
+        }
+      ]
+    },
+    {
+      "title": "Assessment & Plan",
+      "fields": [
+        {
+          "key": "provisional_diagnosis",
+          "label": "Provisional Diagnosis",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Diagnosis for each tooth or region, such as irreversible pulpitis 36"
+        },
+        {
+          "key": "plan",
+          "label": "Plan of Management",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Treatment sequence, medication, oral hygiene and tobacco cessation advice"
+        },
+        {
+          "key": "dental_procedure",
+          "label": "Procedure",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "None today",
+            "Oral prophylaxis (scaling)",
+            "Restoration",
+            "Root canal treatment",
+            "Extraction",
+            "Surgical extraction",
+            "Pulpotomy or pulpectomy",
+            "Incision and drainage",
+            "Crown or bridge",
+            "Removable prosthesis",
+            "Implant",
+            "Other"
+          ]
+        },
+        {
+          "key": "procedure_teeth",
+          "label": "Procedure Teeth (FDI)",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Teeth treated or to be treated"
+        },
+        {
+          "key": "local_anaesthetic",
+          "label": "Local Anaesthetic Used",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "Lignocaine 2% with adrenaline",
+            "Lignocaine 2% plain",
+            "Articaine 4% with adrenaline",
+            "Topical only"
+          ]
+        },
+        {
+          "key": "la_details",
+          "label": "LA Technique and Volume",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Infiltration or IANB, volume in mL"
+        },
+        {
+          "key": "procedure_notes",
+          "label": "Procedure Notes",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "What was done today, materials used, complications, post-operative instructions given"
+        },
+        {
+          "key": "follow_up",
+          "label": "Follow-up",
+          "type": "text",
+          "span": 12,
+          "placeholder": "When to review, and for which stage of treatment"
+        }
+      ]
+    }
+  ],
+  "roundSections": [
+    {
+      "title": "Progress",
+      "fields": [
+        {
+          "key": "subjective",
+          "label": "Subjective / Complaints Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Pain, swelling, bleeding, difficulty in swallowing or opening the mouth since the last round"
+        },
+        {
+          "key": "general_condition",
+          "label": "General Condition",
+          "type": "select",
+          "span": 4,
+          "options": [
+            "Improving",
+            "Stable",
+            "Static",
+            "Deteriorating"
+          ]
+        },
+        {
+          "key": "febrile_status",
+          "label": "Febrile Status",
+          "type": "select",
+          "span": 4,
+          "formSpan": 3,
+          "options": [
+            "Afebrile",
+            "Febrile"
+          ]
+        },
+        {
+          "key": "pain_score",
+          "label": "Pain Score (VAS 0–10)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 5,
+          "placeholder": "As the patient rates it",
+          "min": 0,
+          "max": 10,
+          "integer": true
+        }
+      ]
+    },
+    {
+      "title": "Examination",
+      "fields": [
+        {
+          "key": "facial_swelling",
+          "label": "Facial Swelling / Asymmetry",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Increasing, static or subsiding",
+          "normalText": "Face bilaterally symmetrical, no swelling"
+        },
+        {
+          "key": "mouth_opening",
+          "label": "Mouth Opening (mm)",
+          "type": "number",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Inter-incisal distance",
+          "min": 0,
+          "max": 80,
+          "integer": true
+        },
+        {
+          "key": "surgical_site",
+          "label": "Surgical Site / Socket",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Healing, sutures, bleeding, pus, dry socket",
+          "normalText": "Healing well, no bleeding or discharge"
+        }
+      ]
+    },
+    {
+      "title": "Plan",
+      "fields": [
+        {
+          "key": "plan",
+          "label": "Plan for Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Treatment changes, mouthwash and oral care, diet, suture removal, discharge planning"
+        }
+      ]
+    }
+  ]
+}

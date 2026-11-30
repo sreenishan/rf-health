@@ -1,0 +1,654 @@
+{
+  "$comment": "Draft clinical template: must be reviewed and approved by a qualified urologist before production use.",
+  "key": "urology",
+  "version": 1,
+  "department": "Urology",
+  "title": "Urology Consultation Note",
+  "sections": [
+    {
+      "title": "Presenting Complaint",
+      "fields": [
+        {
+          "key": "chief_complaint",
+          "label": "Chief Complaint",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Each complaint with its duration, in the patient's own words"
+        },
+        {
+          "key": "duration",
+          "label": "Duration",
+          "type": "text",
+          "span": 4,
+          "formSpan": 6,
+          "placeholder": "How long, as the patient gives it"
+        },
+        {
+          "key": "frequency",
+          "label": "Daytime Frequency",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Normal",
+            "Increased",
+            "Markedly increased, hourly or more"
+          ]
+        },
+        {
+          "key": "nocturia",
+          "label": "Nocturia (times per night)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 0,
+          "max": 15,
+          "integer": true
+        },
+        {
+          "key": "urgency_symptom",
+          "label": "Urgency",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Urgency",
+            "Urgency with incontinence"
+          ]
+        },
+        {
+          "key": "hesitancy",
+          "label": "Hesitancy",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Present"
+          ]
+        },
+        {
+          "key": "stream",
+          "label": "Urinary Stream",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Normal",
+            "Poor stream",
+            "Intermittent stream",
+            "Straining to void",
+            "Dribbling"
+          ]
+        },
+        {
+          "key": "retention",
+          "label": "Retention of Urine",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "Incomplete emptying",
+            "Acute retention, catheterised",
+            "Chronic retention"
+          ]
+        },
+        {
+          "key": "haematuria",
+          "label": "Haematuria",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Absent",
+            "Microscopic",
+            "Painless gross haematuria",
+            "Painful gross haematuria",
+            "With clots"
+          ]
+        },
+        {
+          "key": "flank_pain",
+          "label": "Flank Pain",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Right",
+            "Left",
+            "Both sides"
+          ]
+        },
+        {
+          "key": "dysuria",
+          "label": "Dysuria / Burning",
+          "type": "select",
+          "span": 6,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Present"
+          ]
+        },
+        {
+          "key": "stone_history",
+          "label": "History of Stones",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "Passed a stone before",
+            "Stone treated before",
+            "Recurrent stones"
+          ]
+        },
+        {
+          "key": "hopi",
+          "label": "History of Presenting Illness",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Onset and progression of urinary symptoms, character and radiation of pain, fever, passage of stones or debris"
+        }
+      ]
+    },
+    {
+      "title": "History",
+      "fields": [
+        {
+          "key": "prior_urology_procedures",
+          "label": "Previous Urological Procedures",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "TURP, URS, PCNL, ESWL, DJ stent, cystoscopy, with year and hospital"
+        },
+        {
+          "key": "catheter_status",
+          "label": "Catheter / Stent in Situ",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "Urethral catheter",
+            "Suprapubic catheter",
+            "DJ stent",
+            "Nephrostomy tube",
+            "Clean intermittent self-catheterisation"
+          ]
+        },
+        {
+          "key": "diabetes",
+          "label": "Diabetes Mellitus",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "No",
+            "Yes, controlled",
+            "Yes, poorly controlled",
+            "Not known"
+          ]
+        },
+        {
+          "key": "anticoagulants",
+          "label": "Anticoagulants / Antiplatelets",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "Aspirin",
+            "Clopidogrel or other antiplatelet",
+            "Warfarin",
+            "Newer oral anticoagulant",
+            "Heparin",
+            "More than one of these"
+          ]
+        },
+        {
+          "key": "past_history",
+          "label": "Past History",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Hypertension, heart or kidney disease, tuberculosis, previous surgery"
+        },
+        {
+          "key": "current_medications",
+          "label": "Current Medications",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Alpha blockers, 5-alpha reductase inhibitors, anticholinergics and other medicines, with doses"
+        }
+      ]
+    },
+    {
+      "title": "Examination",
+      "fields": [
+        {
+          "key": "abdomen",
+          "label": "Abdomen",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Scars, masses, ballotable kidney, tenderness",
+          "normalText": "Soft, non-tender, kidneys not palpable, no mass"
+        },
+        {
+          "key": "bladder_palpable",
+          "label": "Bladder Palpable",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Not palpable",
+            "Palpable",
+            "Palpable and tender"
+          ]
+        },
+        {
+          "key": "right_renal_angle",
+          "label": "Renal Angle Tenderness, Right",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Present"
+          ]
+        },
+        {
+          "key": "left_renal_angle",
+          "label": "Renal Angle Tenderness, Left",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Present"
+          ]
+        },
+        {
+          "key": "external_genitalia",
+          "label": "External Genitalia",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Meatus, phimosis, testes, epididymis, scrotal swelling, hydrocele, varicocele",
+          "normalText": "Normal external genitalia, both testes normal, meatus normal"
+        },
+        {
+          "key": "dre_prostate_size",
+          "label": "DRE: Prostate Size",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Not done",
+            "Normal size",
+            "Grade I enlargement",
+            "Grade II enlargement",
+            "Grade III enlargement",
+            "Grade IV enlargement"
+          ]
+        },
+        {
+          "key": "dre_consistency",
+          "label": "DRE: Consistency",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Not done",
+            "Soft",
+            "Firm",
+            "Hard",
+            "Boggy"
+          ]
+        },
+        {
+          "key": "dre_nodules",
+          "label": "DRE: Nodules",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Not done",
+            "No nodule",
+            "Nodule, right lobe",
+            "Nodule, left lobe",
+            "Nodules, both lobes"
+          ]
+        },
+        {
+          "key": "dre_notes",
+          "label": "DRE: Other Findings",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Median sulcus, mobility of rectal mucosa, anal tone, tenderness"
+        }
+      ]
+    },
+    {
+      "title": "Investigations",
+      "fields": [
+        {
+          "key": "ipss",
+          "label": "IPSS Score (0–35)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 0,
+          "max": 35,
+          "integer": true
+        },
+        {
+          "key": "qmax",
+          "label": "Uroflow Qmax (mL/s)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 0,
+          "max": 60
+        },
+        {
+          "key": "voided_volume",
+          "label": "Voided Volume (mL)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 0,
+          "max": 1500,
+          "integer": true
+        },
+        {
+          "key": "pvr",
+          "label": "Post-void Residual (mL)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 0,
+          "max": 3000,
+          "integer": true
+        },
+        {
+          "key": "psa",
+          "label": "PSA (ng/mL)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 0,
+          "max": 10000
+        },
+        {
+          "key": "prostate_volume",
+          "label": "Prostate Volume on USG (mL)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 5,
+          "max": 500,
+          "integer": true
+        },
+        {
+          "key": "usg_kub",
+          "label": "USG KUB Findings",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Kidney size and echotexture, hydronephrosis grade and side, calculi, bladder wall, prostate"
+        },
+        {
+          "key": "urine_culture",
+          "label": "Urine Culture",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Not sent",
+            "Sent, awaited",
+            "Sterile",
+            "Growth, sensitivity noted",
+            "Mixed growth, repeat advised"
+          ]
+        },
+        {
+          "key": "urine_culture_details",
+          "label": "Organism and Sensitivity",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Organism, colony count, antibiotics sensitive"
+        },
+        {
+          "key": "ct_stone_size",
+          "label": "CT KUB: Largest Stone (mm)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 1,
+          "max": 100
+        },
+        {
+          "key": "ct_stone_side",
+          "label": "CT KUB: Stone Side",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "No stone",
+            "Right",
+            "Left",
+            "Both sides",
+            "Bladder"
+          ]
+        },
+        {
+          "key": "ct_stone_location",
+          "label": "CT KUB: Location and Density",
+          "type": "text",
+          "span": 4,
+          "formSpan": 12,
+          "placeholder": "Calyx, pelvis, PUJ, ureter level, VUJ; HU"
+        },
+        {
+          "key": "investigations",
+          "label": "Other Investigations",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Urine routine, renal function, blood counts, sugar, cystoscopy, urodynamics, biopsy"
+        }
+      ]
+    },
+    {
+      "title": "Assessment & Plan",
+      "fields": [
+        {
+          "key": "provisional_diagnosis",
+          "label": "Provisional Diagnosis",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Working diagnosis, and what is to be ruled out"
+        },
+        {
+          "key": "plan",
+          "label": "Plan of Management",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Medication, investigations advised, catheter care, conservative treatment or operation"
+        },
+        {
+          "key": "surgery_advised",
+          "label": "Surgery Advised",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "No",
+            "Yes"
+          ]
+        },
+        {
+          "key": "urgency",
+          "label": "Urgency of Surgery",
+          "type": "select",
+          "span": 8,
+          "formSpan": 12,
+          "options": [
+            "Not applicable",
+            "Elective",
+            "Urgent, within days",
+            "Emergency, today"
+          ]
+        },
+        {
+          "key": "procedure",
+          "label": "Proposed Procedure",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Operation proposed, side, approach, and anaesthesia"
+        },
+        {
+          "key": "surgical_counselling",
+          "label": "Consent Counselling",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Procedure, alternatives, expected outcome and risks explained, and who was present"
+        },
+        {
+          "key": "follow_up",
+          "label": "Follow-up",
+          "type": "text",
+          "span": 12,
+          "placeholder": "When to review, and what for"
+        }
+      ]
+    }
+  ],
+  "roundSections": [
+    {
+      "title": "Progress",
+      "fields": [
+        {
+          "key": "subjective",
+          "label": "Subjective / Complaints Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Pain, fever, urine colour, clots, catheter discomfort since the last round"
+        },
+        {
+          "key": "general_condition",
+          "label": "General Condition",
+          "type": "select",
+          "span": 4,
+          "options": [
+            "Improving",
+            "Stable",
+            "Static",
+            "Deteriorating"
+          ]
+        },
+        {
+          "key": "febrile_status",
+          "label": "Febrile Status",
+          "type": "select",
+          "span": 4,
+          "formSpan": 3,
+          "options": [
+            "Afebrile",
+            "Febrile"
+          ]
+        },
+        {
+          "key": "pain_score",
+          "label": "Pain Score (VAS 0–10)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 5,
+          "placeholder": "As the patient rates it",
+          "min": 0,
+          "max": 10,
+          "integer": true
+        }
+      ]
+    },
+    {
+      "title": "Examination",
+      "fields": [
+        {
+          "key": "urine_output",
+          "label": "Urine Output, Last 24 Hours (mL)",
+          "type": "number",
+          "span": 6,
+          "formSpan": 12,
+          "min": 0,
+          "max": 10000,
+          "integer": true
+        },
+        {
+          "key": "haematuria",
+          "label": "Haematuria",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Absent",
+            "Microscopic",
+            "Painless gross haematuria",
+            "Painful gross haematuria",
+            "With clots"
+          ]
+        },
+        {
+          "key": "catheter_round",
+          "label": "Catheter / Irrigation",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "No catheter",
+            "Catheter draining clear urine",
+            "Catheter draining blood-stained urine",
+            "On continuous bladder irrigation",
+            "Catheter blocked, flushed"
+          ]
+        },
+        {
+          "key": "drain",
+          "label": "Drain / Nephrostomy",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "No drain",
+            "Serous output",
+            "Serosanguineous output",
+            "Bloody output",
+            "Urine leak"
+          ]
+        },
+        {
+          "key": "wound_status",
+          "label": "Wound / Dressing",
+          "type": "text",
+          "span": 12,
+          "normalText": "Dressing dry and intact"
+        }
+      ]
+    },
+    {
+      "title": "Plan",
+      "fields": [
+        {
+          "key": "plan",
+          "label": "Plan for Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Treatment changes, irrigation, catheter or drain removal, trial without catheter, discharge planning"
+        }
+      ]
+    }
+  ]
+}

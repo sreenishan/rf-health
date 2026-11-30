@@ -6,15 +6,19 @@ import { RUN, bookWalkIn, expectNoteStartsEmpty, noteForm, openConsultation, reg
 import { pageShown, panel, pickProfile, rx } from "./support/ui";
 
 /**
- * The four specialty templates of 30 Nov 2026 (migration 0036), through the
- * screens, on the demo seed (which turns the four specialties on and seeds a
- * consultant, a doctor login and a consultation tariff for each):
+ * The specialty templates of 30 Nov 2026, through the screens, on the demo
+ * seed (which turns the specialties on and seeds consultants, their doctor
+ * logins and a consultation tariff for each): the four of migration 0036
+ * (Cardiology, ENT, General Surgery, Dermatology) and the twelve of 0037
+ * (Neurology, Nephrology, Gastroenterology, Pulmonology, Endocrinology,
+ * Rheumatology, Medical Oncology, Psychiatry, Urology, Dental,
+ * Anaesthesiology, Physiotherapy), one data-driven case each:
  *
- * 1. Masters, Specialties lists Cardiology, ENT, General Surgery and
- *    Dermatology, each in its own template, ENT and General Surgery
- *    performing surgery, and offers the four templates for any specialty.
- * 2. For each: the front desk books a walk-in with the specialty's demo
- *    consultant; that consultant's own doctor login opens the consultation,
+ * 1. Masters, Specialties lists all sixteen, each in its own template, those
+ *    that operate (ENT, General Surgery, Urology, Dental) performing surgery
+ *    and the others not, and offers the sixteen templates for any specialty.
+ * 2. For each: the front desk books a walk-in with the specialty's (first)
+ *    demo consultant; that consultant's own login opens the consultation,
  *    which shows the specialty's note, empty, with the template's sections in
  *    order and its own fields; a few fields are filled, the screen reloaded,
  *    and the unsigned draft comes back as typed (NoteDraftKeeper); a number
@@ -23,12 +27,12 @@ import { pageShown, panel, pickProfile, rx } from "./support/ui";
  *    quotes its diagnosis and plan.
  *
  * tests/specialty.spec.ts, tests/specialty-fields.spec.ts and
- * tests/cross-specialty.spec.ts create Nephrology (not seeded) and leave these
- * four alone. As a safeguard, the first test still puts each of the four back
- * on its own template (and active) when it finds it elsewhere, so this file
- * does not depend on what ran before it.
+ * tests/cross-specialty.spec.ts create Geriatric Medicine (not seeded) and
+ * leave these alone. As a safeguard, the first test still puts each of them
+ * back on its own template (and active) when it finds it elsewhere, so this
+ * file does not depend on what ran before it.
  *
- * WRITES DATA: four patients and their visits and signed notes; may set a
+ * WRITES DATA: sixteen patients and their visits and signed notes; may set a
  * specialty's template back to its own. Run on a disposable copy of a freshly
  * seeded database.
  */
@@ -99,6 +103,188 @@ const CASES = [
     diagnosis: "Chronic plaque psoriasis.",
     plan: "Topical steroid with salicylic acid, emollients. Review in four weeks.",
   },
+  // Migration 0037: the twelve, each opened by the first of its two demo consultants.
+  {
+    specialty: "Neurology",
+    key: "neurology",
+    consultant: "Dr. Vivek Menon",
+    template: "Neurology Consultation Note",
+    surgery: false,
+    patient: { name: "Shankar Rao Deshpande", age: "63", sex: "Male" as const },
+    fields: ["Seizure Type", "Weakness (Side)", "GCS Eye (E 1–4)", "MMSE Score (0–30)", "Power (MRC 0–5), Right Upper Limb", "Plantar Response, Right", "NIHSS Score (0–42)", "Modified Rankin Scale (0–6)"],
+    typed: [{ label: "Power (MRC 0–5), Right Upper Limb", value: "3" }, { label: "NIHSS Score (0–42)", value: "6" }] as Entry[],
+    chosen: [{ label: "Weakness (Side)", value: "Right side" }, { label: "Plantar Response, Right", value: "Extensor" }] as Entry[],
+    bad: { label: "NIHSS Score (0–42)", value: "50", error: "NIHSS Score (0–42) must be between 0 and 42." },
+    complaint: "Sudden weakness of the right arm and leg since this morning, with slurred speech.",
+    diagnosis: "Acute ischaemic stroke, left middle cerebral artery territory.",
+    plan: "CT brain, aspirin once haemorrhage is excluded, statin, swallow assessment and physiotherapy.",
+  },
+  {
+    specialty: "Nephrology",
+    key: "nephrology",
+    consultant: "Dr. Sanjay Deshmukh",
+    template: "Nephrology Consultation Note",
+    surgery: false,
+    patient: { name: "Gangadhar Bhosale", age: "61", sex: "Male" as const },
+    fields: ["Oedema", "Frothy Urine", "BP Systolic (mmHg)", "eGFR (mL/min/1.73 m²)", "CKD Stage (KDIGO)", "Urine Protein (Dipstick)", "Dialysis Modality", "Kidney Disease Category"],
+    typed: [{ label: "BP Systolic (mmHg)", value: "156" }, { label: "eGFR (mL/min/1.73 m²)", value: "38" }] as Entry[],
+    chosen: [{ label: "Frothy Urine", value: "Present" }, { label: "CKD Stage (KDIGO)", value: "G3b: 30–44" }] as Entry[],
+    bad: { label: "eGFR (mL/min/1.73 m²)", value: "250", error: "eGFR (mL/min/1.73 m²) must be between 0 and 200." },
+    complaint: "Swelling of both feet and frothy urine for two months; diabetic for twelve years.",
+    diagnosis: "Chronic kidney disease stage G3b, diabetic kidney disease.",
+    plan: "Urine ACR, renal ultrasound, ACE inhibitor, sugar and BP control, no NSAIDs. Review in four weeks.",
+  },
+  {
+    specialty: "Gastroenterology",
+    key: "gastroenterology",
+    consultant: "Dr. Gaurav Malhotra",
+    template: "Gastroenterology Consultation Note",
+    surgery: false,
+    patient: { name: "Ramdas Shinde", age: "52", sex: "Male" as const },
+    fields: ["Abdominal Pain Site", "Haematemesis", "Melaena", "Icterus", "Ascites", "Total Bilirubin (mg/dL)", "Child-Pugh Class", "MELD Score", "Procedure Advised"],
+    typed: [{ label: "Total Bilirubin (mg/dL)", value: "3.2" }, { label: "MELD Score", value: "14" }] as Entry[],
+    chosen: [{ label: "Melaena", value: "Present" }, { label: "Ascites", value: "Moderate, shifting dullness" }, { label: "Procedure Advised", value: "Upper GI endoscopy" }] as Entry[],
+    bad: { label: "MELD Score", value: "45", error: "MELD Score must be between 6 and 40." },
+    complaint: "Black stools for three days and increasing abdominal distension; drinks alcohol daily.",
+    diagnosis: "Alcohol-related cirrhosis with ascites and suspected variceal bleed.",
+    plan: "Upper GI endoscopy, IV terlipressin and PPI, diuretics, abstinence counselling. Review with reports.",
+  },
+  {
+    specialty: "Pulmonology",
+    key: "pulmonology",
+    consultant: "Dr. Manpreet Singh Gill",
+    template: "Pulmonology Consultation Note",
+    surgery: false,
+    patient: { name: "Baldev Singh Rana", age: "67", sex: "Male" as const },
+    fields: ["Breathlessness (mMRC Grade)", "Pack-Years", "SpO2 on Room Air (%)", "Breath Sounds, Right", "Added Sounds, Left", "PFT Pattern", "FEV1/FVC (%)", "Sputum CBNAAT (Xpert MTB/RIF)"],
+    typed: [{ label: "SpO2 on Room Air (%)", value: "93" }, { label: "FEV1/FVC (%)", value: "58" }] as Entry[],
+    chosen: [{ label: "Breathlessness (mMRC Grade)", value: "Grade 2: walks slower than peers, or stops at own pace" }, { label: "PFT Pattern", value: "Obstructive" }] as Entry[],
+    bad: { label: "SpO2 on Room Air (%)", value: "120", error: "SpO2 on Room Air (%) must be between 50 and 100." },
+    complaint: "Breathlessness on walking and morning cough with sputum for two years; smoker for forty years.",
+    diagnosis: "Chronic obstructive pulmonary disease, moderate.",
+    plan: "LAMA and LABA inhaler with the technique taught, smoking cessation, influenza and pneumococcal vaccines.",
+  },
+  {
+    specialty: "Endocrinology",
+    key: "endocrinology",
+    consultant: "Dr. Ritu Saxena",
+    template: "Endocrinology Consultation Note",
+    surgery: false,
+    patient: { name: "Sushila Agrawal", age: "54", sex: "Female" as const },
+    fields: ["Polyuria / Polydipsia", "Diabetes Type", "Retinopathy", "Monofilament Sensation", "HbA1c (%)", "TSH (mIU/L)", "Glycaemic Target"],
+    typed: [{ label: "HbA1c (%)", value: "9.4" }] as Entry[],
+    chosen: [{ label: "Diabetes Type", value: "Type 2" }, { label: "Monofilament Sensation", value: "Reduced, both feet" }] as Entry[],
+    bad: { label: "HbA1c (%)", value: "25", error: "HbA1c (%) must be between 3 and 20." },
+    complaint: "High sugars despite tablets for eight years, with burning in both feet.",
+    diagnosis: "Type 2 diabetes mellitus, uncontrolled, with peripheral neuropathy.",
+    plan: "Add basal insulin at bedtime, continue metformin, foot care education, retinal screening. Review in four weeks.",
+  },
+  {
+    specialty: "Rheumatology",
+    key: "rheumatology",
+    consultant: "Dr. Smita Bhattacharya",
+    template: "Rheumatology Consultation Note",
+    surgery: false,
+    patient: { name: "Mrinalini Dutta", age: "42", sex: "Female" as const },
+    fields: ["Joint Pain Pattern", "Morning Stiffness (minutes)", "Tender Joint Count (0–28)", "Swollen Joint Count (0–28)", "Rheumatoid Factor", "Anti-CCP", "DAS28 Score"],
+    typed: [{ label: "Tender Joint Count (0–28)", value: "8" }, { label: "Swollen Joint Count (0–28)", value: "5" }] as Entry[],
+    chosen: [{ label: "Joint Pain Pattern", value: "Polyarthritis, symmetrical" }, { label: "Anti-CCP", value: "Positive" }] as Entry[],
+    bad: { label: "Tender Joint Count (0–28)", value: "30", error: "Tender Joint Count (0–28) must be between 0 and 28." },
+    complaint: "Pain and swelling of the small joints of both hands for four months, stiff for an hour every morning.",
+    diagnosis: "Rheumatoid arthritis, seropositive, moderate activity.",
+    plan: "Methotrexate weekly with folic acid, a short course of low-dose prednisolone, LFT and CBC monitoring.",
+  },
+  {
+    specialty: "Medical Oncology",
+    key: "medical-oncology",
+    consultant: "Dr. Ashok Varghese",
+    template: "Medical Oncology Consultation Note",
+    surgery: false,
+    patient: { name: "Annamma Kuriakose", age: "56", sex: "Female" as const },
+    fields: ["Visit Type", "Stage Group", "ECOG Performance Status", "ANC (/mm³)", "Treatment Intent", "Regimen", "Cycle Number", "Dose Modification"],
+    typed: [{ label: "Regimen", value: "Paclitaxel and carboplatin, three-weekly" }, { label: "Cycle Number", value: "3" }] as Entry[],
+    chosen: [{ label: "ECOG Performance Status", value: "ECOG 1: restricted in strenuous activity, does light work" }, { label: "Treatment Intent", value: "Adjuvant" }] as Entry[],
+    bad: { label: "Cycle Number", value: "0", error: "Cycle Number must be between 1 and 100." },
+    complaint: "Due for the third cycle of chemotherapy after surgery for ovarian cancer; mild tingling in the feet.",
+    diagnosis: "Carcinoma ovary, stage IIIA, on adjuvant chemotherapy.",
+    plan: "Cycle 3 today if the counts allow, antiemetic cover, neuropathy watch. Next cycle in three weeks.",
+  },
+  {
+    specialty: "Psychiatry",
+    key: "psychiatry",
+    consultant: "Dr. Ananya Rathore",
+    template: "Psychiatry Consultation Note",
+    surgery: false,
+    patient: { name: "Kunal Bhatnagar", age: "31", sex: "Male" as const },
+    fields: ["Affect", "Suicidal Ideation", "Insight", "Risk to Self", "PHQ-9 Score (0–27)", "GAD-7 Score (0–21)"],
+    typed: [{ label: "PHQ-9 Score (0–27)", value: "18" }] as Entry[],
+    chosen: [{ label: "Suicidal Ideation", value: "Passive: wishes to be dead, no intent" }, { label: "Risk to Self", value: "Medium" }] as Entry[],
+    bad: { label: "PHQ-9 Score (0–27)", value: "30", error: "PHQ-9 Score (0–27) must be between 0 and 27." },
+    complaint: "Low mood, poor sleep and loss of interest in work for two months after losing his job.",
+    diagnosis: "Moderately severe depressive episode without psychotic symptoms.",
+    plan: "Sertraline 50 mg at night, a safety plan with the family, supportive psychotherapy. Review in two weeks.",
+  },
+  {
+    specialty: "Urology",
+    key: "urology",
+    consultant: "Dr. Vinod Chauhan",
+    template: "Urology Consultation Note",
+    surgery: true,
+    patient: { name: "Prabhakar Joshi", age: "68", sex: "Male" as const },
+    fields: ["Urinary Stream", "Nocturia (times per night)", "DRE: Prostate Size", "IPSS Score (0–35)", "Post-void Residual (mL)", "PSA (ng/mL)", "Surgery Advised", "Urgency of Surgery"],
+    typed: [{ label: "IPSS Score (0–35)", value: "22" }, { label: "Post-void Residual (mL)", value: "140" }] as Entry[],
+    chosen: [{ label: "DRE: Prostate Size", value: "Grade II enlargement" }, { label: "Surgery Advised", value: "Yes" }] as Entry[],
+    bad: { label: "IPSS Score (0–35)", value: "40", error: "IPSS Score (0–35) must be between 0 and 35." },
+    complaint: "Poor stream, up four times at night to pass urine and a feeling of incomplete emptying for a year.",
+    diagnosis: "Benign prostatic hyperplasia with significant lower urinary tract symptoms.",
+    plan: "Tamsulosin and dutasteride; TURP advised as the residual urine is high. Pre-anaesthetic check-up.",
+  },
+  {
+    specialty: "Dental",
+    key: "dental",
+    consultant: "Dr. Amit Thakkar",
+    template: "Dental Consultation Note",
+    surgery: true,
+    patient: { name: "Harshada Pendse", age: "24", sex: "Female" as const },
+    fields: ["Tooth Pain", "Mouth Opening (mm)", "Teeth Involved (FDI)", "Tenderness on Percussion", "Pulp Vitality Test", "Procedure", "Local Anaesthetic Used"],
+    typed: [{ label: "Teeth Involved (FDI)", value: "38" }, { label: "Mouth Opening (mm)", value: "32" }] as Entry[],
+    chosen: [{ label: "Tooth Pain", value: "Spontaneous, throbbing" }, { label: "Procedure", value: "Surgical extraction" }] as Entry[],
+    bad: { label: "Mouth Opening (mm)", value: "95", error: "Mouth Opening (mm) must be between 0 and 80." },
+    complaint: "Pain and swelling behind the lower left back tooth for five days, with difficulty opening the mouth.",
+    diagnosis: "Pericoronitis with a mesioangular impacted 38.",
+    plan: "Irrigation, amoxicillin and metronidazole, analgesics; surgical removal of 38 once the trismus settles.",
+  },
+  {
+    specialty: "Anaesthesiology",
+    key: "anaesthesiology",
+    consultant: "Dr. Girish Bhat",
+    template: "Anaesthesiology Consultation Note",
+    surgery: false,
+    patient: { name: "Lata Ambekar", age: "48", sex: "Female" as const },
+    fields: ["Proposed Surgery", "Mallampati Class", "Mouth Opening (cm)", "STOP-BANG Score (0–8)", "ASA Physical Status", "Anaesthesia Technique", "Fitness for Anaesthesia"],
+    typed: [{ label: "Proposed Surgery", value: "Laparoscopic cholecystectomy" }, { label: "STOP-BANG Score (0–8)", value: "3" }] as Entry[],
+    chosen: [{ label: "Mallampati Class", value: "Class II: soft palate, fauces, uvula" }, { label: "ASA Physical Status", value: "ASA II: mild systemic disease" }] as Entry[],
+    bad: { label: "STOP-BANG Score (0–8)", value: "9", error: "STOP-BANG Score (0–8) must be between 0 and 8." },
+    complaint: "Pre-anaesthetic check-up before laparoscopic cholecystectomy; hypothyroid on thyroxine.",
+    diagnosis: "Symptomatic gallstone disease for laparoscopic cholecystectomy; hypothyroidism controlled.",
+    plan: "Fit for general anaesthesia, ASA II. Nil by mouth from midnight, thyroxine on the morning of surgery.",
+  },
+  {
+    specialty: "Physiotherapy",
+    key: "physiotherapy",
+    // A physiotherapist, not a registered medical practitioner: no "Dr." (see CONSULTANTS in the seed).
+    consultant: "Nilesh Kadam",
+    template: "Physiotherapy Consultation Note",
+    surgery: false,
+    patient: { name: "Vaishali Kolhe", age: "45", sex: "Female" as const },
+    fields: ["Site of Pain", "Pain Score (VAS 0–10)", "Gait", "Key Muscle Power (MRC 0–5)", "Barthel Index (0–100)", "Main Modality", "Sessions per Week"],
+    typed: [{ label: "Pain Score (VAS 0–10)", value: "6" }, { label: "Sessions per Week", value: "3" }] as Entry[],
+    chosen: [{ label: "Gait", value: "Antalgic" }, { label: "Main Modality", value: "IFT" }] as Entry[],
+    bad: { label: "Pain Score (VAS 0–10)", value: "12", error: "Pain Score (VAS 0–10) must be between 0 and 10." },
+    complaint: "Low back pain going down the left leg for six weeks, worse on sitting.",
+    diagnosis: "Lumbar radiculopathy, left L5, mechanical.",
+    plan: "IFT, McKenzie extension exercises, core strengthening and ergonomic advice. Three sessions a week for four weeks.",
+  },
 ];
 
 /** A textbox, select or number of the note form by its label (a required one's label says so to screen readers). */
@@ -131,7 +317,7 @@ async function keptDraft(page: Page): Promise<Record<string, string> | null> {
   });
 }
 
-test("Masters, Specialties: the four new specialties, each in its own template; the templates offered for any specialty", async ({ page }) => {
+test("Masters, Specialties: the sixteen new specialties, each in its own template; the templates offered for any specialty", async ({ page }) => {
   await signInAs(page, "admin");
   await page.goto("/masters/specialties");
   await pageShown(page);
@@ -164,7 +350,7 @@ async function newPatient(page: Page, p: (typeof CASES)[number]["patient"], i: n
     name: p.name,
     age: p.age,
     sex: p.sex,
-    phone: `8${String(i)}${RUN}`.slice(0, 10),
+    phone: `8${String(i).padStart(2, "0")}${RUN}`.slice(0, 10),
     address: `${21 + i}, 2nd Main, Basavanagudi, Bengaluru 560004`,
   });
 }

@@ -1,0 +1,603 @@
+{
+  "$comment": "Draft clinical template: must be reviewed and approved by a qualified anaesthesiologist before production use.",
+  "key": "anaesthesiology",
+  "version": 1,
+  "department": "Anaesthesiology",
+  "title": "Anaesthesiology Consultation Note",
+  "sections": [
+    {
+      "title": "Planned Procedure",
+      "fields": [
+        {
+          "key": "chief_complaint",
+          "label": "Chief Complaint",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Reason for the visit: pre-anaesthetic check-up for the surgery proposed, or the patient's own complaint"
+        },
+        {
+          "key": "proposed_surgery",
+          "label": "Proposed Surgery",
+          "type": "text",
+          "span": 8,
+          "formSpan": 12,
+          "placeholder": "Operation, side, and the surgical team"
+        },
+        {
+          "key": "surgery_urgency",
+          "label": "Urgency of Surgery",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Elective",
+            "Urgent, within days",
+            "Emergency, today"
+          ]
+        },
+        {
+          "key": "surgery_date",
+          "label": "Date of Surgery",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Date planned, if known"
+        },
+        {
+          "key": "referring_surgeon",
+          "label": "Referring Surgeon / Department",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Who referred the patient"
+        }
+      ]
+    },
+    {
+      "title": "History",
+      "fields": [
+        {
+          "key": "past_history",
+          "label": "Comorbidities",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Hypertension, diabetes, heart disease, asthma or COPD, thyroid, kidney or liver disease, seizures, with control and treatment"
+        },
+        {
+          "key": "previous_anaesthesia",
+          "label": "Previous Anaesthesia",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "Uneventful",
+            "With complications"
+          ]
+        },
+        {
+          "key": "anaesthesia_complications",
+          "label": "Previous Anaesthesia Details",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Type, year; difficult airway, PONV, delayed recovery, awareness, reactions"
+        },
+        {
+          "key": "family_anaesthesia_history",
+          "label": "Family History of Anaesthetic Problems",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "None known",
+            "Malignant hyperthermia",
+            "Suxamethonium apnoea",
+            "Other, see notes"
+          ]
+        },
+        {
+          "key": "allergies",
+          "label": "Allergies",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Drugs, latex, iodine, food, and the reaction",
+          "normalText": "No known drug or latex allergy"
+        },
+        {
+          "key": "current_medications",
+          "label": "Current Medications",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Medicines with doses; which to continue on the day of surgery and which to stop"
+        },
+        {
+          "key": "anticoagulants",
+          "label": "Anticoagulants / Antiplatelets",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "Aspirin",
+            "Clopidogrel or other antiplatelet",
+            "Warfarin",
+            "Newer oral anticoagulant",
+            "Heparin",
+            "More than one of these"
+          ]
+        },
+        {
+          "key": "anticoagulant_stop",
+          "label": "Anticoagulant Stop Dates / Bridging",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Drug, last dose or date to stop, bridging if any"
+        },
+        {
+          "key": "smoking",
+          "label": "Smoking / Tobacco",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Never",
+            "Current",
+            "Former"
+          ]
+        },
+        {
+          "key": "alcohol",
+          "label": "Alcohol",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "None",
+            "Occasional",
+            "Regular",
+            "Heavy or dependent"
+          ]
+        },
+        {
+          "key": "stop_bang",
+          "label": "STOP-BANG Score (0–8)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 0,
+          "max": 8,
+          "integer": true
+        },
+        {
+          "key": "fasting_status",
+          "label": "Fasting Status",
+          "type": "text",
+          "span": 12,
+          "placeholder": "For an emergency: time of last solid food and of last clear fluid"
+        }
+      ]
+    },
+    {
+      "title": "Airway & Examination",
+      "fields": [
+        {
+          "key": "weight",
+          "label": "Weight (kg)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 1,
+          "max": 300
+        },
+        {
+          "key": "height",
+          "label": "Height (cm)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 40,
+          "max": 250
+        },
+        {
+          "key": "bmi",
+          "label": "BMI (kg/m²)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 8,
+          "max": 90
+        },
+        {
+          "key": "mallampati",
+          "label": "Mallampati Class",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Class I: soft palate, fauces, uvula, pillars",
+            "Class II: soft palate, fauces, uvula",
+            "Class III: soft palate, base of uvula",
+            "Class IV: hard palate only"
+          ]
+        },
+        {
+          "key": "mouth_opening",
+          "label": "Mouth Opening (cm)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "placeholder": "Inter-incisal distance",
+          "min": 0,
+          "max": 10
+        },
+        {
+          "key": "thyromental_distance",
+          "label": "Thyromental Distance (cm)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 0,
+          "max": 15
+        },
+        {
+          "key": "neck_movement",
+          "label": "Neck Movement",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Full",
+            "Restricted extension",
+            "Severely restricted",
+            "Cervical spine precautions"
+          ]
+        },
+        {
+          "key": "dentition",
+          "label": "Dentition",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Loose, missing or capped teeth, dentures, buck teeth",
+          "normalText": "Dentition intact, no loose teeth or dentures"
+        },
+        {
+          "key": "airway_notes",
+          "label": "Other Airway Findings",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Beard, receding mandible, short neck, upper lip bite test, neck swelling"
+        },
+        {
+          "key": "cvs",
+          "label": "Cardiovascular System",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Pulse, BP, heart sounds, murmurs",
+          "normalText": "S1 S2 heard, no murmurs"
+        },
+        {
+          "key": "rs",
+          "label": "Respiratory System",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Air entry, added sounds",
+          "normalText": "Bilateral air entry equal, no added sounds"
+        },
+        {
+          "key": "spine",
+          "label": "Spine (for Neuraxial Block)",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Deformity, scars, local infection, palpable spaces",
+          "normalText": "Spine normal, interspaces palpable"
+        },
+        {
+          "key": "functional_capacity",
+          "label": "Functional Capacity",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "4 METs or more: climbs two flights of stairs",
+            "Less than 4 METs",
+            "Cannot be assessed"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Investigations",
+      "fields": [
+        {
+          "key": "haemoglobin",
+          "label": "Haemoglobin (g/dL)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 2,
+          "max": 25
+        },
+        {
+          "key": "platelets",
+          "label": "Platelets (×10³/µL)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 1,
+          "max": 1500,
+          "integer": true
+        },
+        {
+          "key": "inr",
+          "label": "INR",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 0.5,
+          "max": 15
+        },
+        {
+          "key": "creatinine",
+          "label": "Serum Creatinine (mg/dL)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 0.1,
+          "max": 25
+        },
+        {
+          "key": "blood_sugar",
+          "label": "Blood Sugar / HbA1c",
+          "type": "text",
+          "span": 8,
+          "formSpan": 12,
+          "placeholder": "Random or fasting sugar in mg/dL, HbA1c in %"
+        },
+        {
+          "key": "ecg",
+          "label": "ECG",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Rhythm, rate, ischaemic changes, blocks",
+          "normalText": "Normal sinus rhythm, no ischaemic changes"
+        },
+        {
+          "key": "chest_xray",
+          "label": "Chest X-ray",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "normalText": "Normal study"
+        },
+        {
+          "key": "echo",
+          "label": "Echocardiogram",
+          "type": "text",
+          "span": 12,
+          "placeholder": "If done: EF, valves, wall motion, pulmonary pressures"
+        },
+        {
+          "key": "investigations",
+          "label": "Other Investigations",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Electrolytes, liver and thyroid function, blood group, viral markers, PFT, ABG"
+        }
+      ]
+    },
+    {
+      "title": "Assessment & Plan",
+      "fields": [
+        {
+          "key": "provisional_diagnosis",
+          "label": "Provisional Diagnosis",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Surgical diagnosis, and the conditions relevant to anaesthesia"
+        },
+        {
+          "key": "plan",
+          "label": "Plan of Management",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Optimisation before surgery, premedication, post-operative care (ward, HDU or ICU), analgesia"
+        },
+        {
+          "key": "asa_status",
+          "label": "ASA Physical Status",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "ASA I: normal healthy patient",
+            "ASA I E",
+            "ASA II: mild systemic disease",
+            "ASA II E",
+            "ASA III: severe systemic disease",
+            "ASA III E",
+            "ASA IV: severe disease, constant threat to life",
+            "ASA IV E",
+            "ASA V: moribund, not expected to survive without the operation",
+            "ASA V E",
+            "ASA VI: brain-dead organ donor"
+          ]
+        },
+        {
+          "key": "anaesthesia_technique",
+          "label": "Anaesthesia Technique",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "General anaesthesia (GA)",
+            "Spinal anaesthesia (SA)",
+            "Epidural",
+            "Combined spinal-epidural",
+            "Peripheral nerve block",
+            "GA with regional block",
+            "Monitored anaesthesia care (MAC)",
+            "Local anaesthesia with sedation"
+          ]
+        },
+        {
+          "key": "airway_management",
+          "label": "Airway Management",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Endotracheal tube",
+            "Supraglottic airway device",
+            "Face mask or nasal cannula",
+            "Anticipated difficult airway: video laryngoscope and difficult airway cart",
+            "Awake fibreoptic intubation",
+            "Not applicable"
+          ]
+        },
+        {
+          "key": "fitness",
+          "label": "Fitness for Anaesthesia",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Fit",
+            "Fit, with optimisation",
+            "Unfit, surgery to be deferred"
+          ]
+        },
+        {
+          "key": "risk_counselling",
+          "label": "Risk Counselling",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Anaesthesia technique, specific risks, possible ICU stay and blood transfusion explained, consent taken, and who was present"
+        },
+        {
+          "key": "preop_instructions",
+          "label": "Pre-operative Instructions (incl. NPO)",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Nil by mouth from (solids 6 h, clear fluids 2 h), medicines to take or withhold, blood to be reserved, consent"
+        },
+        {
+          "key": "follow_up",
+          "label": "Follow-up",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Review with reports, or on the day of surgery"
+        }
+      ]
+    }
+  ],
+  "roundSections": [
+    {
+      "title": "Progress",
+      "fields": [
+        {
+          "key": "subjective",
+          "label": "Subjective / Complaints Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Pain, nausea, vomiting, sore throat, headache, numbness since the last round"
+        },
+        {
+          "key": "general_condition",
+          "label": "General Condition",
+          "type": "select",
+          "span": 4,
+          "options": [
+            "Improving",
+            "Stable",
+            "Static",
+            "Deteriorating"
+          ]
+        },
+        {
+          "key": "febrile_status",
+          "label": "Febrile Status",
+          "type": "select",
+          "span": 4,
+          "formSpan": 3,
+          "options": [
+            "Afebrile",
+            "Febrile"
+          ]
+        },
+        {
+          "key": "pain_score",
+          "label": "Pain Score (VAS 0–10)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 5,
+          "placeholder": "As the patient rates it",
+          "min": 0,
+          "max": 10,
+          "integer": true
+        }
+      ]
+    },
+    {
+      "title": "Examination",
+      "fields": [
+        {
+          "key": "ponv",
+          "label": "Nausea / Vomiting (PONV)",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "Nausea only",
+            "Vomiting",
+            "Persistent vomiting despite antiemetics"
+          ]
+        },
+        {
+          "key": "block_status",
+          "label": "Regional Block / Epidural",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Not applicable",
+            "Block worn off, no deficit",
+            "Epidural catheter in situ, working",
+            "Epidural catheter removed",
+            "Residual numbness or weakness"
+          ]
+        },
+        {
+          "key": "complications",
+          "label": "Anaesthesia Complications",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Post-dural puncture headache, sore throat, dental injury, awareness, urinary retention",
+          "normalText": "No anaesthesia-related complications"
+        }
+      ]
+    },
+    {
+      "title": "Plan",
+      "fields": [
+        {
+          "key": "plan",
+          "label": "Plan for Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Analgesia, antiemetics, epidural removal, fluids, step down from HDU or ICU"
+        }
+      ]
+    }
+  ]
+}

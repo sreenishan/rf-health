@@ -1,0 +1,704 @@
+{
+  "$comment": "Draft clinical template: must be reviewed and approved by a qualified endocrinologist before production use.",
+  "key": "endocrinology",
+  "version": 1,
+  "department": "Endocrinology",
+  "title": "Endocrinology Consultation Note",
+  "sections": [
+    {
+      "title": "Presenting Complaint",
+      "fields": [
+        {
+          "key": "chief_complaint",
+          "label": "Chief Complaint",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Each complaint with its duration, in the patient's own words"
+        },
+        {
+          "key": "duration",
+          "label": "Duration",
+          "type": "text",
+          "span": 4,
+          "formSpan": 6,
+          "placeholder": "How long, as the patient gives it"
+        },
+        {
+          "key": "osmotic_symptoms",
+          "label": "Polyuria / Polydipsia",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Polyuria",
+            "Polydipsia",
+            "Both"
+          ]
+        },
+        {
+          "key": "weight_change",
+          "label": "Weight Change",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "No change",
+            "Weight loss",
+            "Weight gain"
+          ]
+        },
+        {
+          "key": "fatigue",
+          "label": "Fatigue",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Present"
+          ]
+        },
+        {
+          "key": "temperature_intolerance",
+          "label": "Heat / Cold Intolerance",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Absent",
+            "Heat intolerance",
+            "Cold intolerance"
+          ]
+        },
+        {
+          "key": "neck_swelling",
+          "label": "Neck Swelling",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Present, painless",
+            "Present, painful"
+          ]
+        },
+        {
+          "key": "menstrual_change",
+          "label": "Menstrual Change",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Not applicable",
+            "Regular cycles",
+            "Irregular or infrequent cycles",
+            "Heavy menstrual bleeding",
+            "Amenorrhoea",
+            "Postmenopausal"
+          ]
+        },
+        {
+          "key": "hypoglycaemia_episodes",
+          "label": "Hypoglycaemia Episodes",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "Occasional, self-treated",
+            "Frequent, self-treated",
+            "Severe, needed help from others",
+            "Unaware of hypoglycaemia"
+          ]
+        },
+        {
+          "key": "hopi",
+          "label": "History of Presenting Illness",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Onset and course, blood sugar or thyroid readings at home, recent illness or steroid use"
+        }
+      ]
+    },
+    {
+      "title": "History",
+      "fields": [
+        {
+          "key": "diabetes_type",
+          "label": "Diabetes Type",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "No diabetes",
+            "Prediabetes",
+            "Type 1",
+            "Type 2",
+            "Gestational",
+            "Secondary (pancreatic, drug-induced)",
+            "Monogenic (MODY) or other",
+            "Type not yet determined"
+          ]
+        },
+        {
+          "key": "diabetes_duration_years",
+          "label": "Duration of Diabetes (years)",
+          "type": "number",
+          "span": 6,
+          "formSpan": 12,
+          "min": 0,
+          "max": 90
+        },
+        {
+          "key": "diabetes_treatment",
+          "label": "Current Diabetes Treatment",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Not applicable",
+            "Diet and exercise only",
+            "Oral agents (OHA)",
+            "Insulin",
+            "Insulin and oral agents",
+            "Injectable non-insulin (GLP-1 RA) with or without others"
+          ]
+        },
+        {
+          "key": "diabetes_medications",
+          "label": "Diabetes Medicines and Doses",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Each OHA and insulin with dose and timing"
+        },
+        {
+          "key": "retinopathy",
+          "label": "Retinopathy",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Not screened",
+            "None",
+            "Non-proliferative",
+            "Proliferative",
+            "Maculopathy",
+            "Treated (laser or injection)"
+          ]
+        },
+        {
+          "key": "neuropathy",
+          "label": "Neuropathy",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Not assessed",
+            "None",
+            "Peripheral sensory",
+            "Autonomic",
+            "Peripheral and autonomic"
+          ]
+        },
+        {
+          "key": "nephropathy",
+          "label": "Nephropathy",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Not assessed",
+            "None",
+            "Albuminuria, normal eGFR",
+            "Reduced eGFR",
+            "On dialysis"
+          ]
+        },
+        {
+          "key": "macrovascular_disease",
+          "label": "Macrovascular Disease",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Coronary disease, stroke or TIA, peripheral arterial disease, foot ulcer or amputation"
+        },
+        {
+          "key": "thyroid_history",
+          "label": "Thyroid History",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "Hypothyroidism",
+            "Hyperthyroidism",
+            "Goitre or nodule",
+            "Thyroid surgery or radioiodine",
+            "Thyroid cancer"
+          ]
+        },
+        {
+          "key": "thyroid_medications",
+          "label": "Thyroid Medicines and Doses",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Levothyroxine, carbimazole, with doses"
+        },
+        {
+          "key": "past_history",
+          "label": "Past History",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Hypertension, dyslipidaemia, PCOS, adrenal or pituitary disease, pregnancy history"
+        },
+        {
+          "key": "family_history",
+          "label": "Family History",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Diabetes, thyroid disease, endocrine tumours in the family"
+        }
+      ]
+    },
+    {
+      "title": "Examination",
+      "fields": [
+        {
+          "key": "weight",
+          "label": "Weight (kg)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "placeholder": "As weighed today",
+          "min": 2,
+          "max": 300
+        },
+        {
+          "key": "bmi",
+          "label": "BMI (kg/m²)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 10,
+          "max": 80
+        },
+        {
+          "key": "waist_cm",
+          "label": "Waist Circumference (cm)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 40,
+          "max": 200,
+          "integer": true
+        },
+        {
+          "key": "bp_systolic",
+          "label": "BP Systolic (mmHg)",
+          "type": "number",
+          "span": 3,
+          "formSpan": 6,
+          "min": 50,
+          "max": 280,
+          "integer": true
+        },
+        {
+          "key": "bp_diastolic",
+          "label": "BP Diastolic (mmHg)",
+          "type": "number",
+          "span": 3,
+          "formSpan": 6,
+          "min": 20,
+          "max": 180,
+          "integer": true
+        },
+        {
+          "key": "acanthosis",
+          "label": "Acanthosis Nigricans",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Absent",
+            "Present"
+          ]
+        },
+        {
+          "key": "thyroid_size",
+          "label": "Thyroid Size (WHO Grade)",
+          "type": "select",
+          "span": 12,
+          "options": [
+            "Grade 0: not palpable or visible",
+            "Grade 1: palpable, not visible with neck normal",
+            "Grade 2: visible with neck in normal position"
+          ]
+        },
+        {
+          "key": "thyroid_nodules",
+          "label": "Thyroid Nodules",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "Solitary nodule",
+            "Multinodular",
+            "Diffuse enlargement"
+          ]
+        },
+        {
+          "key": "eye_signs",
+          "label": "Eye Signs",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "Lid retraction or lag",
+            "Proptosis",
+            "Restricted eye movements",
+            "More than one of these"
+          ]
+        },
+        {
+          "key": "thyroid_exam_notes",
+          "label": "Thyroid and Neck Findings",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Consistency, tenderness, bruit, lymph nodes, retrosternal extension",
+          "normalText": "Thyroid not enlarged, no nodule, no cervical lymph nodes"
+        },
+        {
+          "key": "monofilament",
+          "label": "Monofilament Sensation",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Not tested",
+            "Intact both feet",
+            "Reduced, right foot",
+            "Reduced, left foot",
+            "Reduced, both feet"
+          ]
+        },
+        {
+          "key": "foot_pulses",
+          "label": "Foot Pulses",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Not examined",
+            "Palpable both feet",
+            "Reduced or absent, right",
+            "Reduced or absent, left",
+            "Reduced or absent, both"
+          ]
+        },
+        {
+          "key": "foot_ulcer",
+          "label": "Foot Ulcer",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "Present, right foot",
+            "Present, left foot",
+            "Present, both feet",
+            "Healed ulcer or amputation"
+          ]
+        },
+        {
+          "key": "foot_exam_notes",
+          "label": "Other Foot Findings",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Callus, deformity, skin, nails, footwear",
+          "normalText": "Skin intact, no callus or deformity"
+        },
+        {
+          "key": "systemic_exam",
+          "label": "Systemic Examination",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Cushingoid features, hirsutism, other systems",
+          "normalText": "No Cushingoid features, other systems normal"
+        }
+      ]
+    },
+    {
+      "title": "Investigations",
+      "fields": [
+        {
+          "key": "hba1c",
+          "label": "HbA1c (%)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 3,
+          "max": 20
+        },
+        {
+          "key": "fbs",
+          "label": "Fasting Blood Sugar (mg/dL)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 20,
+          "max": 800,
+          "integer": true
+        },
+        {
+          "key": "ppbs",
+          "label": "Post-prandial Blood Sugar (mg/dL)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 12,
+          "min": 20,
+          "max": 1000,
+          "integer": true
+        },
+        {
+          "key": "tsh",
+          "label": "TSH (mIU/L)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 0,
+          "max": 500
+        },
+        {
+          "key": "free_t4",
+          "label": "Free T4 (ng/dL)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 0,
+          "max": 10
+        },
+        {
+          "key": "vitamin_d",
+          "label": "25-OH Vitamin D (ng/mL)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 12,
+          "min": 0,
+          "max": 200
+        },
+        {
+          "key": "lipid_profile",
+          "label": "Lipid Profile",
+          "type": "text",
+          "span": 8,
+          "formSpan": 12,
+          "placeholder": "Total cholesterol, LDL, HDL, triglycerides, as reported"
+        },
+        {
+          "key": "urine_acr",
+          "label": "Urine ACR (mg/g)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 0,
+          "max": 10000
+        },
+        {
+          "key": "investigations",
+          "label": "Other Investigations",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Creatinine and eGFR, thyroid antibodies, thyroid ultrasound, hormone levels, fundus report"
+        }
+      ]
+    },
+    {
+      "title": "Assessment & Plan",
+      "fields": [
+        {
+          "key": "provisional_diagnosis",
+          "label": "Provisional Diagnosis",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Working diagnosis with control status and complications, and what is to be ruled out"
+        },
+        {
+          "key": "glycaemic_target",
+          "label": "Glycaemic Target",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Not applicable",
+            "HbA1c below 6.5%",
+            "HbA1c below 7%",
+            "HbA1c below 7.5%",
+            "HbA1c below 8%",
+            "Individualised, see plan"
+          ]
+        },
+        {
+          "key": "diet_counselling",
+          "label": "Diet Counselling Given",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "No",
+            "Yes"
+          ]
+        },
+        {
+          "key": "plan",
+          "label": "Plan of Management",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Medication changes, investigations advised, screening for complications, lifestyle advice"
+        },
+        {
+          "key": "insulin_regimen",
+          "label": "Insulin Regimen",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Insulin type, dose and timing, titration advice, sick-day and hypoglycaemia advice"
+        },
+        {
+          "key": "follow_up",
+          "label": "Follow-up",
+          "type": "text",
+          "span": 12,
+          "placeholder": "When to review, and what for"
+        }
+      ]
+    }
+  ],
+  "roundSections": [
+    {
+      "title": "Progress",
+      "fields": [
+        {
+          "key": "subjective",
+          "label": "Subjective / Complaints Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Hypoglycaemia symptoms, thirst, oral intake, vomiting since the last round"
+        },
+        {
+          "key": "general_condition",
+          "label": "General Condition",
+          "type": "select",
+          "span": 4,
+          "options": [
+            "Improving",
+            "Stable",
+            "Static",
+            "Deteriorating"
+          ]
+        },
+        {
+          "key": "febrile_status",
+          "label": "Febrile Status",
+          "type": "select",
+          "span": 4,
+          "formSpan": 3,
+          "options": [
+            "Afebrile",
+            "Febrile"
+          ]
+        },
+        {
+          "key": "hypoglycaemia_since_last",
+          "label": "Hypoglycaemia Since Last Round",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "Mild, self-treated",
+            "Needed assistance or IV dextrose"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Examination",
+      "fields": [
+        {
+          "key": "cbg_lowest",
+          "label": "Lowest Capillary Glucose (mg/dL)",
+          "type": "number",
+          "span": 6,
+          "formSpan": 12,
+          "min": 20,
+          "max": 800,
+          "integer": true
+        },
+        {
+          "key": "cbg_highest",
+          "label": "Highest Capillary Glucose (mg/dL)",
+          "type": "number",
+          "span": 6,
+          "formSpan": 12,
+          "min": 20,
+          "max": 1000,
+          "integer": true
+        },
+        {
+          "key": "cbg_chart",
+          "label": "Capillary Glucose Chart",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Readings before meals and at bedtime"
+        },
+        {
+          "key": "ketones",
+          "label": "Ketones",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Not tested",
+            "Negative",
+            "Trace or small",
+            "Moderate",
+            "Large"
+          ]
+        },
+        {
+          "key": "hydration",
+          "label": "Hydration and Foot Check",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "normalText": "Well hydrated, feet intact"
+        }
+      ]
+    },
+    {
+      "title": "Plan",
+      "fields": [
+        {
+          "key": "insulin_today",
+          "label": "Insulin Today",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Doses given and changes for the next 24 hours"
+        },
+        {
+          "key": "plan",
+          "label": "Plan for Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Treatment changes, investigations, diabetes education, discharge planning"
+        }
+      ]
+    }
+  ]
+}

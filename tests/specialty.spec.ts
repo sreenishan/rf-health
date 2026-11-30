@@ -16,11 +16,11 @@ import { RUN, registerPatient } from "./support/journey";
 
 test.describe.configure({ mode: "serial" });
 
-const SPECIALTY = "Nephrology";
+const SPECIALTY = "Geriatric Medicine";
 const GENERIC_TEMPLATE = "General Consultation Note (any specialty)";
 const CONSULTANT = {
   name: "Dr. Anand Venugopal",
-  qualification: "MBBS, MD (General Medicine), DM (Nephrology)",
+  qualification: "MBBS, MD (General Medicine), DM (Geriatric Medicine)",
   regNo: "SMC/61318",
 };
 /** A seeded patient, only to look at the booking screen's specialty list. */
@@ -35,9 +35,9 @@ const PATIENT = {
 };
 
 const NOTE = {
-  complaint: "Puffiness of the face and swelling of both legs for two weeks, with frothy urine.",
-  diagnosis: "Nephrotic syndrome, to be confirmed on urine protein quantification.",
-  plan: "Urine routine, 24-hour urine protein and renal function tests. Salt restriction advised.",
+  complaint: "Forgetfulness for six months and two falls at home in the last month.",
+  diagnosis: "Mild cognitive impairment with recurrent falls, to be evaluated.",
+  plan: "MMSE, thyroid profile, vitamin B12 and CT brain. Medication review and a home safety assessment.",
 };
 
 /** Read off the patient's record, then used to find the visits in the queues. */

@@ -19,32 +19,64 @@ import { findNoteDiagnosis, findNoteField } from "../src/app/(app)/doctor/_lib/n
 import { SEED_SPECIALTIES, SEED_TEMPLATE } from "../src/lib/seed/specialties";
 
 /**
- * Four more specialty templates (owner request, 30 Nov 2026, migration 0036):
- * Cardiology, ENT, General Surgery and Dermatology, each a draft consultation
- * and ward-round template of its own, wired in as Ophthalmology was (0021):
- * registered and versioned, offered in Masters, Specialties, seeded (with a
- * consultant, a doctor login and a consultation tariff each) and added to an
- * existing database inactive by a data-only migration. Pure: no page, no
- * server, no database.
+ * The specialty templates of 30 Nov 2026 (owner requests), each a draft
+ * consultation and ward-round template of its own, wired in as Ophthalmology
+ * was (0021): registered and versioned, offered in Masters, Specialties,
+ * seeded (with consultants, their doctor logins and a consultation tariff
+ * each) and added to an existing database inactive by a data-only migration.
+ *
+ * - Migration 0036: Cardiology, ENT, General Surgery and Dermatology.
+ * - Migration 0037 (every clinical department its own template): Neurology,
+ *   Nephrology, Gastroenterology, Pulmonology, Endocrinology, Rheumatology,
+ *   Medical Oncology, Psychiatry, Urology, Dental, Anaesthesiology and
+ *   Physiotherapy; two demo consultants for each, and a second for each of
+ *   the four of 0036.
+ *
+ * Pure: no page, no server, no database.
  */
 
 const REPO = path.resolve(__dirname, "..");
 // Normalised: the Windows working copy may be CRLF.
 const read = (p: string) => fs.readFileSync(path.join(REPO, p), "utf8").replace(/\r\n/g, "\n");
 
-const NEW = [
+type New = { name: string; key: string; surgery: boolean; reviewer: string };
+
+/** Migration 0036's four. */
+const NEW_0036: New[] = [
   { name: "Cardiology", key: "cardiology", surgery: false, reviewer: "cardiologist" },
   { name: "ENT", key: "ent", surgery: true, reviewer: "otorhinolaryngologist" },
   { name: "General Surgery", key: "general-surgery", surgery: true, reviewer: "general surgeon" },
   { name: "Dermatology", key: "dermatology", surgery: false, reviewer: "dermatologist" },
-] as const;
+];
+/**
+ * Migration 0037's twelve. Urology and Dental (its oral and maxillofacial
+ * surgeon) operate in theatre, so they perform surgery (the surgery planning
+ * list); the others' procedures (endoscopy, dialysis access, chemotherapy,
+ * anaesthesia itself) are not planned as surgeries of their own.
+ */
+const NEW_0037: New[] = [
+  { name: "Neurology", key: "neurology", surgery: false, reviewer: "neurologist" },
+  { name: "Nephrology", key: "nephrology", surgery: false, reviewer: "nephrologist" },
+  { name: "Gastroenterology", key: "gastroenterology", surgery: false, reviewer: "gastroenterologist" },
+  { name: "Pulmonology", key: "pulmonology", surgery: false, reviewer: "pulmonologist" },
+  { name: "Endocrinology", key: "endocrinology", surgery: false, reviewer: "endocrinologist" },
+  { name: "Rheumatology", key: "rheumatology", surgery: false, reviewer: "rheumatologist" },
+  { name: "Medical Oncology", key: "medical-oncology", surgery: false, reviewer: "medical oncologist" },
+  { name: "Psychiatry", key: "psychiatry", surgery: false, reviewer: "psychiatrist" },
+  { name: "Urology", key: "urology", surgery: true, reviewer: "urologist" },
+  { name: "Dental", key: "dental", surgery: true, reviewer: "dental surgeon" },
+  { name: "Anaesthesiology", key: "anaesthesiology", surgery: false, reviewer: "anaesthesiologist" },
+  { name: "Physiotherapy", key: "physiotherapy", surgery: false, reviewer: "physiotherapist" },
+];
+/** All sixteen, in the order they were added. */
+const NEW = [...NEW_0036, ...NEW_0037];
 const EARLIER = ["General Medicine", "Orthopaedics", "Obstetrics & Gynaecology", "Paediatrics", "Ophthalmology"];
 
 const allFields = (t: ClinicalTemplate) => [...t.sections, ...(t.roundSections ?? [])].flatMap((s) => s.fields);
 
 /* ── The registry ────────────────────────────────────────────────────────── */
 
-test("the four are registered note templates at version 1, each hash recorded, offered after the earlier ones", () => {
+test("the sixteen are registered note templates at version 1, each hash recorded, offered after the earlier ones", () => {
   const keys = noteTemplateOptions().map((o) => o.key);
   expect(keys).toEqual([
     GENERIC_TEMPLATE_KEY,
@@ -53,13 +85,11 @@ test("the four are registered note templates at version 1, each hash recorded, o
     "obstetrics-gynaecology",
     "paediatrics",
     "ophthalmology",
-    "cardiology",
-    "ent",
-    "general-surgery",
-    "dermatology",
+    ...NEW.map((n) => n.key),
   ]);
   for (const n of NEW) {
     const t = getTemplate(n.key);
+    expect(t.key, n.key).toBe(n.key);
     expect(isNoteTemplateKey(n.key), n.key).toBe(true);
     expect(t.version, n.key).toBe(1);
     expect(TEMPLATE_VERSION_HASHES[n.key], n.key).toEqual({ 1: templateHash(t) });
@@ -72,6 +102,9 @@ test("the four are registered note templates at version 1, each hash recorded, o
     expect(firstVersionTemplate(n.key), n.key).toBe(t);
     expect(noteTemplateOf({ templateKey: n.key, templateVersionId: null }, new Map()), n.key).toBe(t);
   }
+  // Registered in src/lib/templates/index.ts in the same order, each from its own file.
+  const index = read("src/lib/templates/index.ts");
+  for (const n of NEW) expect(index, n.key).toContain(`from "./${n.key}.json";`);
 });
 
 test("each has the agreed sections, a ward-round form, and fields in the house vocabulary", () => {
@@ -80,7 +113,20 @@ test("each has the agreed sections, a ward-round form, and fields in the house v
     ent: ["Presenting Complaint", "Ear", "Nose & Paranasal Sinuses", "Throat & Neck", "Assessment & Plan"],
     "general-surgery": ["Presenting Complaint", "History", "General Examination", "Local / Abdominal Examination", "Lump / Ulcer Examination", "Investigations", "Assessment & Plan"],
     dermatology: ["Presenting Complaint", "History", "Lesion Examination", "Hair, Nails & Mucosa", "Special Tests", "Assessment & Plan"],
+    neurology: ["Presenting Complaint", "History", "Neurological Examination", "Investigations", "Assessment & Plan"],
+    nephrology: ["Presenting Complaint", "History", "Examination", "Investigations", "Dialysis", "Assessment & Plan"],
+    gastroenterology: ["Presenting Complaint", "History", "Examination", "Investigations", "Assessment & Plan"],
+    pulmonology: ["Presenting Complaint", "History", "Examination", "Investigations", "Assessment & Plan"],
+    endocrinology: ["Presenting Complaint", "History", "Examination", "Investigations", "Assessment & Plan"],
+    rheumatology: ["Presenting Complaint", "History", "Examination", "Investigations", "Assessment & Plan"],
+    "medical-oncology": ["Presenting Complaint", "Cancer History", "Current Status", "Examination", "Investigations", "Treatment Plan", "Assessment & Plan"],
+    psychiatry: ["Presenting Complaint", "History", "Mental Status Examination", "Risk Assessment", "Rating Scales", "Assessment & Plan"],
+    urology: ["Presenting Complaint", "History", "Examination", "Investigations", "Assessment & Plan"],
+    dental: ["Presenting Complaint", "History", "Extra-oral & Intra-oral Examination", "Teeth", "Investigations", "Assessment & Plan"],
+    anaesthesiology: ["Planned Procedure", "History", "Airway & Examination", "Investigations", "Assessment & Plan"],
+    physiotherapy: ["Presenting Complaint", "History", "Assessment", "Goals", "Assessment & Plan"],
   };
+  expect(Object.keys(SECTIONS)).toEqual(NEW.map((n) => n.key));
   for (const n of NEW) {
     const t = getTemplate(n.key);
     expect(t.sections.map((s) => s.title), n.key).toEqual(SECTIONS[n.key]);
@@ -149,6 +195,28 @@ test("the server's checks hold each template to its lists and ranges", () => {
     expect(missing, n.key).toEqual({ ok: false, error: "Enter Chief Complaint and Provisional Diagnosis before signing: they are required." });
     expect(sign(n.key, base), n.key).toEqual({ ok: true, values: base });
   }
+  // Every list and every range of the sixteen, in both forms: the first option and the
+  // range's ends are accepted; a value off the list, or past either end, is refused.
+  for (const n of NEW) {
+    const t = getTemplate(n.key);
+    for (const mode of ["consult", "round"] as const) {
+      const check = (v: Record<string, string>) => checkTemplateValues(t, mode, mode === "consult" ? { ...base, ...v } : v);
+      for (const f of templateSections(t, mode).flatMap((s) => s.fields)) {
+        const where = `${n.key} ${mode} › ${f.key}`;
+        if (f.type === "select") {
+          expect(check({ [f.key]: f.options![0] }).ok, where).toBe(true);
+          expect(check({ [f.key]: "Not on the list" }), where).toEqual({ ok: false, error: `Choose ${f.label} from its list.` });
+        }
+        if (f.type === "number") {
+          for (const ok of [f.min!, f.max!]) expect(check({ [f.key]: String(ok) }).ok, `${where} = ${ok}`).toBe(true);
+          const range = `${f.label} must be between ${f.min} and ${f.max}.`;
+          expect(check({ [f.key]: String(f.max! + 1) }), where).toEqual({ ok: false, error: range });
+          expect(check({ [f.key]: String(f.min! - 1) }), where).toEqual({ ok: false, error: range });
+          if (f.integer) expect(check({ [f.key]: String(f.min! + 0.5) }), where).toEqual({ ok: false, error: `${f.label} must be a whole number.` });
+        }
+      }
+    }
+  }
   // Cardiology: NYHA class from its list; EF a whole percentage within range; BP whole mmHg.
   expect(sign("cardiology", { ...base, dyspnoea_nyha: "NYHA II: slight limitation, breathless on ordinary activity", echo_ef: "35", bp_right_systolic: "148", bp_left_systolic: "132" }).ok).toBe(true);
   expect(sign("cardiology", { ...base, dyspnoea_nyha: "Class 5" })).toEqual({ ok: false, error: "Choose Dyspnoea (NYHA Class) from its list." });
@@ -163,6 +231,13 @@ test("the server's checks hold each template to its lists and ranges", () => {
   // Dermatology: body surface area 0 to 100 per cent; primary lesion from its list.
   expect(sign("dermatology", { ...base, primary_lesion: "Plaque", bsa_percent: "12.5" }).ok).toBe(true);
   expect(sign("dermatology", { ...base, bsa_percent: "120" })).toEqual({ ok: false, error: "Body Surface Area Involved (%) must be between 0 and 100." });
+  // A few of 0037's, as a clinician would fill them (the browser spec signs one note in each).
+  expect(sign("neurology", { ...base, gcs_eye: "4", gcs_verbal: "5", gcs_motor: "6", nihss: "6", mrs: "2" }).ok).toBe(true);
+  expect(sign("nephrology", { ...base, egfr: "38", ckd_stage: "G3b: 30–44", potassium: "5.2" }).ok).toBe(true);
+  expect(sign("psychiatry", { ...base, phq9: "18", gad7: "12", risk_self: "Medium" }).ok).toBe(true);
+  expect(sign("urology", { ...base, ipss: "22", pvr: "140", surgery_advised: "Yes" }).ok).toBe(true);
+  expect(sign("anaesthesiology", { ...base, asa_status: "ASA II: mild systemic disease", stop_bang: "3" }).ok).toBe(true);
+  expect(sign("physiotherapy", { ...base, pain_vas: "6", sessions_per_week: "3", gait: "Antalgic" }).ok).toBe(true);
 });
 
 test("ENT examines each ear side by side: every right_ field has its left_ twin, each half a row", () => {
@@ -182,7 +257,7 @@ test("ENT examines each ear side by side: every right_ field has its left_ twin,
 
 /* ── The seed ────────────────────────────────────────────────────────────── */
 
-test("the seed appends the four specialties after the earlier five, with their templates and surgery flags", () => {
+test("the seed appends the sixteen specialties after the earlier five, with their templates and surgery flags", () => {
   expect(SEED_SPECIALTIES.map((s) => s.name)).toEqual([...EARLIER, ...NEW.map((n) => n.name)]);
   for (const n of NEW) {
     const s = SEED_SPECIALTIES.find((x) => x.name === n.name)!;
@@ -192,54 +267,97 @@ test("the seed appends the four specialties after the earlier five, with their t
     expect(isNoteTemplateKey(s.templateKey), n.name).toBe(true);
   }
   const index = read("src/lib/seed/index.ts");
-  // Added inactive by 0036 (draft templates); the demo turns them on, with Ophthalmology.
-  expect(index).toContain('.where(inArray(s.specialty.name, ["Ophthalmology", "Cardiology", "ENT", "General Surgery", "Dermatology"]));');
-  expect(read("src/lib/seed/specialties.ts")).toContain("drizzle/0036_specialty_templates.sql (the last four)");
+  // Added inactive by 0021, 0036 and 0037 (draft templates); the demo turns on every one after the first four.
+  expect(index).toContain(".where(inArray(s.specialty.name, SEED_SPECIALTIES.slice(4).map((sp) => sp.name)));");
+  expect(SEED_SPECIALTIES.slice(4).map((s) => s.name)).toEqual(["Ophthalmology", ...NEW.map((n) => n.name)]);
+  const specialties = read("src/lib/seed/specialties.ts");
+  expect(specialties).toContain("drizzle/0036_specialty_templates.sql (the four after it)");
+  expect(specialties).toContain("drizzle/0037_all_specialties.sql (the last twelve)");
 });
 
-test("one demo consultant and one doctor login per new specialty, appended so every earlier id stays; a tariff each", () => {
+/** The seed's CONSULTANTS, read from its source as written. */
+function seededConsultants() {
   const index = read("src/lib/seed/index.ts");
   const block = index.slice(index.indexOf("export const CONSULTANTS"), index.indexOf("] as const;"));
-  const consultants = [...block.matchAll(/\{ name: "([^"]+)", qualification: "([^"]+)", regNo: "([^"]+)", department: "([^"]+)", photo: ([^ ]+) \}/g)].map((m) => ({
+  return [...block.matchAll(/\{ name: "([^"]+)", qualification: "([^"]+)", regNo: "([^"]+)", department: "([^"]+)", photo: ([^ ]+) \}/g)].map((m) => ({
     name: m[1],
     qualification: m[2],
     regNo: m[3],
     department: m[4],
     photo: m[5],
   }));
-  expect(consultants).toHaveLength(14);
+}
+
+test("demo consultants: one per 0036 specialty, then two per 0037 specialty and a second for each of 0036's, appended so every earlier id stays", () => {
+  const consultants = seededConsultants();
+  expect(consultants).toHaveLength(42);
   expect(consultants.slice(0, 10).map((c) => c.department)).toEqual([
     "General Medicine", "General Medicine", "Orthopaedics", "Orthopaedics", "Obstetrics & Gynaecology",
     "Obstetrics & Gynaecology", "Paediatrics", "Paediatrics", "Ophthalmology", "Ophthalmology",
   ]);
-  const added = consultants.slice(10);
-  expect(added.map((c) => c.department)).toEqual(NEW.map((n) => n.name));
-  for (const c of added) {
-    expect(c.name, c.department).toMatch(/^Dr\. [A-Z][a-z]+( [A-Z][a-z]+)+$/);
-    expect(c.qualification, c.name).toMatch(/^MBBS, /);
+  expect(consultants.slice(10, 14).map((c) => c.department)).toEqual(NEW_0036.map((n) => n.name));
+  expect(consultants.slice(14, 38).map((c) => c.department)).toEqual(NEW_0037.flatMap((n) => [n.name, n.name]));
+  expect(consultants.slice(38).map((c) => c.department)).toEqual(NEW_0036.map((n) => n.name));
+  // So every specialty of the sixteen has two (the first is the one its browser spec signs in as).
+  for (const n of NEW) expect(consultants.filter((c) => c.department === n.name), n.name).toHaveLength(2);
+  for (const c of consultants.slice(10)) {
     expect(c.photo, c.name).toBe("null");
+    if (c.department === "Physiotherapy") {
+      // A physiotherapist is not a registered medical practitioner: no "Dr.", a physiotherapy degree.
+      expect(c.name, c.department).toMatch(/^[A-Z][a-z]+( [A-Z][a-z]+)+$/);
+      expect(c.qualification, c.name).toMatch(/^BPT, MPT \(/);
+    } else if (c.department === "Dental") {
+      expect(c.name, c.department).toMatch(/^Dr\. [A-Z][a-z]+( [A-Z][a-z]+)+$/);
+      expect(c.qualification, c.name).toMatch(/^BDS, MDS \(/);
+    } else {
+      expect(c.name, c.department).toMatch(/^Dr\. [A-Z][a-z]+( [A-Z][a-z]+)+$/);
+      expect(c.qualification, c.name).toMatch(/^MBBS, /);
+    }
   }
-  expect(new Set(consultants.map((c) => c.name)).size).toBe(14);
-  // Registration numbers in the house form, none shared (the test-data consultants' too).
+  // Surgeons of the operating specialties hold a surgical degree.
+  for (const c of consultants.filter((x) => x.department === "Urology")) expect(c.qualification, c.name).toContain("MS (General Surgery)");
+  expect(consultants.filter((x) => x.department === "Dental").map((c) => c.qualification)).toContain("BDS, MDS (Oral & Maxillofacial Surgery)");
+  expect(new Set(consultants.map((c) => c.name)).size).toBe(42);
+  // Registration numbers: the medical council's house form for doctors, the State Dental Council's for
+  // dentists, the State Council for Occupational Therapy and Physiotherapy's for physiotherapists;
+  // none shared (the test-data consultants' too), and none in the SMC/7xxxx block test-data keeps for itself.
+  for (const c of consultants) {
+    const form = c.department === "Dental" ? /^MSDC\/A-\d{5}$/ : c.department === "Physiotherapy" ? /^MSCOTPT\/P-\d{5}$/ : /^SMC\/\d{5}$/;
+    expect(c.regNo, c.name).toMatch(form);
+    expect(c.regNo, c.name).not.toMatch(/^SMC\/7/);
+  }
   const testData = [...read("src/lib/seed/test-data.ts").matchAll(/regNo: "(SMC\/\d{5})"/g)].map((m) => m[1]);
   const regNos = [...consultants.map((c) => c.regNo), ...testData];
-  for (const r of regNos) expect(r).toMatch(/^SMC\/\d{5}$/);
   expect(new Set(regNos).size).toBe(regNos.length);
+});
 
-  // The doctor logins: the last four of MORE_LOGINS, each linked to its consultant.
+test("a doctor login for each new consultant, in their order, appended after the Heads' logins; usernames are first names", () => {
+  const index = read("src/lib/seed/index.ts");
+  const consultants = seededConsultants();
   const logins = index.slice(index.indexOf("export const MORE_LOGINS"), index.indexOf("/** Bed counts per ward"));
   const rows = [...logins.matchAll(/\{ name: [^,]+, role: "([a-z_]+)", username: "([a-z]+)"(?:, consultant: CONSULTANTS\[(\d+)\]\.name)? \}/g)];
-  const last = rows.slice(-4);
-  expect(last.map((m) => [m[1], m[3]])).toEqual([
-    ["doctor", "10"],
-    ["doctor", "11"],
-    ["doctor", "12"],
-    ["doctor", "13"],
-  ]);
-  expect(last.map((m) => m[2])).toEqual(["rajesh", "prashanth", "suresh", "ayesha"]);
-  expect(rows[rows.length - 5][2], "appended after the Heads' logins").toBe("rafiq");
+  const last = rows.slice(-32);
+  expect(rows[rows.length - 33][2], "appended after the Heads' logins").toBe("rafiq");
+  expect(last.map((m) => [m[1], m[3]])).toEqual(consultants.slice(10).map((_, i) => ["doctor", String(10 + i)]));
+  expect(last.slice(0, 4).map((m) => m[2])).toEqual(["rajesh", "prashanth", "suresh", "ayesha"]);
+  // usernameFor's rule: the first name after any title, lower case.
+  for (const [i, m] of last.entries()) {
+    const name = consultants[10 + i].name;
+    expect(m[2], name).toBe(name.replace(/^(Dr|Sr)\.\s+/, "").split(/\s+/)[0].toLowerCase());
+  }
+  // Unique across every seeded login, the ten first ones (their first names) included.
+  const ten = ["sujatha", "ramesh", "mary", "ravi", "kavitha", "arjun", "deepak", "meera", "priya", "admin"];
+  const usernames = [...ten, ...rows.map((m) => m[2])];
+  expect(new Set(usernames).size).toBe(usernames.length);
+  // Every consultant has exactly one doctor login: so the login page lists 42 demo doctors.
+  const linked = rows.filter((m) => m[3] !== undefined).map((m) => Number(m[3]));
+  expect([0, ...linked].sort((a, b) => a - b)).toEqual(consultants.map((_, i) => i));
+});
 
-  // "<Specialty> Consultation" (consultationServiceName in @/lib/billing): one tariff each, inserted by the seed.
+test("a consultation tariff for each of the sixteen, inserted by the seed", () => {
+  const index = read("src/lib/seed/index.ts");
+  // "<Specialty> Consultation" (consultationServiceName in @/lib/billing): one tariff each. Physiotherapy's is
+  // the charge for one session, under the same name, so a physiotherapy visit is charged like any other.
   const tariffs = [...index.matchAll(/\{ name: "([^"]+) Consultation", rate: (\d+) \}/g)].map((m) => ({ specialty: m[1], rate: Number(m[2]) }));
   expect(tariffs.map((t) => t.specialty)).toEqual(NEW.map((n) => n.name));
   for (const t of tariffs) expect(t.rate, t.specialty).toBeGreaterThan(0);
@@ -248,53 +366,62 @@ test("one demo consultant and one doctor login per new specialty, appended so ev
   for (const t of tariffs) expect(demoServices, t.specialty).not.toContain(`${t.specialty} Consultation`);
 });
 
-/* ── Migration 0036 ──────────────────────────────────────────────────────── */
+/* ── Migrations 0036 and 0037 ────────────────────────────────────────────── */
 
-const SQL = read("drizzle/0036_specialty_templates.sql");
 /** The SQL without its comments. */
 const code = (sql: string) => sql.replace(/--[^\n]*/g, "").trim();
 
-test("0036 only inserts the four specialties, inactive, as the seed has them, and leaves any on file alone", () => {
-  const body = code(SQL);
-  expect(body).not.toMatch(/\b(CREATE|ALTER|DROP|UPDATE|DELETE|TRUNCATE|GRANT|REVOKE|EXECUTE)\b/i);
-  expect(body, "no DO block").not.toContain("$$");
-  expect(body.match(/\bINSERT INTO\b/g)).toHaveLength(1);
-  expect(body).toMatch(/^INSERT INTO "specialty" \("name", "template_key", "performs_surgery", "active"\) VALUES\n/);
-  expect(body).toMatch(/\nON CONFLICT DO NOTHING;$/);
-  const rows = [...body.matchAll(/\('([^']+)', '([^']+)', (true|false), (true|false)\)/g)].map((m) => ({
-    name: m[1],
-    key: m[2],
-    surgery: m[3] === "true",
-    active: m[4] === "true",
-  }));
-  expect(rows).toEqual(NEW.map((n) => ({ name: n.name, key: n.key, surgery: n.surgery, active: false })));
-  // The same rows as the seed (keep in step).
-  for (const r of rows) {
-    const s = SEED_SPECIALTIES.find((x) => x.name === r.name);
-    expect(s?.templateKey, r.name).toBe(r.key);
-    expect(s?.performsSurgery, r.name).toBe(r.surgery);
-  }
-});
+const MIGRATIONS = [
+  { tag: "0036_specialty_templates", idx: 36, prev: "0035_ai_assistants", rows: NEW_0036 },
+  { tag: "0037_all_specialties", idx: 37, prev: "0036_specialty_templates", rows: NEW_0037 },
+];
 
-test("0036 is in the journal after 0035 with a snapshot copied from 0035 (data only); its rollback only retires the rows", () => {
-  const journal = JSON.parse(read("drizzle/meta/_journal.json")) as { entries: { idx: number; when: number; tag: string; breakpoints: boolean }[] };
-  const at = journal.entries.findIndex((e) => e.tag === "0036_specialty_templates");
-  expect(at).toBe(journal.entries.findIndex((e) => e.tag === "0035_ai_assistants") + 1);
-  const entry = journal.entries[at];
-  expect(entry.idx).toBe(36);
-  expect(entry.breakpoints).toBe(true);
-  expect(entry.when, "dated after 0035, so the migrator does not skip it").toBeGreaterThan(journal.entries[at - 1].when);
-  type Snap = { id: string; prevId: string; tables: unknown };
-  const prev = JSON.parse(read("drizzle/meta/0035_snapshot.json")) as Snap;
-  const snap = JSON.parse(read("drizzle/meta/0036_snapshot.json")) as Snap;
-  expect(snap.prevId).toBe(prev.id);
-  expect(snap.tables, "schema.ts unchanged").toEqual(prev.tables);
+for (const m of MIGRATIONS) {
+  const n = m.tag.slice(0, 4);
 
-  const down = read("drizzle/rollback/0036_specialty_templates.down.sql");
-  const body = code(down);
-  expect(body).not.toMatch(/\b(CREATE|ALTER|DROP|DELETE|INSERT|TRUNCATE|GRANT|REVOKE)\b/i);
-  expect(body.match(/\bUPDATE\b/g)).toHaveLength(1);
-  expect(body).toMatch(/^UPDATE "specialty" SET "active" = false\nWHERE \("name", "template_key"\) IN \(/);
-  for (const n of NEW) expect(body, n.name).toContain(`('${n.name}', '${n.key}')`);
-  expect(down).toContain("DATA LOSS: none.");
-});
+  test(`${n} only inserts its specialties, inactive, as the seed has them, and leaves any on file alone`, () => {
+    const body = code(read(`drizzle/${m.tag}.sql`));
+    expect(body).not.toMatch(/\b(CREATE|ALTER|DROP|UPDATE|DELETE|TRUNCATE|GRANT|REVOKE|EXECUTE)\b/i);
+    expect(body, "no DO block").not.toContain("$$");
+    expect(body.match(/\bINSERT INTO\b/g)).toHaveLength(1);
+    expect(body).toMatch(/^INSERT INTO "specialty" \("name", "template_key", "performs_surgery", "active"\) VALUES\n/);
+    expect(body).toMatch(/\nON CONFLICT DO NOTHING;$/);
+    const rows = [...body.matchAll(/\('([^']+)', '([^']+)', (true|false), (true|false)\)/g)].map((r) => ({
+      name: r[1],
+      key: r[2],
+      surgery: r[3] === "true",
+      active: r[4] === "true",
+    }));
+    expect(rows).toEqual(m.rows.map((r) => ({ name: r.name, key: r.key, surgery: r.surgery, active: false })));
+    // The same rows as the seed (keep in step).
+    for (const r of rows) {
+      const s = SEED_SPECIALTIES.find((x) => x.name === r.name);
+      expect(s?.templateKey, r.name).toBe(r.key);
+      expect(s?.performsSurgery, r.name).toBe(r.surgery);
+    }
+  });
+
+  test(`${n} is in the journal after ${m.prev.slice(0, 4)} with a snapshot copied from it (data only); its rollback only retires the rows`, () => {
+    const journal = JSON.parse(read("drizzle/meta/_journal.json")) as { entries: { idx: number; when: number; tag: string; breakpoints: boolean }[] };
+    const at = journal.entries.findIndex((e) => e.tag === m.tag);
+    expect(at).toBe(journal.entries.findIndex((e) => e.tag === m.prev) + 1);
+    const entry = journal.entries[at];
+    expect(entry.idx).toBe(m.idx);
+    expect(entry.breakpoints).toBe(true);
+    expect(entry.when, `dated after ${m.prev}, so the migrator does not skip it`).toBeGreaterThan(journal.entries[at - 1].when);
+    type Snap = { id: string; prevId: string; tables: unknown };
+    const prev = JSON.parse(read(`drizzle/meta/${m.prev.slice(0, 4)}_snapshot.json`)) as Snap;
+    const snap = JSON.parse(read(`drizzle/meta/${n}_snapshot.json`)) as Snap;
+    expect(snap.prevId).toBe(prev.id);
+    expect(snap.tables, "schema.ts unchanged").toEqual(prev.tables);
+
+    const down = read(`drizzle/rollback/${m.tag}.down.sql`);
+    const body = code(down);
+    expect(body).not.toMatch(/\b(CREATE|ALTER|DROP|DELETE|INSERT|TRUNCATE|GRANT|REVOKE)\b/i);
+    expect(body.match(/\bUPDATE\b/g)).toHaveLength(1);
+    expect(body).toMatch(/^UPDATE "specialty" SET "active" = false\nWHERE \("name", "template_key"\) IN \(/);
+    const retired = [...body.matchAll(/\('([^']+)', '([^']+)'\)/g)].map((r) => `${r[1]}|${r[2]}`);
+    expect(retired).toEqual(m.rows.map((r) => `${r.name}|${r.key}`));
+    expect(down).toContain("DATA LOSS: none.");
+  });
+}

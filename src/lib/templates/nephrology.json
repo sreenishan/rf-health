@@ -1,0 +1,777 @@
+{
+  "$comment": "Draft clinical template: must be reviewed and approved by a qualified nephrologist before production use.",
+  "key": "nephrology",
+  "version": 1,
+  "department": "Nephrology",
+  "title": "Nephrology Consultation Note",
+  "sections": [
+    {
+      "title": "Presenting Complaint",
+      "fields": [
+        {
+          "key": "chief_complaint",
+          "label": "Chief Complaint",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Each complaint with its duration, in the patient's own words"
+        },
+        {
+          "key": "duration",
+          "label": "Duration",
+          "type": "text",
+          "span": 4,
+          "formSpan": 6,
+          "placeholder": "How long, as the patient gives it"
+        },
+        {
+          "key": "oedema",
+          "label": "Oedema",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Facial puffiness",
+            "Pedal",
+            "Facial and pedal",
+            "Generalised (anasarca)"
+          ]
+        },
+        {
+          "key": "urine_output",
+          "label": "Urine Output",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Normal",
+            "Reduced (oliguria)",
+            "Very little or none (anuria)",
+            "Increased (polyuria)",
+            "Nocturia"
+          ]
+        },
+        {
+          "key": "frothy_urine",
+          "label": "Frothy Urine",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Present"
+          ]
+        },
+        {
+          "key": "haematuria",
+          "label": "Haematuria",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Microscopic, on report",
+            "Visible",
+            "Visible, with clots"
+          ]
+        },
+        {
+          "key": "dysuria",
+          "label": "Dysuria",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Present"
+          ]
+        },
+        {
+          "key": "flank_pain",
+          "label": "Flank Pain",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Right",
+            "Left",
+            "Both sides"
+          ]
+        },
+        {
+          "key": "uraemic_symptoms",
+          "label": "Uraemic Symptoms",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Nausea, vomiting, itching, hiccups, drowsiness, breathlessness"
+        },
+        {
+          "key": "hopi",
+          "label": "History of Presenting Illness",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Onset, progression, fever, sore throat or skin infection, rash, joint pain, recent illness"
+        }
+      ]
+    },
+    {
+      "title": "History",
+      "fields": [
+        {
+          "key": "diabetes",
+          "label": "Diabetes Mellitus",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Present, controlled",
+            "Present, uncontrolled"
+          ]
+        },
+        {
+          "key": "hypertension",
+          "label": "Hypertension",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Present, controlled",
+            "Present, uncontrolled"
+          ]
+        },
+        {
+          "key": "nephrotoxins",
+          "label": "NSAID / Nephrotoxin Exposure",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "NSAIDs (painkillers)",
+            "Aminoglycosides",
+            "Recent contrast",
+            "Native or herbal medicines",
+            "More than one of these"
+          ]
+        },
+        {
+          "key": "prior_dialysis",
+          "label": "Prior Dialysis",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Never",
+            "Haemodialysis in the past",
+            "Peritoneal dialysis in the past",
+            "On maintenance dialysis"
+          ]
+        },
+        {
+          "key": "kidney_graft",
+          "label": "Kidney Transplant",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "Live-donor transplant",
+            "Deceased-donor transplant",
+            "Failed graft"
+          ]
+        },
+        {
+          "key": "graft_details",
+          "label": "Transplant Details",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Year, donor, immunosuppression, last creatinine"
+        },
+        {
+          "key": "past_history",
+          "label": "Past History",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Stones, recurrent urinary infections, prostate, heart disease, hepatitis B or C, HIV"
+        },
+        {
+          "key": "current_medications",
+          "label": "Current Medications",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Antihypertensives, diuretics, insulin, erythropoietin, iron, phosphate binders, with doses"
+        },
+        {
+          "key": "family_history",
+          "label": "Family History",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Kidney disease, polycystic kidneys, dialysis in the family"
+        }
+      ]
+    },
+    {
+      "title": "Examination",
+      "fields": [
+        {
+          "key": "bp_systolic",
+          "label": "BP Systolic (mmHg)",
+          "type": "number",
+          "span": 3,
+          "formSpan": 6,
+          "min": 50,
+          "max": 280,
+          "integer": true
+        },
+        {
+          "key": "bp_diastolic",
+          "label": "BP Diastolic (mmHg)",
+          "type": "number",
+          "span": 3,
+          "formSpan": 6,
+          "min": 20,
+          "max": 180,
+          "integer": true
+        },
+        {
+          "key": "pulse_rate",
+          "label": "Pulse Rate (/min)",
+          "type": "number",
+          "span": 3,
+          "formSpan": 6,
+          "min": 20,
+          "max": 250,
+          "integer": true
+        },
+        {
+          "key": "weight",
+          "label": "Weight (kg)",
+          "type": "number",
+          "span": 3,
+          "formSpan": 6,
+          "min": 2,
+          "max": 250
+        },
+        {
+          "key": "oedema_grade",
+          "label": "Oedema Grade",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Absent",
+            "Grade 1: ankle",
+            "Grade 2: up to mid-shin",
+            "Grade 3: up to knee",
+            "Grade 4: above knee or generalised"
+          ]
+        },
+        {
+          "key": "pallor",
+          "label": "Pallor",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Absent",
+            "Mild",
+            "Moderate",
+            "Severe"
+          ]
+        },
+        {
+          "key": "volume_status",
+          "label": "Volume Status",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Euvolaemic",
+            "Hypovolaemic (dehydrated)",
+            "Hypervolaemic (fluid overload)"
+          ]
+        },
+        {
+          "key": "jvp",
+          "label": "JVP",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Not raised",
+            "Raised",
+            "Not visualised"
+          ]
+        },
+        {
+          "key": "chest_auscultation",
+          "label": "Chest Auscultation",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Basal crepitations, effusion",
+          "normalText": "Bilateral air entry equal, no crepitations"
+        },
+        {
+          "key": "cvs",
+          "label": "Cardiovascular (CVS)",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Heart sounds, pericardial rub",
+          "normalText": "S1 S2 heard, no murmur, no pericardial rub"
+        },
+        {
+          "key": "pa",
+          "label": "Per Abdomen (P/A)",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Ballotable kidneys, bladder, ascites, renal bruit",
+          "normalText": "Soft, non-tender, kidneys not ballotable, no ascites"
+        },
+        {
+          "key": "av_fistula_site",
+          "label": "AV Fistula / Graft Site",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "Right forearm",
+            "Right upper arm",
+            "Left forearm",
+            "Left upper arm",
+            "Other site"
+          ]
+        },
+        {
+          "key": "av_fistula_thrill",
+          "label": "AV Fistula Thrill and Bruit",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Good thrill and bruit",
+            "Weak thrill",
+            "No thrill",
+            "Still maturing"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Investigations",
+      "fields": [
+        {
+          "key": "creatinine",
+          "label": "Serum Creatinine (mg/dL)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 0.1,
+          "max": 30
+        },
+        {
+          "key": "egfr",
+          "label": "eGFR (mL/min/1.73 m²)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 0,
+          "max": 200
+        },
+        {
+          "key": "ckd_stage",
+          "label": "CKD Stage (KDIGO)",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "G1: 90 or more",
+            "G2: 60–89",
+            "G3a: 45–59",
+            "G3b: 30–44",
+            "G4: 15–29",
+            "G5: under 15"
+          ]
+        },
+        {
+          "key": "urea",
+          "label": "Blood Urea (mg/dL)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 5,
+          "max": 500
+        },
+        {
+          "key": "potassium",
+          "label": "Serum Potassium (mmol/L)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 1.5,
+          "max": 10
+        },
+        {
+          "key": "sodium",
+          "label": "Serum Sodium (mmol/L)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 100,
+          "max": 180
+        },
+        {
+          "key": "haemoglobin",
+          "label": "Haemoglobin (g/dL)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 2,
+          "max": 20
+        },
+        {
+          "key": "urine_protein",
+          "label": "Urine Protein (Dipstick)",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Nil",
+            "Trace",
+            "1+",
+            "2+",
+            "3+",
+            "4+"
+          ]
+        },
+        {
+          "key": "urine_acr",
+          "label": "Urine ACR (mg/g)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 0,
+          "max": 10000
+        },
+        {
+          "key": "albuminuria_category",
+          "label": "Albuminuria Category (KDIGO)",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "A1: ACR under 30 mg/g",
+            "A2: ACR 30–300 mg/g",
+            "A3: ACR over 300 mg/g"
+          ]
+        },
+        {
+          "key": "urine_microscopy",
+          "label": "Urine Microscopy",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "RBCs, dysmorphic RBCs, casts, pus cells"
+        },
+        {
+          "key": "right_kidney_length",
+          "label": "Kidney Length on USG, Right (cm)",
+          "type": "number",
+          "span": 6,
+          "formSpan": 12,
+          "min": 2,
+          "max": 20
+        },
+        {
+          "key": "left_kidney_length",
+          "label": "Kidney Length on USG, Left (cm)",
+          "type": "number",
+          "span": 6,
+          "formSpan": 12,
+          "min": 2,
+          "max": 20
+        },
+        {
+          "key": "usg_findings",
+          "label": "Ultrasound Findings",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Echogenicity, corticomedullary differentiation, hydronephrosis, cysts, stones"
+        },
+        {
+          "key": "investigations",
+          "label": "Other Investigations",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Calcium, phosphate, PTH, bicarbonate, uric acid, viral markers, complement, kidney biopsy"
+        }
+      ]
+    },
+    {
+      "title": "Dialysis",
+      "fields": [
+        {
+          "key": "dialysis_modality",
+          "label": "Dialysis Modality",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Not on dialysis",
+            "Haemodialysis",
+            "CAPD",
+            "Automated peritoneal dialysis",
+            "SLED",
+            "CRRT"
+          ]
+        },
+        {
+          "key": "dialysis_access",
+          "label": "Dialysis Access",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "AV fistula",
+            "AV graft",
+            "Tunnelled catheter",
+            "Temporary (non-tunnelled) catheter",
+            "Peritoneal dialysis catheter"
+          ]
+        },
+        {
+          "key": "dialysis_frequency",
+          "label": "Dialysis Sessions per Week",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 1,
+          "max": 7,
+          "integer": true
+        },
+        {
+          "key": "dry_weight",
+          "label": "Dry Weight (kg)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 2,
+          "max": 250
+        },
+        {
+          "key": "dialysis_notes",
+          "label": "Dialysis Adequacy and Problems",
+          "type": "text",
+          "span": 4,
+          "formSpan": 12,
+          "placeholder": "Kt/V or URR, intradialytic hypotension, access problems"
+        }
+      ]
+    },
+    {
+      "title": "Assessment & Plan",
+      "fields": [
+        {
+          "key": "provisional_diagnosis",
+          "label": "Provisional Diagnosis",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Working diagnosis, cause of kidney disease, and what is to be ruled out"
+        },
+        {
+          "key": "kidney_disease_type",
+          "label": "Kidney Disease Category",
+          "type": "select",
+          "span": 12,
+          "options": [
+            "Acute kidney injury",
+            "Chronic kidney disease",
+            "AKI on CKD",
+            "Glomerular disease",
+            "Kidney transplant recipient",
+            "Other"
+          ]
+        },
+        {
+          "key": "plan",
+          "label": "Plan of Management",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Medication and dose adjustment, fluid and salt restriction, dialysis decision, access creation, investigations, diet"
+        },
+        {
+          "key": "follow_up",
+          "label": "Follow-up",
+          "type": "text",
+          "span": 12,
+          "placeholder": "When to review, and what for"
+        }
+      ]
+    }
+  ],
+  "roundSections": [
+    {
+      "title": "Progress",
+      "fields": [
+        {
+          "key": "subjective",
+          "label": "Subjective / Complaints Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Urine output, breathlessness, swelling, nausea, itching since the last round"
+        },
+        {
+          "key": "general_condition",
+          "label": "General Condition",
+          "type": "select",
+          "span": 4,
+          "options": [
+            "Improving",
+            "Stable",
+            "Static",
+            "Deteriorating"
+          ]
+        },
+        {
+          "key": "febrile_status",
+          "label": "Febrile Status",
+          "type": "select",
+          "span": 4,
+          "formSpan": 3,
+          "options": [
+            "Afebrile",
+            "Febrile"
+          ]
+        },
+        {
+          "key": "urine_output_24h",
+          "label": "Urine Output, Last 24 h (mL)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 0,
+          "max": 10000,
+          "integer": true
+        },
+        {
+          "key": "creatinine",
+          "label": "Serum Creatinine (mg/dL)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 0.1,
+          "max": 30
+        },
+        {
+          "key": "potassium",
+          "label": "Serum Potassium (mmol/L)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 1.5,
+          "max": 10
+        }
+      ]
+    },
+    {
+      "title": "Examination",
+      "fields": [
+        {
+          "key": "bp_systolic",
+          "label": "BP Systolic (mmHg)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 50,
+          "max": 280,
+          "integer": true
+        },
+        {
+          "key": "bp_diastolic",
+          "label": "BP Diastolic (mmHg)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 20,
+          "max": 180,
+          "integer": true
+        },
+        {
+          "key": "weight",
+          "label": "Weight (kg)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 2,
+          "max": 250
+        },
+        {
+          "key": "oedema_grade",
+          "label": "Oedema Grade",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Absent",
+            "Grade 1: ankle",
+            "Grade 2: up to mid-shin",
+            "Grade 3: up to knee",
+            "Grade 4: above knee or generalised"
+          ]
+        },
+        {
+          "key": "volume_status",
+          "label": "Volume Status",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Euvolaemic",
+            "Hypovolaemic (dehydrated)",
+            "Hypervolaemic (fluid overload)"
+          ]
+        },
+        {
+          "key": "chest_auscultation",
+          "label": "Chest Auscultation",
+          "type": "text",
+          "span": 12,
+          "normalText": "Bilateral air entry equal, no crepitations"
+        }
+      ]
+    },
+    {
+      "title": "Plan",
+      "fields": [
+        {
+          "key": "dialysis_today",
+          "label": "Dialysis Today",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Not planned",
+            "Haemodialysis",
+            "Peritoneal dialysis",
+            "SLED",
+            "CRRT"
+          ]
+        },
+        {
+          "key": "plan",
+          "label": "Plan for Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Fluid balance, diuretics, electrolyte correction, dialysis, access care, discharge planning"
+        }
+      ]
+    }
+  ]
+}
