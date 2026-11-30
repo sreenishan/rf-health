@@ -43,6 +43,8 @@ import {
   RecoveryBar,
 } from "../../_lib/ui";
 import { canAccess, requirePageAccess } from "@/lib/auth";
+import { aiOffered } from "@/lib/ai/server";
+import { AiClaimChecker } from "@/components/ai-assist";
 import { parseId } from "@/lib/ids";
 import { PROMPT_PLACEHOLDER } from "@/lib/placeholder";
 
@@ -139,6 +141,8 @@ export default async function ClaimRecordPage({
   const nextClaimNo = claimNo(encounterId, new Date());
   const isClosed = !!cl && (cl.status === "settled" || cl.status === "rejected");
   const recovered = rec.claimed > 0 ? Math.round((rec.settled / rec.claimed) * 100) : 0;
+  // AI claim pack check before submission: the rules' checklist and an AI review (read only).
+  const aiClaim = !cl && (await aiOffered(user.role, "claim_check"));
 
   return (
     <>
@@ -334,6 +338,8 @@ export default async function ClaimRecordPage({
               )}
             </Panel>
           )}
+
+          {aiClaim && <AiClaimChecker encounterId={encounterId} />}
 
           {/* ── Where the claimed amount comes from ────────────────────────── */}
           <Panel

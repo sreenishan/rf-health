@@ -2799,3 +2799,62 @@ export const bedCensusSnapshot = pgTable(
 export type JobRun = typeof jobRun.$inferSelect;
 export type JobAlert = typeof jobAlert.$inferSelect;
 export type BedCensusSnapshot = typeof bedCensusSnapshot.$inferSelect;
+
+/* ── AI assistants (0035_ai_assistants) ──────────────────────────────────────
+ * CHECKs and indexes in drizzle/0035_ai_assistants.sql. Until 0035 is applied
+ * to a database every assistant stays off: a missing table (SQLSTATE 42P01)
+ * reads as "no consent" and "cannot audit", so nothing is sent to any model.
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * The administrator's AI settings: one row (id 1, CHECKed). Online AI (the
+ * anthropic provider) runs only while `allowOnlinePatientData` is true: the
+ * administrator's explicit consent that de-identified patient data may leave
+ * the hospital. No row, or no table, reads as false (@/lib/ai/server). Changed
+ * only by saveAiSettings, with a security event in the same transaction.
+ */
+export const aiSetting = pgTable("ai_setting", {
+  id: integer("id").primaryKey(),
+  allowOnlinePatientData: boolean("allow_online_patient_data").notNull().default(false),
+  updatedBy: integer("updated_by").references(() => appUser.id),
+  updatedAt: ts("updated_at"),
+});
+
+/**
+ * Every AI request, for audit: who asked, which assistant, which provider and
+ * model, for which patient and encounter (internal ids only), a SHA-256 of
+ * the de-identified prompt (never the prompt), how many identifiers were
+ * removed, the de-identified answer, how long it took, and what the clinician
+ * did with it (accepted into the form, or rejected). Inserted once per
+ * request; only the outcome is set later, once, by the login that asked.
+ * CHECKs in SQL.
+ */
+export const aiSuggestion = pgTable("ai_suggestion", {
+  id: serial("id").primaryKey(),
+  feature: text("feature", {
+    enum: ["discharge_summary", "icd_coding", "note_tidy", "triage", "interactions", "lab_explainer", "claim_check"],
+  }).notNull(),
+  provider: text("provider", { enum: ["local", "anthropic"] }).notNull(),
+  model: text("model").notNull(),
+  requestedBy: integer("requested_by")
+    .notNull()
+    .references(() => appUser.id),
+  requestedAt: ts("requested_at").notNull(),
+  patientId: integer("patient_id").references(() => patient.id),
+  encounterId: integer("encounter_id").references(() => encounter.id),
+  inputHash: text("input_hash").notNull(),
+  inputChars: integer("input_chars").notNull(),
+  redactions: integer("redactions").notNull(),
+  /** ok | failed */
+  status: text("status", { enum: ["ok", "failed"] }).notNull(),
+  /** On a failed request: timeout | network | http | refused | empty | bad_response | leak. */
+  error: text("error"),
+  output: text("output"),
+  durationMs: integer("duration_ms").notNull(),
+  /** accepted | rejected; null until the clinician acts. */
+  outcome: text("outcome", { enum: ["accepted", "rejected"] }),
+  outcomeAt: ts("outcome_at"),
+});
+
+export type AiSetting = typeof aiSetting.$inferSelect;
+export type AiSuggestion = typeof aiSuggestion.$inferSelect;

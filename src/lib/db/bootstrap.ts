@@ -51,6 +51,13 @@ export const WIPE_ORDER = [
   s.jobAlert,
   s.jobRun,
   s.bedCensusSnapshot,
+  // AI assistants (0035): a suggestion points at the login that asked, its
+  // patient and encounter; the one settings row at the login that last saved
+  // it. Nothing points at either, so they go before patient, encounter and
+  // app_user. Reset Demo clears the online-AI consent with them (no row reads
+  // as "not allowed").
+  s.aiSuggestion,
+  s.aiSetting,
   // Corrections, audit and sessions reference almost everything; they go first.
   s.signInFailure,
   s.session,

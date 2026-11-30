@@ -53,6 +53,7 @@ export const SECURITY_ACTIONS = {
   "password.changed": { label: "Password changed", category: "passwords", tone: "info" },
   "password.change_refused": { label: "Password change refused", category: "passwords", tone: "critical" },
   "security.demo_mode": { label: "Demo mode changed", category: "settings", tone: "warn" },
+  "security.ai_settings": { label: "AI settings changed", category: "settings", tone: "warn" },
   "demo.reset": { label: "Demo data reset", category: "settings", tone: "critical" },
   "master.created": { label: "Master record added", category: "masters", tone: "info" },
   "master.updated": { label: "Master record changed", category: "masters", tone: "info" },
@@ -290,6 +291,8 @@ export const PUBLIC_DEMO_LOCKED_ACTIONS = {
   saveHospitalProfile: "a change to the hospital profile",
   clearSignInLock: "clearing a sign-in lock",
   resetDemo: "Reset Demo (the public demo resets nightly)",
+  // AI assistants lane: a visitor must not switch on sending patient data to an online model.
+  saveAiSettings: "a change to the AI settings",
 } as const;
 
 export type PublicDemoLockedAction = keyof typeof PUBLIC_DEMO_LOCKED_ACTIONS;

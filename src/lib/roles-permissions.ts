@@ -305,6 +305,20 @@ export const ACTION_GROUPS: readonly { title: string; actions: readonly ActionNa
     ],
   },
   { title: "Payroll", actions: [...MODULE_GATED_ACTIONS] },
+  {
+    title: "AI assistants (drafts only)",
+    actions: [
+      "aiDraftDischargeSummary",
+      "aiSuggestIcdCodes",
+      "aiTidyNote",
+      "aiSuggestTriage",
+      "aiExplainInteractions",
+      "aiExplainLabReport",
+      "aiReviewClaimPack",
+      "recordAiOutcome",
+      "saveAiSettings",
+    ],
+  },
 ];
 
 /** Words written in capitals in an action's name on screen. */
@@ -320,6 +334,15 @@ const ACTION_LABEL_OVERRIDES: Partial<Record<ActionName, string>> = {
   resetDemo: "Reset the demo data",
   saveDepartmentHeads: "Name a department's head and deputy",
   postAllCharges: "Post all charges",
+  aiDraftDischargeSummary: "Ask AI for a discharge summary draft",
+  aiSuggestIcdCodes: "Ask AI for ICD-10 code suggestions",
+  aiTidyNote: "Ask AI to tidy a clinical note",
+  aiSuggestTriage: "Ask AI for a triage suggestion",
+  aiExplainInteractions: "Ask AI to explain allergy warnings",
+  aiExplainLabReport: "Ask AI to explain a lab report for the patient",
+  aiReviewClaimPack: "Ask AI to review a claim pack",
+  recordAiOutcome: "Accept or reject an AI suggestion",
+  saveAiSettings: "Allow or stop online AI with patient data",
 };
 
 /**

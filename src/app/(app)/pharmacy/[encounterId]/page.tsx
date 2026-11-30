@@ -1,3 +1,5 @@
+import { aiOffered } from "@/lib/ai/server";
+import { AiInteractionExplainer } from "@/components/ai-assist";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CheckCircle2, PackageX } from "lucide-react";
@@ -109,6 +111,8 @@ export default async function DispensePage({
   // administrator, D-09) reads the prescription and what went out.
   const issues = canAct(user.role, "dispenseLine");
   const maps = canAct(user.role, "mapPrescriptionDrug");
+  // AI explainer of the allergy warnings the rules found (drafts only; read, never saved).
+  const aiExplain = sheet.lines.length > 0 && (await aiOffered(user.role, "interactions"));
 
   // Allergies (OD-5, OD-5c): each line's matches now, the reasons given to
   // override them, and the warning a refused mapping brought back (ids only).
@@ -429,6 +433,8 @@ export default async function DispensePage({
               <RailRow label="Issues recorded" value={sheet.issues.length} />
             </RailList>
           </Panel>
+
+          {aiExplain && <AiInteractionExplainer encounterId={encounterId} />}
 
           {/* ── Where the money goes ───────────────────────────────────────── */}
           <Panel title="Charge & Payer" bodyClassName="px-gutter-sm py-[4px] sm:px-gutter">
