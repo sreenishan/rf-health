@@ -50,7 +50,8 @@ export default async function LabReportDocument({
   const { order, patient, encounter, consultant, sample, results } = ctx;
   const released = await signatory(ctx.validatedById);
   const history = historyByResult(ctx.revisions);
-  const amendments = ctx.revisions.filter((v) => v.stage === AFTER_RELEASE);
+  // The amendments listed newest first (owner, 30 Nov 2026); `ctx.revisions` is oldest first.
+  const amendments = ctx.revisions.filter((v) => v.stage === AFTER_RELEASE).reverse();
   const unitOf = new Map(results.map((r) => [r.id, r.unit]));
 
   return (

@@ -233,7 +233,9 @@ test("a doctor prescribes from the inpatient chart, and its notes name their sig
   await expect(page.getByText("Added to the prescription.")).toBeVisible();
   expect(page.url(), "returns to the inpatient chart").toBe(chartUrl);
   await expect(rxPanel.locator("header")).toContainText(`${before + 1} drug${before + 1 === 1 ? "" : "s"}`);
-  await expect(rxPanel.getByRole("listitem").filter({ hasText: DRUG }).last()).toContainText("1-0-0");
+  // The chart lists a stay's prescribing newest first (owner, 30 Nov 2026): the line just added heads the list.
+  await expect(rxPanel.locator("ul").first().locator(":scope > li").first()).toContainText(DRUG);
+  await expect(rxPanel.getByRole("listitem").filter({ hasText: DRUG }).first()).toContainText("1-0-0");
 
   // Seeded notes on the chart were signed by the doctor login.
   const notes = panel(page, /^Clinical Notes$/);

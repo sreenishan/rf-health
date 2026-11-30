@@ -88,7 +88,9 @@ export default async function WardIndentsPage({
   const now = new Date();
   const rows = await getIndents(now);
   const open = rows.filter((r) => r.status === INDENT_REQUESTED);
-  const issued = rows.filter((r) => r.status !== INDENT_REQUESTED);
+  // The issue history, latest issue first (owner, 30 Nov 2026).
+  const at = (r: (typeof rows)[number]) => (r.issuedAt ?? r.requestedAt).getTime();
+  const issued = rows.filter((r) => r.status !== INDENT_REQUESTED).sort((a, b) => at(b) - at(a) || b.id - a.id);
 
   const wards = await listWards();
   const drugs = await listDrugs();

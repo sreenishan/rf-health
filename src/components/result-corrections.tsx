@@ -72,14 +72,15 @@ export function AddendaList({
   variant?: "screen" | "compact" | "print";
 }) {
   if (addenda.length === 0) return null;
+  // Newest first (owner, 30 Nov 2026); each keeps its own number, so the latest reads "Addendum N".
 
   if (variant === "print") {
     return (
       <section data-addenda className="mt-4">
-        {addenda.map((a, i) => (
+        {[...addenda].reverse().map((a, i) => (
           <div key={a.id} data-addendum className="avoid-break mt-3 border-t-2 border-ink pt-2">
             <h3 className="doc-section-title mb-1 text-[10px] font-bold uppercase tracking-[0.08em] text-ink-2">
-              Addendum {i + 1} · {fmtDateTime(a.signedAt)}
+              Addendum {addenda.length - i} · {fmtDateTime(a.signedAt)}
             </h3>
             <p className="text-[10px] text-ink-2">Reason: {a.reason}</p>
             <p className="mt-1 whitespace-pre-wrap break-words text-[11px] leading-relaxed text-ink">{a.text}</p>
@@ -95,7 +96,7 @@ export function AddendaList({
   const compact = variant === "compact";
   return (
     <ol data-addenda className={cn("space-y-[6px]", compact ? "mt-[6px]" : "mt-[2px]")}>
-      {addenda.map((a, i) => (
+      {[...addenda].reverse().map((a, i) => (
         <li
           key={a.id}
           data-addendum
@@ -111,7 +112,7 @@ export function AddendaList({
             )}
           >
             <FilePen size={compact ? 11 : 13} strokeWidth={2} />
-            Addendum {i + 1}
+            Addendum {addenda.length - i}
           </p>
           <p className={cn("mt-[2px] text-ink-3", compact ? "text-[11.5px]" : "text-[12px]")}>Reason: {a.reason}</p>
           <p

@@ -156,7 +156,9 @@ export async function encounterInvestigations(encounterId: number): Promise<Inve
   }
 
   await Promise.all([attachReports(out), attachLabProgress(out)]);
-  return out.sort((a, b) => a.orderedAt.getTime() - b.orderedAt.getTime() || a.key.localeCompare(b.key));
+  // Newest first (owner, 30 Nov 2026): the latest order heads the chart's and the summaries' lists.
+  // The prescription print re-sorts its "investigations advised" into the order written.
+  return out.sort((a, b) => b.orderedAt.getTime() - a.orderedAt.getTime() || b.key.localeCompare(a.key));
 }
 
 /**

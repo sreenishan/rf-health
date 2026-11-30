@@ -44,7 +44,7 @@ export async function payrollMonths() {
     .from(payrollMonth)
     .leftJoin(payrollLine, eq(payrollLine.payrollMonthId, payrollMonth.id))
     .groupBy(payrollMonth.id)
-    .orderBy(desc(payrollMonth.month));
+    .orderBy(desc(payrollMonth.month), desc(payrollMonth.id));
 }
 
 /** One month with who generated and finalised it, or undefined. */
@@ -177,7 +177,7 @@ export async function structuresOf(staffId: number) {
     })
     .from(salaryStructure)
     .where(eq(salaryStructure.staffId, staffId))
-    .orderBy(desc(salaryStructure.effectiveFrom));
+    .orderBy(desc(salaryStructure.effectiveFrom), desc(salaryStructure.id));
 }
 
 /** A staff member's payroll lines, newest month first (their payslips). */
@@ -187,7 +187,7 @@ export async function linesOfStaff(staffId: number) {
     .from(payrollLine)
     .innerJoin(payrollMonth, eq(payrollMonth.id, payrollLine.payrollMonthId))
     .where(eq(payrollLine.staffId, staffId))
-    .orderBy(desc(payrollMonth.month));
+    .orderBy(desc(payrollMonth.month), desc(payrollLine.id));
 }
 
 /** The audit rows of these records of one payroll entity, newest first (shown on payroll screens only). */

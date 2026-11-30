@@ -61,7 +61,7 @@ export default async function ModuleAccessPage() {
       .select()
       .from(moduleAccessGrant)
       .where(isNotNull(moduleAccessGrant.revokedAt))
-      .orderBy(desc(moduleAccessGrant.revokedAt))
+      .orderBy(desc(moduleAccessGrant.revokedAt), desc(moduleAccessGrant.id))
       .limit(30)
   ).map(named);
 

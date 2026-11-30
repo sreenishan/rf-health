@@ -339,19 +339,19 @@ export default async function BedDetailPage({ params }: { params: Promise<{ bedI
       .from(clinicalNote)
       .leftJoin(appUser, eq(appUser.id, clinicalNote.authoredBy))
       .where(eq(clinicalNote.encounterId, o.encounterId))
-      .orderBy(desc(clinicalNote.createdAt));
+      .orderBy(desc(clinicalNote.createdAt), desc(clinicalNote.id));
 
   const vitalRows = await db
       .select()
       .from(vitals)
       .where(eq(vitals.encounterId, o.encounterId))
-      .orderBy(desc(vitals.recordedAt));
+      .orderBy(desc(vitals.recordedAt), desc(vitals.id));
 
   const nursingRows = await db
       .select()
       .from(nursingNote)
       .where(eq(nursingNote.admissionId, o.admissionId))
-      .orderBy(desc(nursingNote.recordedAt));
+      .orderBy(desc(nursingNote.recordedAt), desc(nursingNote.id));
 
   // Who recorded each vitals set and nursing note, by name.
   const recorders = await recorderNames([

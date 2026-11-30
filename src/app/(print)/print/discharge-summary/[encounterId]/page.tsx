@@ -104,7 +104,7 @@ export default async function DischargeSummaryDocument({
         .select()
         .from(clinicalNote)
         .where(eq(clinicalNote.encounterId, id))
-        .orderBy(desc(clinicalNote.createdAt)))
+        .orderBy(desc(clinicalNote.createdAt), desc(clinicalNote.id)))
       .filter((n) => n.templateKey === DISCHARGE_TEMPLATE_KEY);
   const summary = summaries[0];
   // The sections as the summary was signed (0019); a summary from before reads in the current template.

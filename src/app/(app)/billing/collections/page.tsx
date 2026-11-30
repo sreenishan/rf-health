@@ -30,7 +30,7 @@ const NUM = "tnum tabular-nums whitespace-nowrap @min-[660px]:text-right";
  *  - per mode and in all: received (receipts taken that day), cancelled
  *    (receipts cancelled that day, against the cashier who took them),
  *    refunded (refunds paid that day) and net;
- *  - every receipt, cancellation and refund, in time order.
+ *  - every receipt, cancellation and refund, newest first.
  * Printable (/print/collections, same filter). The filter is a plain GET
  * form (Enter applies it). Billing, the front desk and the administrator.
  */
@@ -159,7 +159,7 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
         </div>
       </Panel>
 
-      <Panel title="Receipts and Refunds" note="in the order they happened" bodyClassName="p-0">
+      <Panel title="Receipts and Refunds" note="newest first" bodyClassName="p-0">
         {report.entries.length === 0 ? (
           <EmptyState variant="line" title={`Nothing was received, cancelled or refunded on ${fmtDate(day)}${cashier ? ` by ${cashier.name}` : ""}.`} />
         ) : (

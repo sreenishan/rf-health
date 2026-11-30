@@ -75,7 +75,7 @@ export async function WardNotes({
   });
   const nursed: Entry[] = nursing.map((n) => ({ kind: "nursing" as const, at: n.recordedAt, note: n }));
   const shown = [...(filter === "nursing" ? [] : rounds), ...(filter === "round" ? [] : nursed)].sort(
-    (a, b) => b.at.getTime() - a.at.getTime()
+    (a, b) => b.at.getTime() - a.at.getTime() || b.note.id - a.note.id
   );
 
   // Every name the list prints, read once.

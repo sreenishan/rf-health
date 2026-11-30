@@ -257,7 +257,7 @@ export default async function PatientProfilePage({
               .select()
               .from(prescription)
               .where(inArray(prescription.encounterId, encIds))
-              .orderBy(desc(prescription.orderedAt)))
+              .orderBy(desc(prescription.orderedAt), desc(prescription.id)))
     : [];
 
   // Only this patient's orders are read (1.2e), once (L6), and none for the billing desk. A lab order whose
@@ -265,8 +265,8 @@ export default async function PatientProfilePage({
   // order the desk registered for it, matched per visit and study as the order pad matches them, and is
   // shown there; one with no radiology order is on no worklist, so it is listed with the lab ones,
   // labelled, so nothing is hidden (1.2c).
-  const newestFirst = (a: { order: { orderedAt: Date } }, b: { order: { orderedAt: Date } }) =>
-    b.order.orderedAt.getTime() - a.order.orderedAt.getTime();
+  const newestFirst = (a: { order: { id: number; orderedAt: Date } }, b: { order: { id: number; orderedAt: Date } }) =>
+    b.order.orderedAt.getTime() - a.order.orderedAt.getTime() || b.order.id - a.order.id;
   const [labRead, imaging] = clinical
     ? await Promise.all([patientLabRows(p.id), radiologyRows({ patientId: p.id })])
     : [{ lab: [], imaging: [] }, []];
@@ -367,7 +367,7 @@ export default async function PatientProfilePage({
   for (const r of imaging.filter((r) => r.report)) {
     docs.push({ key: `rad-${r.order.id}`, kind: "Imaging Report", title: `${r.order.studyName}${addenda.has(r.order.id) ? " · with addendum" : ""}`, at: r.report!.reportedAt, href: `/print/radiology-report/${r.order.id}`, icon: ScanLine });
   }
-  docs.sort((a, b) => b.at.getTime() - a.at.getTime());
+  docs.sort((a, b) => b.at.getTime() - a.at.getTime() || b.key.localeCompare(a.key));
   // Only documents the role may print (stage 2: the billing desk prints bills, never a clinical document).
   const printable = docs.filter((d) => canAccess(me.role, d.href));
   docs.length = 0;
@@ -541,7 +541,7 @@ export default async function PatientProfilePage({
           bodyClassName="p-0"
         >
           {[...stays]
-            .sort((a, b) => b.admittedAt.getTime() - a.admittedAt.getTime())
+            .sort((a, b) => b.admittedAt.getTime() - a.admittedAt.getTime() || b.id - a.id)
             .map((s) => (
               <div key={s.id} className="border-t border-line first:border-t-0" data-stay-history={s.id}>
                 {/* The stay's band: its dates and department, on the raised neutral ground. */}

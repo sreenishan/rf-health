@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { FilePen } from "lucide-react";
 import { db, appUser, noteAddendum } from "@/lib/db";
 import { addNoteAddendum } from "@/app/actions/clinical";
@@ -19,7 +19,7 @@ export async function NoteAddenda({ noteId, returnTo }: { noteId: number; return
       .from(noteAddendum)
       .leftJoin(appUser, eq(appUser.id, noteAddendum.authoredBy))
       .where(eq(noteAddendum.noteId, noteId))
-      .orderBy(asc(noteAddendum.createdAt));
+      .orderBy(desc(noteAddendum.createdAt), desc(noteAddendum.id));
   const me = await getCurrentUser();
   // A doctor's alone (the administrator reads them, D-09).
   const canAdd = canAct(me?.role, "addNoteAddendum");

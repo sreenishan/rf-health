@@ -153,7 +153,7 @@ export default async function PostChargesPage({
       .from(billVoid)
       .leftJoin(appUser, eq(appUser.id, billVoid.voidedBy))
       .where(eq(billVoid.encounterId, encounterId))
-      .orderBy(desc(billVoid.voidedAt));
+      .orderBy(desc(billVoid.voidedAt), desc(billVoid.id));
   const claimFiled = !!(await db.select({ id: claim.id }).from(claim).where(eq(claim.encounterId, encounterId)).then(first));
   const billHistory = await auditEntries({ entity: "bill", entityId: encounterId });
   const hasLines = summary.lines.length > 0;

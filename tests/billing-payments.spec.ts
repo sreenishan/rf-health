@@ -145,6 +145,9 @@ test("1 · the front desk takes deposits with receipt numbers; a UPI deposit nee
   await expect(page.locator("tr[data-receipt-row]")).toHaveCount(2);
   const numbers = await page.locator("tr[data-receipt-row]").evaluateAll((rows) => rows.map((r) => r.getAttribute("data-receipt-no")));
   expect(new Set(numbers).size, "two numbers, never the same").toBe(2);
+  // Newest first (owner, 30 Nov 2026): the ₹300 taken second heads the list.
+  await expect(page.locator("tr[data-receipt-row]").first()).toContainText("₹300");
+  await expect(page.locator("tr[data-receipt-row]").last()).toContainText("₹2,000");
   expect(await balance(page), "both deposits count").toBe(start - 2300);
 
   // Billing's forms are not offered to the front desk, and the bill itself does not open.
@@ -287,6 +290,10 @@ test("5 · the day's collections list the receipts, the cancellation and the ref
   await expect(page.locator(`tr[data-collection-entry="receipt"][data-number="${cancelledNo}"]`)).toHaveCount(1);
   await expect(page.locator(`tr[data-collection-entry="cancelled"][data-number="${cancelledNo}"]`)).toHaveCount(1);
   await expect(page.locator('tr[data-collection-entry="refund"]').filter({ hasText: uhid })).toHaveCount(1);
+  // Newest first (owner, 30 Nov 2026): the refund (test 4) heads this patient's entries, the first deposit is last.
+  await expect(entries.first()).toHaveAttribute("data-collection-entry", "refund");
+  await expect(entries.last()).toHaveAttribute("data-collection-entry", "receipt");
+  await expect(entries.last()).not.toHaveAttribute("data-number", cancelledNo);
 
   await page.goto(payments());
   await page.locator(`tr[data-receipt-no="${cancelledNo}"]`).getByRole("link", { name: /^Print receipt / }).click();

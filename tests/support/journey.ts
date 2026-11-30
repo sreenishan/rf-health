@@ -262,9 +262,12 @@ export async function prescribe(page: Page, d: Drug, padTitle: RegExp = /^Prescr
   if ((await again.count()) > 0) await again.check();
   await pad.getByRole("button", { name: "Add to pad" }).click();
   await expect(page.getByText("Added to the prescription.", { exact: true }).first()).toBeVisible();
-  // One line more of it, whether or not it was already on the pad; the newest is last.
+  // One line more of it, whether or not it was already on the pad. The consultation's pad lists lines in
+  // the order written (the newest last); the inpatient chart's "Prescriptions" lists a stay's prescribing
+  // newest first (owner, 30 Nov 2026), so there the new line is the first.
   await expect(lines).toHaveCount(before + 1);
-  await expect(lines.last()).toContainText(d.frequency);
+  const newest = padTitle.source === "^Prescriptions$" ? lines.first() : lines.last();
+  await expect(newest).toContainText(d.frequency);
 }
 
 /**

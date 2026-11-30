@@ -179,12 +179,16 @@ test("UI-22: released critical values come first, in words; the rest as Abnormal
   expect(lab.indexOf(stage), "the stage on the lab line").toBeGreaterThan(-1);
   expect(lab.indexOf("Laboratory")).toBeLessThan(lab.indexOf(stage));
   expect(lab.indexOf(stage)).toBeLessThan(lab.indexOf("abnormalWords("));
-  // Only released values are counted, and the prints' order of investigations is unchanged.
+  // Only released values are counted. Investigations read newest first (owner, 30 Nov 2026), the
+  // prescription print keeping its advised list in the order written.
   const investigations = read("src/app/(app)/doctor/_lib/investigations.ts");
   expect(investigations).toContain('r.releasedFlags = r.labStage === "validated" ? releasedFlagsOf(');
   expect(investigations).toContain("isNotNull(labResult.validatedAt)");
   expect(investigations).toContain(
-    "return out.sort((a, b) => a.orderedAt.getTime() - b.orderedAt.getTime() || a.key.localeCompare(b.key));"
+    "return out.sort((a, b) => b.orderedAt.getTime() - a.orderedAt.getTime() || b.key.localeCompare(a.key));"
+  );
+  expect(read("src/app/(print)/print/prescription/[encounterId]/page.tsx")).toContain(
+    "(a, b) => a.orderedAt.getTime() - b.orderedAt.getTime() || a.key.localeCompare(b.key)"
   );
 });
 

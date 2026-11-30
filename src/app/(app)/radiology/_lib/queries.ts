@@ -88,7 +88,7 @@ export async function radiologyRows(opts: { patientId?: number } = {}): Promise<
 export async function reportedRows(): Promise<RadiologyRow[]> {
   return await selectRows()
       .where(eq(radiologyOrder.status, "reported" satisfies RadiologyStage))
-      .orderBy(desc(radiologyReport.reportedAt));
+      .orderBy(desc(radiologyReport.reportedAt), desc(radiologyOrder.id));
 }
 
 export type RadiologyContext = RadiologyRow & { addenda: AddendumView[] };

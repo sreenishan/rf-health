@@ -80,7 +80,8 @@ export async function summaryOfAdmission(admissionId: number): Promise<SummaryRe
       .from(dischargeSummaryAddendum)
       .leftJoin(appUser, eq(appUser.id, dischargeSummaryAddendum.authoredBy))
       .where(eq(dischargeSummaryAddendum.dischargeSummaryId, row.summary.id))
-      .orderBy(asc(dischargeSummaryAddendum.createdAt), asc(dischargeSummaryAddendum.id)),
+      // Newest first (owner, 30 Nov 2026), on screen and on the print.
+      .orderBy(desc(dischargeSummaryAddendum.createdAt), desc(dischargeSummaryAddendum.id)),
   ]);
   return { ...row, medications, addenda };
 }
