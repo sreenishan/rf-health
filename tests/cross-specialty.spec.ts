@@ -217,7 +217,7 @@ const NEPHROLOGY_NOTE = {
   diagnosis: "Chronic kidney disease with nephrotic-range proteinuria; diabetic nephropathy to be excluded.",
 };
 const NEPHROLOGY_DRUG: Drug = {
-  name: "Tab. Telmisartan 40 mg",
+  name: "Tab. Torsemide 10 mg",
   dose: "1 tab",
   frequency: "1-0-0",
   duration: "1 month",
