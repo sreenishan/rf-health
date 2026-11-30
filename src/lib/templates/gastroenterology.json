@@ -1,0 +1,691 @@
+{
+  "$comment": "Draft clinical template: must be reviewed and approved by a qualified gastroenterologist before production use.",
+  "key": "gastroenterology",
+  "version": 1,
+  "department": "Gastroenterology",
+  "title": "Gastroenterology Consultation Note",
+  "sections": [
+    {
+      "title": "Presenting Complaint",
+      "fields": [
+        {
+          "key": "chief_complaint",
+          "label": "Chief Complaint",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Each complaint with its duration, in the patient's own words"
+        },
+        {
+          "key": "duration",
+          "label": "Duration",
+          "type": "text",
+          "span": 4,
+          "formSpan": 6,
+          "placeholder": "How long, as the patient gives it"
+        },
+        {
+          "key": "pain_site",
+          "label": "Abdominal Pain Site",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "No pain",
+            "Epigastric",
+            "Right upper quadrant",
+            "Left upper quadrant",
+            "Periumbilical",
+            "Right lower quadrant",
+            "Left lower quadrant",
+            "Suprapubic",
+            "Diffuse"
+          ]
+        },
+        {
+          "key": "pain_character",
+          "label": "Abdominal Pain Character",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Burning",
+            "Colicky",
+            "Dull aching",
+            "Sharp",
+            "Boring, radiating to the back"
+          ]
+        },
+        {
+          "key": "vomiting",
+          "label": "Vomiting",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Non-bilious",
+            "Bilious",
+            "Feculent"
+          ]
+        },
+        {
+          "key": "haematemesis",
+          "label": "Haematemesis",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Coffee-ground",
+            "Fresh blood"
+          ]
+        },
+        {
+          "key": "melaena",
+          "label": "Melaena",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Present"
+          ]
+        },
+        {
+          "key": "rectal_bleeding",
+          "label": "Blood per Rectum",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Streaks on stool",
+            "Fresh blood",
+            "Maroon stools"
+          ]
+        },
+        {
+          "key": "bowel_habit",
+          "label": "Bowel Habit",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Normal",
+            "Diarrhoea",
+            "Constipation",
+            "Alternating",
+            "Pale, bulky, greasy stools"
+          ]
+        },
+        {
+          "key": "jaundice",
+          "label": "Jaundice",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Absent",
+            "Present",
+            "With itching, pale stools and dark urine"
+          ]
+        },
+        {
+          "key": "dysphagia",
+          "label": "Dysphagia",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Absent",
+            "To solids",
+            "To solids and liquids",
+            "Painful swallowing (odynophagia)"
+          ]
+        },
+        {
+          "key": "weight_loss",
+          "label": "Weight Loss",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "How many kilograms over how long"
+        },
+        {
+          "key": "distension",
+          "label": "Abdominal Distension",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Absent",
+            "Intermittent bloating",
+            "Progressive"
+          ]
+        },
+        {
+          "key": "hopi",
+          "label": "History of Presenting Illness",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Onset, relation to food, relieving factors, fever, appetite, previous episodes"
+        }
+      ]
+    },
+    {
+      "title": "History",
+      "fields": [
+        {
+          "key": "alcohol_use",
+          "label": "Alcohol Use",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Never",
+            "Former",
+            "Current"
+          ]
+        },
+        {
+          "key": "alcohol_units",
+          "label": "Alcohol (units/week)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 0,
+          "max": 500,
+          "integer": true
+        },
+        {
+          "key": "viral_hepatitis",
+          "label": "Viral Hepatitis",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "None known",
+            "Hepatitis B",
+            "Hepatitis C",
+            "Hepatitis A or E",
+            "Not tested"
+          ]
+        },
+        {
+          "key": "nsaid_use",
+          "label": "NSAID / Aspirin Use",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "Occasional",
+            "Regular"
+          ]
+        },
+        {
+          "key": "prior_endoscopy",
+          "label": "Prior Endoscopy",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Never",
+            "Upper GI endoscopy",
+            "Colonoscopy",
+            "Both",
+            "ERCP or EUS"
+          ]
+        },
+        {
+          "key": "prior_endoscopy_details",
+          "label": "Prior Endoscopy Findings",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Year, findings, banding or other therapy"
+        },
+        {
+          "key": "past_history",
+          "label": "Past History",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Diabetes, gallstones, pancreatitis, abdominal surgery, blood transfusion, tuberculosis"
+        },
+        {
+          "key": "current_medications",
+          "label": "Current Medications",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Acid suppressants, laxatives, anticoagulants, native medicines, with doses"
+        },
+        {
+          "key": "family_history",
+          "label": "Family History",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Liver disease, gastrointestinal cancer, inflammatory bowel disease"
+        }
+      ]
+    },
+    {
+      "title": "Examination",
+      "fields": [
+        {
+          "key": "pallor",
+          "label": "Pallor",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Mild",
+            "Moderate",
+            "Severe"
+          ]
+        },
+        {
+          "key": "icterus",
+          "label": "Icterus",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Present"
+          ]
+        },
+        {
+          "key": "asterixis",
+          "label": "Flapping Tremor (Asterixis)",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Absent",
+            "Present"
+          ]
+        },
+        {
+          "key": "cld_stigmata",
+          "label": "Stigmata of Chronic Liver Disease",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Palmar erythema, spider naevi, gynaecomastia, parotid swelling, Dupuytren's",
+          "normalText": "No stigmata of chronic liver disease"
+        },
+        {
+          "key": "inspection",
+          "label": "Inspection",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Distension, visible veins, scars, umbilicus",
+          "normalText": "Abdomen flat, moves with respiration, no distension or dilated veins"
+        },
+        {
+          "key": "tenderness",
+          "label": "Tenderness",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Absent",
+            "Localised",
+            "Diffuse",
+            "With guarding",
+            "With rigidity"
+          ]
+        },
+        {
+          "key": "tenderness_site",
+          "label": "Site of Tenderness",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Quadrant, rebound, Murphy's sign"
+        },
+        {
+          "key": "hepatomegaly_cm",
+          "label": "Hepatomegaly (cm below costal margin)",
+          "type": "number",
+          "span": 6,
+          "formSpan": 12,
+          "min": 0,
+          "max": 25
+        },
+        {
+          "key": "splenomegaly_cm",
+          "label": "Splenomegaly (cm below costal margin)",
+          "type": "number",
+          "span": 6,
+          "formSpan": 12,
+          "min": 0,
+          "max": 30
+        },
+        {
+          "key": "liver_spleen",
+          "label": "Liver and Spleen Character",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Consistency, surface, edge, tenderness, liver span"
+        },
+        {
+          "key": "ascites",
+          "label": "Ascites",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Absent",
+            "Mild, on ultrasound only",
+            "Moderate, shifting dullness",
+            "Gross, tense"
+          ]
+        },
+        {
+          "key": "bowel_sounds",
+          "label": "Bowel Sounds",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Normal",
+            "Sluggish",
+            "Absent",
+            "Exaggerated"
+          ]
+        },
+        {
+          "key": "per_rectal",
+          "label": "Per Rectal (P/R)",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Tone, mass, blood, melaena, haemorrhoids",
+          "normalText": "Normal sphincter tone, no mass, no blood or melaena on the glove"
+        }
+      ]
+    },
+    {
+      "title": "Investigations",
+      "fields": [
+        {
+          "key": "total_bilirubin",
+          "label": "Total Bilirubin (mg/dL)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 0,
+          "max": 50
+        },
+        {
+          "key": "ast",
+          "label": "AST (U/L)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 0,
+          "max": 20000,
+          "integer": true
+        },
+        {
+          "key": "alt",
+          "label": "ALT (U/L)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 0,
+          "max": 20000,
+          "integer": true
+        },
+        {
+          "key": "alp",
+          "label": "ALP (U/L)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 0,
+          "max": 5000,
+          "integer": true
+        },
+        {
+          "key": "albumin",
+          "label": "Serum Albumin (g/dL)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 0.5,
+          "max": 6
+        },
+        {
+          "key": "inr",
+          "label": "INR",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 0.5,
+          "max": 15
+        },
+        {
+          "key": "usg_abdomen",
+          "label": "USG Abdomen",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Liver size and echotexture, portal vein, gallbladder, ducts, spleen, ascites, focal lesions"
+        },
+        {
+          "key": "endoscopy_findings",
+          "label": "Upper GI Endoscopy Findings",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Varices and grade, ulcer, portal hypertensive gastropathy, biopsy"
+        },
+        {
+          "key": "colonoscopy_findings",
+          "label": "Colonoscopy Findings",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Extent reached, ulcers, polyps, mass, biopsy"
+        },
+        {
+          "key": "child_pugh",
+          "label": "Child-Pugh Class",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Class A (5–6 points)",
+            "Class B (7–9 points)",
+            "Class C (10–15 points)"
+          ]
+        },
+        {
+          "key": "meld",
+          "label": "MELD Score",
+          "type": "number",
+          "span": 6,
+          "formSpan": 12,
+          "min": 6,
+          "max": 40,
+          "integer": true
+        },
+        {
+          "key": "investigations",
+          "label": "Other Investigations",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Blood counts, viral markers, amylase, lipase, stool tests, CT, FibroScan"
+        }
+      ]
+    },
+    {
+      "title": "Assessment & Plan",
+      "fields": [
+        {
+          "key": "provisional_diagnosis",
+          "label": "Provisional Diagnosis",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Working diagnosis, and the differentials to be ruled out"
+        },
+        {
+          "key": "plan",
+          "label": "Plan of Management",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Medication, diet, alcohol cessation, investigations, procedures, admission decision"
+        },
+        {
+          "key": "procedure_advised",
+          "label": "Procedure Advised",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "Upper GI endoscopy",
+            "Colonoscopy",
+            "ERCP",
+            "EUS",
+            "Liver biopsy",
+            "Paracentesis"
+          ]
+        },
+        {
+          "key": "follow_up",
+          "label": "Follow-up",
+          "type": "text",
+          "span": 12,
+          "placeholder": "When to review, and what for"
+        }
+      ]
+    }
+  ],
+  "roundSections": [
+    {
+      "title": "Progress",
+      "fields": [
+        {
+          "key": "subjective",
+          "label": "Subjective / Complaints Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Pain, vomiting, bleeding, stools, appetite, confusion since the last round"
+        },
+        {
+          "key": "general_condition",
+          "label": "General Condition",
+          "type": "select",
+          "span": 4,
+          "options": [
+            "Improving",
+            "Stable",
+            "Static",
+            "Deteriorating"
+          ]
+        },
+        {
+          "key": "febrile_status",
+          "label": "Febrile Status",
+          "type": "select",
+          "span": 4,
+          "formSpan": 3,
+          "options": [
+            "Afebrile",
+            "Febrile"
+          ]
+        },
+        {
+          "key": "gi_bleeding",
+          "label": "GI Bleeding Since Last Round",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "Haematemesis",
+            "Melaena",
+            "Fresh blood per rectum"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Examination",
+      "fields": [
+        {
+          "key": "icterus",
+          "label": "Icterus",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Absent",
+            "Present"
+          ]
+        },
+        {
+          "key": "encephalopathy",
+          "label": "Hepatic Encephalopathy (West Haven)",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "Grade 1",
+            "Grade 2",
+            "Grade 3",
+            "Grade 4"
+          ]
+        },
+        {
+          "key": "pa",
+          "label": "Per Abdomen (P/A)",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "normalText": "Soft, non-tender, bowel sounds heard"
+        },
+        {
+          "key": "ascites",
+          "label": "Ascites",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Absent",
+            "Mild, on ultrasound only",
+            "Moderate, shifting dullness",
+            "Gross, tense"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Plan",
+      "fields": [
+        {
+          "key": "diet",
+          "label": "Diet",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Nil orally",
+            "Clear liquids",
+            "Full liquids",
+            "Soft diet",
+            "Normal diet"
+          ]
+        },
+        {
+          "key": "plan",
+          "label": "Plan for Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Treatment changes, transfusion, procedures, lactulose or albumin, discharge planning"
+        }
+      ]
+    }
+  ]
+}

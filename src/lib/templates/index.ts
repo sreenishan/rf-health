@@ -9,6 +9,18 @@ import cardiology from "./cardiology.json";
 import ent from "./ent.json";
 import generalSurgery from "./general-surgery.json";
 import dermatology from "./dermatology.json";
+import neurology from "./neurology.json";
+import nephrology from "./nephrology.json";
+import gastroenterology from "./gastroenterology.json";
+import pulmonology from "./pulmonology.json";
+import endocrinology from "./endocrinology.json";
+import rheumatology from "./rheumatology.json";
+import medicalOncology from "./medical-oncology.json";
+import psychiatry from "./psychiatry.json";
+import urology from "./urology.json";
+import dental from "./dental.json";
+import anaesthesiology from "./anaesthesiology.json";
+import physiotherapy from "./physiotherapy.json";
 import generalMedicineV1 from "./v1/general-medicine.json";
 import orthopaedicsV1 from "./v1/orthopaedics.json";
 import obstetricsGynaecologyV1 from "./v1/obstetrics-gynaecology.json";
@@ -42,6 +54,21 @@ const NOTE_TEMPLATES: ClinicalTemplate[] = [
   ent as ClinicalTemplate,
   generalSurgery as ClinicalTemplate,
   dermatology as ClinicalTemplate,
+  // Owner request, 30 Nov 2026 (migration 0037): every clinical department its
+  // own template; drafts, each to be reviewed by a consultant of its specialty
+  // (a dental surgeon, a physiotherapist) before production use.
+  neurology as ClinicalTemplate,
+  nephrology as ClinicalTemplate,
+  gastroenterology as ClinicalTemplate,
+  pulmonology as ClinicalTemplate,
+  endocrinology as ClinicalTemplate,
+  rheumatology as ClinicalTemplate,
+  medicalOncology as ClinicalTemplate,
+  psychiatry as ClinicalTemplate,
+  urology as ClinicalTemplate,
+  dental as ClinicalTemplate,
+  anaesthesiology as ClinicalTemplate,
+  physiotherapy as ClinicalTemplate,
 ].map((t) => assertTemplateVersion(assertNoPrefill(t)));
 
 /**
@@ -111,9 +138,9 @@ const FIRST_VERSIONS: Record<string, ClinicalTemplate> = Object.fromEntries(
 /**
  * The definition a note signed before 0019 (no stored definition) was written
  * in: version 1 of its key. A template that had no version 1 before 0019
- * (Ophthalmology, new with Phase 3, and the four added on 30 Nov 2026:
- * Cardiology, ENT, General Surgery, Dermatology) reads in its current
- * version. Undefined
+ * (Ophthalmology, new with Phase 3, and those added on 30 Nov 2026:
+ * Cardiology, ENT, General Surgery, Dermatology, and the twelve of 0037)
+ * reads in its current version. Undefined
  * for a key the code no longer has.
  */
 export function firstVersionTemplate(key: string): ClinicalTemplate | undefined {

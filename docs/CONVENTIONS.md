@@ -101,6 +101,14 @@ workstreams produce one coherent application rather than seven dialects.
     inactive until a consultant of the specialty has reviewed its template,
     exactly as 0021 added Ophthalmology. The demo seed turns them on, with a
     consultant, a doctor login and a consultation tariff for each.
+  - *Every clinical department its own template* (owner request, 30 Nov
+    2026). Migration 0037 adds Neurology, Nephrology, Gastroenterology,
+    Pulmonology, Endocrinology, Rheumatology, Medical Oncology, Psychiatry,
+    Urology, Dental, Anaesthesiology and Physiotherapy the same way, inactive,
+    each in a draft template of its own (Urology and Dental perform surgery).
+    The demo seed turns them on, with two consultants, their doctor logins and
+    a consultation tariff for each, and a second consultant for each of the
+    four of 0036.
 - **Need-to-know, stage 1** (owner decision D-10, option B, P0-16; 19 and 21
   Oct 2026). Three role lists in `@/lib/access`, used by the server and the
   screens alike:
@@ -559,11 +567,11 @@ Hand-written SQL stays the norm. `npm run db:generate` (drizzle-kit) is used
 only to draft: it writes the SQL file, its journal entry (dated now, after
 every earlier one; the migrator skips an entry dated before the newest one
 applied) and its snapshot together. The latest snapshot,
-`drizzle/meta/0036_snapshot.json`, describes the schema after 0036, so
+`drizzle/meta/0037_snapshot.json`, describes the schema after 0037, so
 generate on an unchanged `schema.ts` finds no changes (G-11; 0017 itself was
 written by hand under OD-17 and its snapshot generated afterwards; 0018 to
-0032 and 0034 to 0036, were started from generate; 0036 is data only, from
-`--custom`).
+0032 and 0034 to 0037, were started from generate; 0036 and 0037 are data
+only, from `--custom`).
 
 - **Start every migration with generate**, never by writing a journal entry or
   a snapshot by hand, and never edit a snapshot afterwards.
@@ -577,7 +585,7 @@ written by hand under OD-17 and its snapshot generated afterwards; 0018 to
     did not change. Then write the SQL.
 - **Review everything generate drafts.** It knows only what `schema.ts`
   declares: tables, columns, primary and foreign keys and plain unique
-  constraints. The CHECKs (100 as of 0017, 103 as of 0018, 116 as of 0021, 120 as of 0022, 127 as of 0023, 136 as of 0024, 145 as of 0025, 158 as of 0026, 171 as of 0027, 192 as of 0028, 210 as of 0029, 236 as of 0030, 243 as of 0031, 249 as of 0032, 277 as of 0033, 292 as of 0034, 303 as of 0035 and 0036), the indexes (94 as of 0017 and 0018, 98 as of 0021, 99 as of 0022, 101 as of 0023, 107 as of 0024, 111 as of 0025, 116 as of 0026, 119 as of 0027, 125 as of 0028, 128 as of 0029, 136 as of 0030 and 0031, 138 as of 0032, 147 as of 0033, 150 as of 0034, 154 as of 0035 and 0036,
+  constraints. The CHECKs (100 as of 0017, 103 as of 0018, 116 as of 0021, 120 as of 0022, 127 as of 0023, 136 as of 0024, 145 as of 0025, 158 as of 0026, 171 as of 0027, 192 as of 0028, 210 as of 0029, 236 as of 0030, 243 as of 0031, 249 as of 0032, 277 as of 0033, 292 as of 0034, 303 as of 0035 to 0037), the indexes (94 as of 0017 and 0018, 98 as of 0021, 99 as of 0022, 101 as of 0023, 107 as of 0024, 111 as of 0025, 116 as of 0026, 119 as of 0027, 125 as of 0028, 128 as of 0029, 136 as of 0030 and 0031, 138 as of 0032, 147 as of 0033, 150 as of 0034, 154 as of 0035 to 0037,
   partial, unique and expression ones among them), RLS and the REVOKEs live
   only in the SQL files (tooling report TL-I1), so generate never writes
   them, nor IF NOT EXISTS, nor a `DO $$` guard around an `ADD CONSTRAINT`.

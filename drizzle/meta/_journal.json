@@ -260,6 +260,13 @@
       "when": 1796000750727,
       "tag": "0036_specialty_templates",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796009185659,
+      "tag": "0037_all_specialties",
+      "breakpoints": true
     }
   ]
 }

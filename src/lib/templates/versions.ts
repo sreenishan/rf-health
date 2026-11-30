@@ -39,5 +39,18 @@ export const TEMPLATE_VERSION_HASHES: Record<string, Record<number, string>> = {
   ent: { 1: "7bbfea0feb56215fa8f9d779b33170b74fc4012fa06543450de010be2741c399" },
   "general-surgery": { 1: "cd63d4940a21ef606fcf2172b6353a3959fa53e1682b05b7abf2ea0feec8ba35" },
   dermatology: { 1: "2c45a17fe55c7013c66979d2fad0a7544f147d3b021cff4828d764ad576a6b20" },
+  // Owner request, 30 Nov 2026 (migration 0037): new, drafts for review by a consultant of each specialty.
+  neurology: { 1: "8d7c39183459acbef294a92a46663848f5692f3e56607ba91bf45a8bd96b662c" },
+  nephrology: { 1: "ef8cc4d1f43a3f9b7cb7dd3baa1e1c83d58a38b8cb3073606b993c6c93c51b26" },
+  gastroenterology: { 1: "a137974f9f275a4efc2e6c509bd04ffe53e121cdf9d2a865940be1192561e69d" },
+  pulmonology: { 1: "fa0bd2c1de5f14469e9e6d166b3dd6eea4858a29d0d08add295308ef2828be1a" },
+  endocrinology: { 1: "398fef58c8c288ef07a1908f52117298710f6462ef7266dc9233741481c7a88e" },
+  rheumatology: { 1: "11d341a1dacdb4bb7e0f45ac9cfaa1356192b06347fc03b753e4e927e336e722" },
+  "medical-oncology": { 1: "0d6b207f15a86ea3d639f66b998547e2d619a8919a1a828fbd7d55b6f07c3871" },
+  psychiatry: { 1: "e117f0a6e78cb942a4f4a195087b28dc86e90ab3b117d715fe6ef4b563763dd6" },
+  urology: { 1: "78ee7eb4f6b7c0c76a816d21f799338eb18dacd4aaf1948c1d671d8c7ef177d5" },
+  dental: { 1: "995e9a0a6d543689e4dc21efaf7095b8495db04623ad4bc26000b8a92a2ea1a1" },
+  anaesthesiology: { 1: "b18d1ac874903c5e36b9c8c2f9e4482aed098f9ce762c4db78ad3d62042dd31b" },
+  physiotherapy: { 1: "b3f61251caa9fbac5cb0831dd6989dafc61a749c1adc432fee9ea4f4006f002f" },
   "discharge-summary": { 1: "9a8e6769c4bfdf057dfdf7671114b3a9f07ec1bad684fdbf629b4200bc719722" },
 };

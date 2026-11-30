@@ -1,0 +1,858 @@
+{
+  "$comment": "Draft clinical template: must be reviewed and approved by a qualified neurologist before production use.",
+  "key": "neurology",
+  "version": 1,
+  "department": "Neurology",
+  "title": "Neurology Consultation Note",
+  "sections": [
+    {
+      "title": "Presenting Complaint",
+      "fields": [
+        {
+          "key": "chief_complaint",
+          "label": "Chief Complaint",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Each complaint with its duration, in the patient's own words"
+        },
+        {
+          "key": "duration",
+          "label": "Duration",
+          "type": "text",
+          "span": 4,
+          "formSpan": 6,
+          "placeholder": "How long, as the patient gives it"
+        },
+        {
+          "key": "onset",
+          "label": "Onset",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Sudden, within minutes",
+            "Acute, over hours to days",
+            "Subacute, over weeks",
+            "Chronic, over months",
+            "Episodic"
+          ]
+        },
+        {
+          "key": "progression",
+          "label": "Progression",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Static",
+            "Progressive",
+            "Improving",
+            "Relapsing and remitting",
+            "Fluctuating"
+          ]
+        },
+        {
+          "key": "headache",
+          "label": "Headache",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Absent",
+            "Episodic",
+            "Daily or continuous",
+            "Thunderclap, sudden and severe",
+            "Worse on waking, coughing or straining"
+          ]
+        },
+        {
+          "key": "headache_details",
+          "label": "Headache Details",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Site, character, aura, nausea, photophobia, red flags"
+        },
+        {
+          "key": "seizure_type",
+          "label": "Seizure Type",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "No seizures",
+            "Generalised tonic-clonic",
+            "Focal aware",
+            "Focal with impaired awareness",
+            "Focal to bilateral tonic-clonic",
+            "Absence",
+            "Myoclonic",
+            "Not witnessed, type unknown"
+          ]
+        },
+        {
+          "key": "seizure_frequency",
+          "label": "Seizure Frequency",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Number per day, week or month, and the date of the last one"
+        },
+        {
+          "key": "weakness_side",
+          "label": "Weakness (Side)",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "No weakness",
+            "Right side",
+            "Left side",
+            "Both lower limbs",
+            "All four limbs",
+            "One limb only"
+          ]
+        },
+        {
+          "key": "weakness_onset",
+          "label": "Weakness Onset",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Sudden",
+            "Over hours",
+            "Over days",
+            "Over weeks to months",
+            "Noticed on waking"
+          ]
+        },
+        {
+          "key": "numbness",
+          "label": "Numbness / Paraesthesia",
+          "type": "text",
+          "span": 4,
+          "formSpan": 12,
+          "placeholder": "Distribution: hemisensory, glove and stocking, dermatomal"
+        },
+        {
+          "key": "gait_complaint",
+          "label": "Gait Difficulty",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Unsteady",
+            "Drags a leg",
+            "Slow and shuffling",
+            "Walks with support",
+            "Unable to walk"
+          ]
+        },
+        {
+          "key": "speech_disturbance",
+          "label": "Speech Disturbance",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Absent",
+            "Slurred (dysarthria)",
+            "Word finding or understanding (aphasia)",
+            "Both"
+          ]
+        },
+        {
+          "key": "memory",
+          "label": "Memory / Cognition",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "No complaint",
+            "Forgetfulness",
+            "Progressive decline",
+            "Acute confusion"
+          ]
+        },
+        {
+          "key": "vertigo",
+          "label": "Vertigo",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Positional",
+            "Episodic",
+            "Continuous"
+          ]
+        },
+        {
+          "key": "tremor",
+          "label": "Tremor",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "At rest",
+            "On posture",
+            "On action or intention",
+            "Mixed"
+          ]
+        },
+        {
+          "key": "sphincter",
+          "label": "Bladder / Bowel Involvement",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Absent",
+            "Urgency",
+            "Retention",
+            "Incontinence"
+          ]
+        },
+        {
+          "key": "hopi",
+          "label": "History of Presenting Illness",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Sequence of events, witness account, loss of consciousness, vision, swallowing, fever"
+        }
+      ]
+    },
+    {
+      "title": "History",
+      "fields": [
+        {
+          "key": "hypertension",
+          "label": "Hypertension",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Present, controlled",
+            "Present, uncontrolled"
+          ]
+        },
+        {
+          "key": "diabetes",
+          "label": "Diabetes Mellitus",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Present, controlled",
+            "Present, uncontrolled"
+          ]
+        },
+        {
+          "key": "dyslipidaemia",
+          "label": "Dyslipidaemia",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Present",
+            "Not known"
+          ]
+        },
+        {
+          "key": "smoking",
+          "label": "Smoking / Tobacco",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Never",
+            "Former smoker",
+            "Current smoker",
+            "Smokeless tobacco"
+          ]
+        },
+        {
+          "key": "cardiac_source",
+          "label": "Atrial Fibrillation / Heart Disease",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Absent",
+            "Atrial fibrillation",
+            "Other heart disease"
+          ]
+        },
+        {
+          "key": "prior_stroke",
+          "label": "Prior Stroke / TIA",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "TIA",
+            "Ischaemic stroke",
+            "Haemorrhagic stroke",
+            "More than one of these"
+          ]
+        },
+        {
+          "key": "head_injury",
+          "label": "Head Injury",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "Minor, no loss of consciousness",
+            "With loss of consciousness",
+            "With neurosurgery"
+          ]
+        },
+        {
+          "key": "aed_status",
+          "label": "Antiepileptic Drugs",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Not on any",
+            "On one drug",
+            "On two or more drugs",
+            "Stopped or missed doses"
+          ]
+        },
+        {
+          "key": "handedness",
+          "label": "Handedness",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Right-handed",
+            "Left-handed",
+            "Ambidextrous"
+          ]
+        },
+        {
+          "key": "current_medications",
+          "label": "Current Medications",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Antiepileptics with doses and adherence, antiplatelets, anticoagulants, others"
+        },
+        {
+          "key": "past_history",
+          "label": "Past History",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Meningitis, tuberculosis, HIV, thyroid, kidney or liver disease, alcohol"
+        },
+        {
+          "key": "family_history",
+          "label": "Family History",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Epilepsy, stroke, dementia, movement or muscle disorders in the family"
+        }
+      ]
+    },
+    {
+      "title": "Neurological Examination",
+      "fields": [
+        {
+          "key": "gcs_eye",
+          "label": "GCS Eye (E 1–4)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 1,
+          "max": 4,
+          "integer": true
+        },
+        {
+          "key": "gcs_verbal",
+          "label": "GCS Verbal (V 1–5)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 1,
+          "max": 5,
+          "integer": true
+        },
+        {
+          "key": "gcs_motor",
+          "label": "GCS Motor (M 1–6)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 1,
+          "max": 6,
+          "integer": true
+        },
+        {
+          "key": "higher_functions",
+          "label": "Higher Functions",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Consciousness, orientation, attention, memory, language",
+          "normalText": "Conscious, alert, oriented to time, place and person; speech and language normal"
+        },
+        {
+          "key": "mmse",
+          "label": "MMSE Score (0–30)",
+          "type": "number",
+          "span": 6,
+          "formSpan": 12,
+          "min": 0,
+          "max": 30,
+          "integer": true
+        },
+        {
+          "key": "cranial_nerves",
+          "label": "Cranial Nerves",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Pupils, fundus, visual fields, eye movements, facial weakness, hearing, bulbar function",
+          "normalText": "Pupils equal and reacting to light, fundi normal, cranial nerves I to XII intact"
+        },
+        {
+          "key": "muscle_bulk",
+          "label": "Muscle Bulk / Fasciculations",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Wasting and where, fasciculations",
+          "normalText": "No wasting, no fasciculations"
+        },
+        {
+          "key": "right_tone",
+          "label": "Tone, Right",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Normal",
+            "Reduced (hypotonia)",
+            "Spasticity",
+            "Rigidity, lead-pipe",
+            "Rigidity, cogwheel"
+          ]
+        },
+        {
+          "key": "left_tone",
+          "label": "Tone, Left",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Normal",
+            "Reduced (hypotonia)",
+            "Spasticity",
+            "Rigidity, lead-pipe",
+            "Rigidity, cogwheel"
+          ]
+        },
+        {
+          "key": "right_upper_power",
+          "label": "Power (MRC 0–5), Right Upper Limb",
+          "type": "number",
+          "span": 6,
+          "formSpan": 12,
+          "min": 0,
+          "max": 5,
+          "integer": true
+        },
+        {
+          "key": "left_upper_power",
+          "label": "Power (MRC 0–5), Left Upper Limb",
+          "type": "number",
+          "span": 6,
+          "formSpan": 12,
+          "min": 0,
+          "max": 5,
+          "integer": true
+        },
+        {
+          "key": "right_lower_power",
+          "label": "Power (MRC 0–5), Right Lower Limb",
+          "type": "number",
+          "span": 6,
+          "formSpan": 12,
+          "min": 0,
+          "max": 5,
+          "integer": true
+        },
+        {
+          "key": "left_lower_power",
+          "label": "Power (MRC 0–5), Left Lower Limb",
+          "type": "number",
+          "span": 6,
+          "formSpan": 12,
+          "min": 0,
+          "max": 5,
+          "integer": true
+        },
+        {
+          "key": "right_reflexes",
+          "label": "Deep Tendon Reflexes, Right",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Absent (0)",
+            "Diminished (1+)",
+            "Normal (2+)",
+            "Brisk (3+)",
+            "Brisk with clonus (4+)"
+          ]
+        },
+        {
+          "key": "left_reflexes",
+          "label": "Deep Tendon Reflexes, Left",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Absent (0)",
+            "Diminished (1+)",
+            "Normal (2+)",
+            "Brisk (3+)",
+            "Brisk with clonus (4+)"
+          ]
+        },
+        {
+          "key": "right_babinski",
+          "label": "Plantar Response, Right",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Flexor",
+            "Extensor",
+            "Equivocal",
+            "No response"
+          ]
+        },
+        {
+          "key": "left_babinski",
+          "label": "Plantar Response, Left",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Flexor",
+            "Extensor",
+            "Equivocal",
+            "No response"
+          ]
+        },
+        {
+          "key": "sensory",
+          "label": "Sensory System",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Modalities affected, level or distribution",
+          "normalText": "Pain, touch, vibration and joint position sense normal in all four limbs"
+        },
+        {
+          "key": "coordination",
+          "label": "Coordination",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Finger-nose, heel-shin, dysdiadochokinesia, nystagmus",
+          "normalText": "Finger-nose and heel-shin tests normal, no dysdiadochokinesia"
+        },
+        {
+          "key": "gait",
+          "label": "Gait",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Type of gait, Romberg",
+          "normalText": "Normal gait, tandem walking normal, Romberg negative"
+        },
+        {
+          "key": "meningeal_signs",
+          "label": "Meningeal Signs",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Absent",
+            "Neck stiffness only",
+            "Neck stiffness and Kernig's sign",
+            "Not tested"
+          ]
+        },
+        {
+          "key": "spine_skull",
+          "label": "Spine and Skull",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Tenderness, deformity, scars, bruit",
+          "normalText": "No spinal tenderness or deformity"
+        }
+      ]
+    },
+    {
+      "title": "Investigations",
+      "fields": [
+        {
+          "key": "ct_brain",
+          "label": "CT Brain",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Date, plain or contrast, findings"
+        },
+        {
+          "key": "mri_brain",
+          "label": "MRI Brain",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Date, sequences, findings"
+        },
+        {
+          "key": "eeg",
+          "label": "EEG",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Not done",
+            "Normal",
+            "Epileptiform discharges, focal",
+            "Epileptiform discharges, generalised",
+            "Slowing, focal",
+            "Slowing, generalised",
+            "Awaited"
+          ]
+        },
+        {
+          "key": "ncs_emg",
+          "label": "NCS / EMG",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Not done",
+            "Normal",
+            "Axonal neuropathy",
+            "Demyelinating neuropathy",
+            "Myopathic pattern",
+            "Anterior horn cell pattern",
+            "Neuromuscular junction disorder",
+            "Awaited"
+          ]
+        },
+        {
+          "key": "investigations",
+          "label": "Other Investigations",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Blood counts, sugar, electrolytes, CSF, carotid Doppler, ECG, echo, EEG and NCS details"
+        }
+      ]
+    },
+    {
+      "title": "Assessment & Plan",
+      "fields": [
+        {
+          "key": "provisional_diagnosis",
+          "label": "Provisional Diagnosis",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Working diagnosis, and the differentials to be ruled out"
+        },
+        {
+          "key": "localisation",
+          "label": "Localisation of Lesion",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Cortical, subcortical, brainstem, cerebellum, spinal cord, root, nerve, junction or muscle"
+        },
+        {
+          "key": "nihss",
+          "label": "NIHSS Score (0–42)",
+          "type": "number",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "In suspected stroke",
+          "min": 0,
+          "max": 42,
+          "integer": true
+        },
+        {
+          "key": "mrs",
+          "label": "Modified Rankin Scale (0–6)",
+          "type": "number",
+          "span": 6,
+          "formSpan": 12,
+          "min": 0,
+          "max": 6,
+          "integer": true
+        },
+        {
+          "key": "plan",
+          "label": "Plan of Management",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Medication, thrombolysis or antiepileptic decisions, investigations, rehabilitation, driving and safety advice"
+        },
+        {
+          "key": "follow_up",
+          "label": "Follow-up",
+          "type": "text",
+          "span": 12,
+          "placeholder": "When to review, and what for"
+        }
+      ]
+    }
+  ],
+  "roundSections": [
+    {
+      "title": "Progress",
+      "fields": [
+        {
+          "key": "subjective",
+          "label": "Subjective / Complaints Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Headache, seizures, weakness, swallowing, bladder since the last round"
+        },
+        {
+          "key": "general_condition",
+          "label": "General Condition",
+          "type": "select",
+          "span": 4,
+          "options": [
+            "Improving",
+            "Stable",
+            "Static",
+            "Deteriorating"
+          ]
+        },
+        {
+          "key": "febrile_status",
+          "label": "Febrile Status",
+          "type": "select",
+          "span": 4,
+          "formSpan": 3,
+          "options": [
+            "Afebrile",
+            "Febrile"
+          ]
+        },
+        {
+          "key": "seizures_since_last",
+          "label": "Seizures Since Last Round",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "One",
+            "More than one",
+            "Status epilepticus"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Examination",
+      "fields": [
+        {
+          "key": "gcs_eye",
+          "label": "GCS Eye (E 1–4)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 1,
+          "max": 4,
+          "integer": true
+        },
+        {
+          "key": "gcs_verbal",
+          "label": "GCS Verbal (V 1–5)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 1,
+          "max": 5,
+          "integer": true
+        },
+        {
+          "key": "gcs_motor",
+          "label": "GCS Motor (M 1–6)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 1,
+          "max": 6,
+          "integer": true
+        },
+        {
+          "key": "pupils",
+          "label": "Pupils",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "normalText": "Pupils equal and reacting to light"
+        },
+        {
+          "key": "motor_power",
+          "label": "Motor Power",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Power in each limb, change since the last round"
+        },
+        {
+          "key": "nihss",
+          "label": "NIHSS Score (0–42)",
+          "type": "number",
+          "span": 6,
+          "formSpan": 12,
+          "min": 0,
+          "max": 42,
+          "integer": true
+        }
+      ]
+    },
+    {
+      "title": "Plan",
+      "fields": [
+        {
+          "key": "swallow_feeding",
+          "label": "Swallow / Feeding",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Safe oral diet",
+            "Modified consistency diet",
+            "Nasogastric feeding",
+            "Nil by mouth"
+          ]
+        },
+        {
+          "key": "plan",
+          "label": "Plan for Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Medication changes, swallow assessment, physiotherapy, positioning, discharge planning"
+        }
+      ]
+    }
+  ]
+}

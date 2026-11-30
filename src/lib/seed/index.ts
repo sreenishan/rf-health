@@ -26,7 +26,14 @@ export type Db = typeof DB;
  * The two ophthalmologists (Specialty EMR Phase 3, appended so every earlier
  * consultant keeps its id) have no avatar yet: an initial disc shows. Nor
  * have the four added for the new specialty templates (owner request, 30 Nov
- * 2026, migration 0036), one per specialty, appended likewise.
+ * 2026, migration 0036), one per specialty, appended likewise, nor the
+ * twenty-eight of "every clinical department its own template" (owner
+ * request, 30 Nov 2026, migration 0037): two for each of its twelve
+ * specialties, then a second for each of the four of 0036, appended likewise.
+ * Dentists are registered with the State Dental Council and physiotherapists
+ * with the State Council for Occupational Therapy and Physiotherapy, so
+ * their numbers are in those councils' forms. A physiotherapist is not a
+ * registered medical practitioner and is not titled "Dr.".
  */
 export const CONSULTANTS = [
   { name: "Dr. Ramesh Varma", qualification: "MBBS, MD (General Medicine)", regNo: "SMC/48210", department: "General Medicine", photo: "/consultants/ramesh-varma.png" },
@@ -43,11 +50,39 @@ export const CONSULTANTS = [
   { name: "Dr. Prashanth Shetty", qualification: "MBBS, MS (ENT)", regNo: "SMC/57243", department: "ENT", photo: null },
   { name: "Dr. Suresh Babu Naidu", qualification: "MBBS, MS (General Surgery), FMAS", regNo: "SMC/45380", department: "General Surgery", photo: null },
   { name: "Dr. Ayesha Fathima", qualification: "MBBS, MD (Dermatology, Venereology & Leprosy)", regNo: "SMC/62754", department: "Dermatology", photo: null },
+  { name: "Dr. Vivek Menon", qualification: "MBBS, MD (General Medicine), DM (Neurology)", regNo: "SMC/53172", department: "Neurology", photo: null },
+  { name: "Dr. Nandita Banerjee", qualification: "MBBS, DNB (General Medicine), DM (Neurology)", regNo: "SMC/60845", department: "Neurology", photo: null },
+  { name: "Dr. Sanjay Deshmukh", qualification: "MBBS, MD (General Medicine), DM (Nephrology)", regNo: "SMC/49638", department: "Nephrology", photo: null },
+  { name: "Dr. Rukhsana Ansari", qualification: "MBBS, MD (General Medicine), DNB (Nephrology)", regNo: "SMC/64021", department: "Nephrology", photo: null },
+  { name: "Dr. Gaurav Malhotra", qualification: "MBBS, MD (General Medicine), DM (Gastroenterology)", regNo: "SMC/55487", department: "Gastroenterology", photo: null },
+  { name: "Dr. Kalpana Iyer", qualification: "MBBS, MD (General Medicine), DM (Medical Gastroenterology)", regNo: "SMC/58716", department: "Gastroenterology", photo: null },
+  { name: "Dr. Manpreet Singh Gill", qualification: "MBBS, MD (Respiratory Medicine)", regNo: "SMC/50394", department: "Pulmonology", photo: null },
+  { name: "Dr. Shruti Patwardhan", qualification: "MBBS, DTCD, DNB (Respiratory Diseases)", regNo: "SMC/63859", department: "Pulmonology", photo: null },
+  { name: "Dr. Ritu Saxena", qualification: "MBBS, MD (General Medicine), DM (Endocrinology)", regNo: "SMC/57102", department: "Endocrinology", photo: null },
+  { name: "Dr. Arun Pillai", qualification: "MBBS, MD (General Medicine), DNB (Endocrinology)", regNo: "SMC/61946", department: "Endocrinology", photo: null },
+  { name: "Dr. Smita Bhattacharya", qualification: "MBBS, MD (General Medicine), DM (Clinical Immunology & Rheumatology)", regNo: "SMC/54263", department: "Rheumatology", photo: null },
+  { name: "Dr. Nikhil Joshi", qualification: "MBBS, MD (General Medicine), DM (Rheumatology)", regNo: "SMC/65310", department: "Rheumatology", photo: null },
+  { name: "Dr. Ashok Varghese", qualification: "MBBS, MD (General Medicine), DM (Medical Oncology)", regNo: "SMC/46829", department: "Medical Oncology", photo: null },
+  { name: "Dr. Pallavi Sinha", qualification: "MBBS, MD (General Medicine), DNB (Medical Oncology)", regNo: "SMC/62587", department: "Medical Oncology", photo: null },
+  { name: "Dr. Ananya Rathore", qualification: "MBBS, MD (Psychiatry)", regNo: "SMC/64692", department: "Psychiatry", photo: null },
+  { name: "Dr. Tushar Kale", qualification: "MBBS, DPM, DNB (Psychiatry)", regNo: "SMC/56048", department: "Psychiatry", photo: null },
+  { name: "Dr. Vinod Chauhan", qualification: "MBBS, MS (General Surgery), MCh (Urology)", regNo: "SMC/47915", department: "Urology", photo: null },
+  { name: "Dr. Vandana Hiremath", qualification: "MBBS, MS (General Surgery), DNB (Genitourinary Surgery)", regNo: "SMC/60273", department: "Urology", photo: null },
+  { name: "Dr. Amit Thakkar", qualification: "BDS, MDS (Oral & Maxillofacial Surgery)", regNo: "MSDC/A-18426", department: "Dental", photo: null },
+  { name: "Dr. Snehal Gokhale", qualification: "BDS, MDS (Conservative Dentistry & Endodontics)", regNo: "MSDC/A-24731", department: "Dental", photo: null },
+  { name: "Dr. Girish Bhat", qualification: "MBBS, MD (Anaesthesiology)", regNo: "SMC/52608", department: "Anaesthesiology", photo: null },
+  { name: "Dr. Preeti Choudhary", qualification: "MBBS, DA, DNB (Anaesthesiology)", regNo: "SMC/59357", department: "Anaesthesiology", photo: null },
+  { name: "Nilesh Kadam", qualification: "BPT, MPT (Musculoskeletal)", regNo: "MSCOTPT/P-03187", department: "Physiotherapy", photo: null },
+  { name: "Shweta Kapoor", qualification: "BPT, MPT (Neurology)", regNo: "MSCOTPT/P-04462", department: "Physiotherapy", photo: null },
+  { name: "Dr. Swapna Kurian", qualification: "MBBS, MD (General Medicine), DNB (Cardiology)", regNo: "SMC/55931", department: "Cardiology", photo: null },
+  { name: "Dr. Madhuri Sharma", qualification: "MBBS, DLO, DNB (ENT)", regNo: "SMC/62118", department: "ENT", photo: null },
+  { name: "Dr. Tanvi Mohanty", qualification: "MBBS, MS (General Surgery)", regNo: "SMC/65874", department: "General Surgery", photo: null },
+  { name: "Dr. Sameer Kazi", qualification: "MBBS, DVD, DNB (Dermatology, Venereology & Leprosy)", regNo: "SMC/58490", department: "Dermatology", photo: null },
 ] as const;
 
 /**
  * The demo's further logins (fictional staff), so every role has several on the
- * sign-in page: a doctor login for every seeded consultant (eight, each linked
+ * sign-in page: a doctor login for every seeded consultant (each linked
  * to its own consultant), four nurses, and three of every other role.
  * Appended only: earlier entries keep their order (and so their ids).
  */
@@ -111,6 +146,38 @@ export const MORE_LOGINS: { name: string; role: s.AppUser["role"]; username: str
   { name: CONSULTANTS[11].name, role: "doctor", username: "prashanth", consultant: CONSULTANTS[11].name },
   { name: CONSULTANTS[12].name, role: "doctor", username: "suresh", consultant: CONSULTANTS[12].name },
   { name: CONSULTANTS[13].name, role: "doctor", username: "ayesha", consultant: CONSULTANTS[13].name },
+  // Every clinical department its own template (owner request, 30 Nov 2026,
+  // migration 0037), appended so every earlier login keeps its id: a doctor
+  // login for each of the twenty-eight consultants added with it, in their
+  // order (two per new specialty, then the second of each of the four of 0036).
+  { name: CONSULTANTS[14].name, role: "doctor", username: "vivek", consultant: CONSULTANTS[14].name },
+  { name: CONSULTANTS[15].name, role: "doctor", username: "nandita", consultant: CONSULTANTS[15].name },
+  { name: CONSULTANTS[16].name, role: "doctor", username: "sanjay", consultant: CONSULTANTS[16].name },
+  { name: CONSULTANTS[17].name, role: "doctor", username: "rukhsana", consultant: CONSULTANTS[17].name },
+  { name: CONSULTANTS[18].name, role: "doctor", username: "gaurav", consultant: CONSULTANTS[18].name },
+  { name: CONSULTANTS[19].name, role: "doctor", username: "kalpana", consultant: CONSULTANTS[19].name },
+  { name: CONSULTANTS[20].name, role: "doctor", username: "manpreet", consultant: CONSULTANTS[20].name },
+  { name: CONSULTANTS[21].name, role: "doctor", username: "shruti", consultant: CONSULTANTS[21].name },
+  { name: CONSULTANTS[22].name, role: "doctor", username: "ritu", consultant: CONSULTANTS[22].name },
+  { name: CONSULTANTS[23].name, role: "doctor", username: "arun", consultant: CONSULTANTS[23].name },
+  { name: CONSULTANTS[24].name, role: "doctor", username: "smita", consultant: CONSULTANTS[24].name },
+  { name: CONSULTANTS[25].name, role: "doctor", username: "nikhil", consultant: CONSULTANTS[25].name },
+  { name: CONSULTANTS[26].name, role: "doctor", username: "ashok", consultant: CONSULTANTS[26].name },
+  { name: CONSULTANTS[27].name, role: "doctor", username: "pallavi", consultant: CONSULTANTS[27].name },
+  { name: CONSULTANTS[28].name, role: "doctor", username: "ananya", consultant: CONSULTANTS[28].name },
+  { name: CONSULTANTS[29].name, role: "doctor", username: "tushar", consultant: CONSULTANTS[29].name },
+  { name: CONSULTANTS[30].name, role: "doctor", username: "vinod", consultant: CONSULTANTS[30].name },
+  { name: CONSULTANTS[31].name, role: "doctor", username: "vandana", consultant: CONSULTANTS[31].name },
+  { name: CONSULTANTS[32].name, role: "doctor", username: "amit", consultant: CONSULTANTS[32].name },
+  { name: CONSULTANTS[33].name, role: "doctor", username: "snehal", consultant: CONSULTANTS[33].name },
+  { name: CONSULTANTS[34].name, role: "doctor", username: "girish", consultant: CONSULTANTS[34].name },
+  { name: CONSULTANTS[35].name, role: "doctor", username: "preeti", consultant: CONSULTANTS[35].name },
+  { name: CONSULTANTS[36].name, role: "doctor", username: "nilesh", consultant: CONSULTANTS[36].name },
+  { name: CONSULTANTS[37].name, role: "doctor", username: "shweta", consultant: CONSULTANTS[37].name },
+  { name: CONSULTANTS[38].name, role: "doctor", username: "swapna", consultant: CONSULTANTS[38].name },
+  { name: CONSULTANTS[39].name, role: "doctor", username: "madhuri", consultant: CONSULTANTS[39].name },
+  { name: CONSULTANTS[40].name, role: "doctor", username: "tanvi", consultant: CONSULTANTS[40].name },
+  { name: CONSULTANTS[41].name, role: "doctor", username: "sameer", consultant: CONSULTANTS[41].name },
 ];
 
 /** Bed counts per ward — ~40 beds total across the four wards. */
@@ -122,15 +189,30 @@ export const WARD_BED_COUNTS: Record<string, { count: number; prefix: string }> 
 };
 
 /**
- * The consultation tariffs of the specialties added on 30 Nov 2026 (migration
- * 0036), in whole rupees. Demo rates: the hospital sets its own in Masters,
- * Services. The migration adds none (as 0021 added none for Ophthalmology).
+ * The consultation tariffs of the specialties added on 30 Nov 2026 (migrations
+ * 0036 and 0037), in whole rupees. Demo rates: the hospital sets its own in
+ * Masters, Services. The migrations add none (as 0021 added none for
+ * Ophthalmology). A visit is charged by the "<Specialty> Consultation" row
+ * (consultationServiceName in @/lib/billing), so Physiotherapy's is that name
+ * too: the charge for one physiotherapy session.
  */
 export const NEW_SPECIALTY_TARIFFS = [
   { name: "Cardiology Consultation", rate: 800 },
   { name: "ENT Consultation", rate: 600 },
   { name: "General Surgery Consultation", rate: 700 },
   { name: "Dermatology Consultation", rate: 600 },
+  { name: "Neurology Consultation", rate: 900 },
+  { name: "Nephrology Consultation", rate: 800 },
+  { name: "Gastroenterology Consultation", rate: 900 },
+  { name: "Pulmonology Consultation", rate: 700 },
+  { name: "Endocrinology Consultation", rate: 800 },
+  { name: "Rheumatology Consultation", rate: 800 },
+  { name: "Medical Oncology Consultation", rate: 1000 },
+  { name: "Psychiatry Consultation", rate: 800 },
+  { name: "Urology Consultation", rate: 700 },
+  { name: "Dental Consultation", rate: 400 },
+  { name: "Anaesthesiology Consultation", rate: 600 },
+  { name: "Physiotherapy Consultation", rate: 500 },
 ] as const;
 
 export async function runSeed(db: Db): Promise<void> {
@@ -163,11 +245,12 @@ export async function runSeed(db: Db): Promise<void> {
   // Migration 0021 adds Ophthalmology inactive (its template is a draft
   // pending clinical review); the demo turns it on so the eye clinic shows.
   // Migration 0036 adds Cardiology, ENT, General Surgery and Dermatology
-  // inactive for the same reason; the demo turns them on too.
+  // inactive for the same reason, and 0037 the twelve after them (every
+  // seeded specialty after the first four); the demo turns them on too.
   await db
         .update(s.specialty)
         .set({ active: true })
-        .where(inArray(s.specialty.name, ["Ophthalmology", "Cardiology", "ENT", "General Surgery", "Dermatology"]));
+        .where(inArray(s.specialty.name, SEED_SPECIALTIES.slice(4).map((sp) => sp.name)));
 
   // ── Consultants ─────────────────────────────────────────────────────────
   await db.insert(s.consultant)
@@ -260,7 +343,7 @@ export async function runSeed(db: Db): Promise<void> {
   const { seedEyeClinic } = await import("./eye-clinic");
   await seedEyeClinic(db, new Date());
 
-  // The four specialties added on 30 Nov 2026 (migration 0036): each one's
+  // The specialties added on 30 Nov 2026 (migrations 0036 and 0037): each one's
   // consultation tariff, after every other service, so a visit to it is
   // charged like any other ("<Specialty> Consultation", @/lib/billing).
   await db.insert(s.service).values(NEW_SPECIALTY_TARIFFS.map((t) => ({ name: t.name, category: "Consultation" as const, rate: t.rate })));

@@ -1,0 +1,442 @@
+{
+  "$comment": "Draft clinical template: must be reviewed and approved by a qualified physiotherapist before production use.",
+  "key": "physiotherapy",
+  "version": 1,
+  "department": "Physiotherapy",
+  "title": "Physiotherapy Consultation Note",
+  "sections": [
+    {
+      "title": "Presenting Complaint",
+      "fields": [
+        {
+          "key": "chief_complaint",
+          "label": "Chief Complaint",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Each complaint with its duration, in the patient's own words"
+        },
+        {
+          "key": "duration",
+          "label": "Duration",
+          "type": "text",
+          "span": 4,
+          "formSpan": 6,
+          "placeholder": "How long, as the patient gives it"
+        },
+        {
+          "key": "pain_site",
+          "label": "Site of Pain",
+          "type": "text",
+          "span": 4,
+          "formSpan": 6,
+          "placeholder": "Region and side, radiation"
+        },
+        {
+          "key": "onset",
+          "label": "Onset",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Sudden",
+            "Gradual",
+            "After injury",
+            "After surgery"
+          ]
+        },
+        {
+          "key": "aggravating_factors",
+          "label": "Aggravating Factors",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Movements, postures or activities that worsen it"
+        },
+        {
+          "key": "relieving_factors",
+          "label": "Relieving Factors",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Rest, positions, medication, heat"
+        },
+        {
+          "key": "functional_limitation",
+          "label": "Functional Limitation",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Activities the patient cannot do: walking, stairs, squatting, sitting cross-legged, work, self-care"
+        }
+      ]
+    },
+    {
+      "title": "History",
+      "fields": [
+        {
+          "key": "injury_surgery",
+          "label": "Injury / Surgery",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Mechanism of injury, operation done and date, surgeon's precautions"
+        },
+        {
+          "key": "prior_therapy",
+          "label": "Prior Therapy",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Earlier physiotherapy, injections, braces, and their effect"
+        },
+        {
+          "key": "occupation",
+          "label": "Occupation / Activity Level",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Work, postures at work, sport, daily activity"
+        },
+        {
+          "key": "red_flags",
+          "label": "Red Flags",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "Present, see notes",
+            "Present, referred to doctor"
+          ]
+        },
+        {
+          "key": "red_flag_notes",
+          "label": "Red Flag Details",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Night pain, weight loss, fever, bladder or bowel change, saddle anaesthesia, progressive weakness, cancer history"
+        },
+        {
+          "key": "past_history",
+          "label": "Past Medical History",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Diabetes, hypertension, heart disease, osteoporosis, pacemaker or metal implants, pregnancy"
+        }
+      ]
+    },
+    {
+      "title": "Assessment",
+      "fields": [
+        {
+          "key": "pain_vas",
+          "label": "Pain Score (VAS 0–10)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 5,
+          "placeholder": "As the patient rates it",
+          "min": 0,
+          "max": 10,
+          "integer": true
+        },
+        {
+          "key": "posture",
+          "label": "Posture",
+          "type": "text",
+          "span": 8,
+          "formSpan": 12,
+          "placeholder": "Forward head, kyphosis, scoliosis, pelvic tilt, deformities",
+          "normalText": "Posture normal, no deformity"
+        },
+        {
+          "key": "rom",
+          "label": "Range of Motion (degrees)",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Joint, movement, side and degrees, active and passive"
+        },
+        {
+          "key": "muscle_power",
+          "label": "Muscle Power (MRC), by Muscle Group",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Muscle group, side and MRC grade"
+        },
+        {
+          "key": "key_muscle_power",
+          "label": "Key Muscle Power (MRC 0–5)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "placeholder": "Grade of the main muscle group treated",
+          "min": 0,
+          "max": 5,
+          "integer": true
+        },
+        {
+          "key": "special_tests",
+          "label": "Special Tests",
+          "type": "text",
+          "span": 8,
+          "formSpan": 12,
+          "placeholder": "SLR, Lachman, McMurray, Neer, Hawkins, Spurling, with side and result"
+        },
+        {
+          "key": "gait",
+          "label": "Gait",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Normal",
+            "Antalgic",
+            "Trendelenburg",
+            "Hemiplegic",
+            "Ataxic",
+            "With walking aid",
+            "Non-ambulant"
+          ]
+        },
+        {
+          "key": "balance",
+          "label": "Balance",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Normal",
+            "Impaired, independent",
+            "Impaired, needs support",
+            "Unable to stand"
+          ]
+        },
+        {
+          "key": "barthel_index",
+          "label": "Barthel Index (0–100)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 0,
+          "max": 100,
+          "integer": true
+        },
+        {
+          "key": "functional_scale",
+          "label": "Other Outcome Measures",
+          "type": "text",
+          "span": 8,
+          "formSpan": 12,
+          "placeholder": "Scale used and score, such as ODI, NDI, WOMAC, Berg Balance"
+        }
+      ]
+    },
+    {
+      "title": "Goals",
+      "fields": [
+        {
+          "key": "short_term_goals",
+          "label": "Short-term Goals",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Measurable goals for the next few weeks"
+        },
+        {
+          "key": "long_term_goals",
+          "label": "Long-term Goals",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Return to work, sport or independent living"
+        }
+      ]
+    },
+    {
+      "title": "Assessment & Plan",
+      "fields": [
+        {
+          "key": "provisional_diagnosis",
+          "label": "Provisional Diagnosis",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Medical diagnosis and physiotherapy (functional) diagnosis"
+        },
+        {
+          "key": "plan",
+          "label": "Plan of Management",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Overall approach, precautions, referral, and advice on posture and activity"
+        },
+        {
+          "key": "modality",
+          "label": "Main Modality",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "TENS",
+            "IFT",
+            "Therapeutic ultrasound",
+            "Heat: hot pack, IR or wax",
+            "Cryotherapy",
+            "Traction",
+            "Shortwave diathermy",
+            "Laser"
+          ]
+        },
+        {
+          "key": "modality_details",
+          "label": "Other Modalities and Parameters",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Further modalities, site, dose and time"
+        },
+        {
+          "key": "exercises",
+          "label": "Exercises",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Exercise, sets and repetitions: stretching, strengthening, mobilisation, balance, gait training"
+        },
+        {
+          "key": "sessions_per_week",
+          "label": "Sessions per Week",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 1,
+          "max": 14,
+          "integer": true
+        },
+        {
+          "key": "duration_weeks",
+          "label": "Course Duration (weeks)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 1,
+          "max": 52,
+          "integer": true
+        },
+        {
+          "key": "home_programme",
+          "label": "Home Exercise Programme Given",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "No",
+            "Yes"
+          ]
+        },
+        {
+          "key": "follow_up",
+          "label": "Follow-up",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Next session or reassessment, and what for"
+        }
+      ]
+    }
+  ],
+  "roundSections": [
+    {
+      "title": "Progress",
+      "fields": [
+        {
+          "key": "subjective",
+          "label": "Subjective / Complaints Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Pain, stiffness, fatigue, response to the last session"
+        },
+        {
+          "key": "general_condition",
+          "label": "General Condition",
+          "type": "select",
+          "span": 4,
+          "options": [
+            "Improving",
+            "Stable",
+            "Static",
+            "Deteriorating"
+          ]
+        },
+        {
+          "key": "pain_vas",
+          "label": "Pain Score (VAS 0–10)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 5,
+          "placeholder": "As the patient rates it",
+          "min": 0,
+          "max": 10,
+          "integer": true
+        }
+      ]
+    },
+    {
+      "title": "Examination",
+      "fields": [
+        {
+          "key": "mobility_level",
+          "label": "Mobility Level",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Bed-bound",
+            "Sitting out of bed",
+            "Standing with support",
+            "Walking with walker",
+            "Walking with stick",
+            "Walking independently",
+            "Climbing stairs"
+          ]
+        },
+        {
+          "key": "rom",
+          "label": "Range of Motion (degrees)",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Joint, movement, side and degrees, active and passive"
+        },
+        {
+          "key": "chest_physiotherapy",
+          "label": "Chest Physiotherapy",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Not required",
+            "Breathing exercises",
+            "Incentive spirometry",
+            "Breathing exercises and spirometry",
+            "Airway clearance and postural drainage"
+          ]
+        },
+        {
+          "key": "treatment_given",
+          "label": "Treatment Given Today",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Exercises and modalities given in this session"
+        }
+      ]
+    },
+    {
+      "title": "Plan",
+      "fields": [
+        {
+          "key": "plan",
+          "label": "Plan for Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Progression of exercises, mobilisation targets, aids, discharge and home programme"
+        }
+      ]
+    }
+  ]
+}
