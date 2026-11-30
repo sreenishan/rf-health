@@ -369,7 +369,7 @@
         },
         {
           "key": "lump_tenderness",
-          "label": "Tenderness",
+          "label": "Tenderness of Lump",
           "type": "select",
           "span": 4,
           "formSpan": 6,
@@ -531,7 +531,7 @@
           "options": [
             "Dressing dry and intact",
             "Mild soakage, dressing changed",
-            "Serosanguinous soakage, dressing changed",
+            "Serosanguineous soakage, dressing changed",
             "Purulent discharge, pus culture sent",
             "Wound healthy, sutures intact",
             "No wound"
@@ -546,7 +546,7 @@
           "options": [
             "No drain",
             "Serous output",
-            "Serosanguinous output",
+            "Serosanguineous output",
             "Bloody output",
             "Bilious or feculent output"
           ]

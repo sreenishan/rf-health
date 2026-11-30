@@ -106,6 +106,18 @@
           ]
         },
         {
+          "key": "ear_discharge_side",
+          "label": "Ear Discharge Side",
+          "type": "select",
+          "span": 3,
+          "formSpan": 6,
+          "options": [
+            "Right",
+            "Left",
+            "Both"
+          ]
+        },
+        {
           "key": "hearing_loss",
           "label": "Hearing Loss",
           "type": "select",
@@ -135,7 +147,7 @@
           "key": "vertigo",
           "label": "Vertigo",
           "type": "select",
-          "span": 12,
+          "span": 9,
           "formSpan": 12,
           "options": [
             "Absent",

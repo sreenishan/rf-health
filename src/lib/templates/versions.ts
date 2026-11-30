@@ -35,9 +35,9 @@ export const TEMPLATE_VERSION_HASHES: Record<string, Record<number, string>> = {
   // Phase 3: new, a draft for review by an ophthalmologist.
   ophthalmology: { 1: "695deb642a9bd32bec05924eb38aedee8fc9698e6eaf03c4f08c4c2c4d0b497b" },
   // Owner request, 30 Nov 2026 (migration 0036): new, drafts for review by a consultant of each specialty.
-  cardiology: { 1: "120c3a17e5fb126bfbb026fd91b5766b1d0e3ff25b9985eb218a49cf0844ead6" },
-  ent: { 1: "26ea9637f9125835c421e8bf23ca47ef51230c2215415f22f4d4c9fa98b0058d" },
-  "general-surgery": { 1: "70bbe5d7adf6aa882f8709b0bc8a5a3699615931c9db5b30160a4945c5d9e1d9" },
-  dermatology: { 1: "d73295c5772c9fb05a42b36c17e95bccb2de04a035c7e558070bcee8aa8bde7d" },
+  cardiology: { 1: "a1dddcbc8d77e5b4ae8a8be63bcc08bba8e271fb852e18f5de5bd1d2a86c4a99" },
+  ent: { 1: "7bbfea0feb56215fa8f9d779b33170b74fc4012fa06543450de010be2741c399" },
+  "general-surgery": { 1: "cd63d4940a21ef606fcf2172b6353a3959fa53e1682b05b7abf2ea0feec8ba35" },
+  dermatology: { 1: "2c45a17fe55c7013c66979d2fad0a7544f147d3b021cff4828d764ad576a6b20" },
   "discharge-summary": { 1: "9a8e6769c4bfdf057dfdf7671114b3a9f07ec1bad684fdbf629b4200bc719722" },
 };

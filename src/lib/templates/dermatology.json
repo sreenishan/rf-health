@@ -203,20 +203,32 @@
         },
         {
           "key": "distribution",
-          "label": "Distribution",
+          "label": "Distribution Pattern",
           "type": "select",
           "span": 4,
-          "formSpan": 6,
+          "formSpan": 12,
           "options": [
-            "Localised",
-            "Generalised",
-            "Symmetrical",
-            "Asymmetrical",
+            "Localised, no particular pattern",
             "Flexural",
             "Extensor",
             "Photo-exposed",
+            "Seborrhoeic areas",
             "Dermatomal",
-            "Acral"
+            "Acral",
+            "Truncal",
+            "Generalised"
+          ]
+        },
+        {
+          "key": "symmetry",
+          "label": "Symmetry",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Symmetrical",
+            "Asymmetrical",
+            "Unilateral"
           ]
         },
         {
@@ -257,7 +269,7 @@
           "key": "lesion_description",
           "label": "Description of Lesions",
           "type": "textarea",
-          "span": 6,
+          "span": 12,
           "placeholder": "Sites involved and other findings, in words"
         }
       ]
@@ -304,7 +316,8 @@
             "Not done",
             "No fluorescence",
             "Coral red fluorescence",
-            "Green fluorescence",
+            "Blue-green fluorescence",
+            "Yellow or orange fluorescence",
             "Accentuation of depigmentation"
           ]
         },

@@ -285,7 +285,8 @@
           "options": [
             "Normal",
             "Low volume",
-            "High volume / collapsing"
+            "High volume",
+            "Collapsing"
           ]
         },
         {
@@ -429,7 +430,8 @@
             "Pitting, ankle",
             "Pitting, up to knee",
             "Pitting, above knee",
-            "Sacral"
+            "Sacral",
+            "Non-pitting"
           ]
         },
         {
@@ -666,7 +668,8 @@
             "Pitting, ankle",
             "Pitting, up to knee",
             "Pitting, above knee",
-            "Sacral"
+            "Sacral",
+            "Non-pitting"
           ]
         }
       ]

@@ -89,6 +89,9 @@ test("each has the agreed sections, a ward-round form, and fields in the house v
       const fields = templateSections(t, mode).flatMap((s) => s.fields);
       const keys = fields.map((f) => f.key);
       expect(new Set(keys).size, `${n.key} ${mode}: keys unique`).toBe(keys.length);
+      // Two fields with one label read the same on the signed note and to a screen reader (General Surgery had two "Tenderness").
+      const labels = fields.map((f) => f.label);
+      expect(new Set(labels).size, `${n.key} ${mode}: labels unique`).toBe(labels.length);
       expect(keys, `${n.key} ${mode}`).toContain("plan");
     }
     for (const s of [...t.sections, ...(t.roundSections ?? [])]) expect(s.fields.length, `${n.key} › ${s.title}`).toBeGreaterThan(0);
