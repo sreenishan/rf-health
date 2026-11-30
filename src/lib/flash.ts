@@ -26,11 +26,25 @@ export async function flash(message: string, tone: FlashTone = "success") {
   });
 }
 
+/**
+ * The flash as JSON text. A browser's request carries the cookie as `flash()`
+ * set it (URI-encoded JSON). But the render that follows a server action's
+ * redirect gets it decoded once more: Next forwards the action's cookies to
+ * that render through `RequestCookies.toString()`, which drops one layer of
+ * encoding, so it arrives as bare JSON. Decoding that again would turn a "%"
+ * in the message ("Echo: LV Ejection Fraction (%) must be between 5 and 85.")
+ * into a URIError, and the refusal would never be shown. URI-encoded JSON
+ * never starts with "{", so the two are told apart safely.
+ */
+function flashJson(raw: string): string {
+  return raw.startsWith("{") ? raw : decodeURIComponent(raw);
+}
+
 export async function readFlash(): Promise<Flash | null> {
   const raw = (await cookies()).get(FLASH_COOKIE)?.value;
   if (!raw) return null;
   try {
-    const v = JSON.parse(decodeURIComponent(raw)) as Flash;
+    const v = JSON.parse(flashJson(raw)) as Flash;
     return typeof v?.message === "string" && typeof v?.id === "string" ? v : null;
   } catch {
     return null;
