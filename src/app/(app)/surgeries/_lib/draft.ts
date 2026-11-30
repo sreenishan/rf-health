@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { secureCookies } from "@/lib/deployment";
+import { cookieText } from "@/lib/cookie-json";
 
 /**
  * The reason typed on the reschedule form, held for one round trip when the
@@ -26,11 +27,5 @@ export async function keepSurgeryReason(surgeryId: number, reason: string) {
 }
 
 export async function readSurgeryReason(): Promise<string> {
-  const raw = (await cookies()).get(REASON_COOKIE)?.value;
-  if (!raw) return "";
-  try {
-    return decodeURIComponent(raw);
-  } catch {
-    return "";
-  }
+  return cookieText((await cookies()).get(REASON_COOKIE)?.value);
 }

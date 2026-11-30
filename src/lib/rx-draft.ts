@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { secureCookies } from "@/lib/deployment";
+import { cookieJson } from "@/lib/cookie-json";
 
 /**
  * The prescription pad's fields, held for one round trip when the allergy
@@ -51,7 +52,7 @@ export async function readRxDraft(encounterId: number): Promise<RxDraft | null> 
   const raw = (await cookies()).get(NAME)?.value;
   if (!raw) return null;
   try {
-    const v = JSON.parse(decodeURIComponent(raw)) as { e?: unknown; f?: Record<string, unknown> };
+    const v = JSON.parse(cookieJson(raw)) as { e?: unknown; f?: Record<string, unknown> };
     if (v.e !== encounterId || !v.f || typeof v.f !== "object") return null;
     const f = v.f;
     if (!FIELDS.every((k) => typeof f[k] === "string")) return null;

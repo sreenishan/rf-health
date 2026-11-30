@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { secureCookies } from "@/lib/deployment";
+import { cookieJson } from "@/lib/cookie-json";
 
 /**
  * One-shot confirmation messages ("flash"). A server action calls `flash()`
@@ -30,7 +31,7 @@ export async function readFlash(): Promise<Flash | null> {
   const raw = (await cookies()).get(FLASH_COOKIE)?.value;
   if (!raw) return null;
   try {
-    const v = JSON.parse(decodeURIComponent(raw)) as Flash;
+    const v = JSON.parse(cookieJson(raw)) as Flash;
     return typeof v?.message === "string" && typeof v?.id === "string" ? v : null;
   } catch {
     return null;

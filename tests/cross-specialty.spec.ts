@@ -33,17 +33,21 @@ import {
  * follow-ups without modifying application code. Surgery must remain
  * unavailable unless an authorized admin enables it."
  *
- * 1. Cardiology, end to end, through the screens only:
- *    - the administrator adds (or reuses) Cardiology in Masters, Specialties on
+ * Cardiology is now seeded with its own template (migration 0036), so this
+ * file runs the same acceptance test on Nephrology, which the seed does not
+ * have, and never touches the seeded Cardiology.
+ *
+ * 1. Nephrology, end to end, through the screens only:
+ *    - the administrator adds (or reuses) Nephrology in Masters, Specialties on
  *      the general consultation template with surgery off; a second
- *      "cardiology" is refused (names are unique ignoring case); its note gets
- *      a required number field "Ejection fraction" (%) and a list field "NYHA
- *      class" (I to IV); a consultant is filed under it in Masters, Consultants;
+ *      "nephrology" is refused (names are unique ignoring case); its note gets
+ *      a required number field "eGFR" (mL/min) and a list field "CKD
+ *      stage" (G1 to G5); a consultant is filed under it in Masters, Consultants;
  *    - the front desk registers a new patient with consent and books a
- *      Cardiology OPD visit with that consultant today (patient appointments
+ *      Nephrology OPD visit with that consultant today (patient appointments
  *      were retired in feedback Step 2, 17 Nov 2026), and the visit is in the
  *      OPD queue;
- *    - the doctor's Cardiology note starts empty, asks for Cardiology's fields
+ *    - the doctor's Nephrology note starts empty, asks for Nephrology's fields
  *      after the template's sections, is refused without the required field
  *      (by the browser, and by the server when the browser check is bypassed)
  *      and, signed with values, shows them and names its signer;
@@ -51,8 +55,8 @@ import {
  *      from the consultation: the test reaches the lab bench and not
  *      Radiology, the study reaches the Radiology worklist and not the lab
  *      bench, the follow-up is on the follow-up list ready to book, and all of
- *      it is on the patient's record under Cardiology;
- *    - surgery gating: with surgery off the Cardiology consultant is not
+ *      it is on the patient's record under Nephrology;
+ *    - surgery gating: with surgery off the Nephrology consultant is not
  *      offered as a surgeon and a forged plan naming them is refused with
  *      nothing written; the doctor cannot reach Masters, Specialties, and a
  *      Specialties form sent by the doctor from a stale administrator screen
@@ -79,9 +83,9 @@ import {
  * visit is for a patient this file registers (a new mobile number per run), so
  * no same-day booking rule is met and no "Book second visit" confirmation is
  * expected; any such question fails the test instead of being confirmed.
- * Cardiology and its consultant are reused when they already exist.
+ * Nephrology and its consultant are reused when they already exist.
  *
- * Restores what it changes: Cardiology's template, status and surgery setting,
+ * Restores what it changes: Nephrology's template, status and surgery setting,
  * and its two note fields, are put back as this run found them (a field that
  * did not exist is left inactive: fields are never deleted), whatever fails.
  * The surgery cases it plans are cancelled.
@@ -94,19 +98,19 @@ import {
  * Masters, Specialties
  * ════════════════════════════════════════════════════════════════════════════ */
 
-const SPECIALTY = "Cardiology";
+const SPECIALTY = "Nephrology";
 const GENERIC_TEMPLATE = "General Consultation Note (any specialty)";
 /** The heading a note written in the general consultation template carries. */
 const GENERIC_TITLE = "General Consultation Note";
 const CONSULTANT = {
-  name: "Dr. Harish Menon",
-  qualification: "MBBS, MD (General Medicine), DM (Cardiology)",
-  regNo: "SMC/61208",
+  name: "Dr. Anand Venugopal",
+  qualification: "MBBS, MD (General Medicine), DM (Nephrology)",
+  regNo: "SMC/61318",
 };
 
 type FieldSpec = { label: string; type: string; unit?: string; options?: string[]; required: boolean };
-const EF: FieldSpec = { label: "Ejection fraction", type: "Number", unit: "%", required: true };
-const NYHA: FieldSpec = { label: "NYHA class", type: "List (choose one)", options: ["I", "II", "III", "IV"], required: false };
+const EGFR: FieldSpec = { label: "eGFR", type: "Number", unit: "mL/min", required: true };
+const CKD_STAGE: FieldSpec = { label: "CKD stage", type: "List (choose one)", options: ["G1", "G2", "G3a", "G3b", "G4", "G5"], required: false };
 
 function specialtyRow(page: Page, name: string): Locator {
   return panel(page, /^Specialties \(/)
@@ -177,7 +181,7 @@ async function ensureField(page: Page, spec: FieldSpec) {
   await expect(fieldRow(page, spec.label)).toContainText("Active");
 }
 
-/** Activate or deactivate an existing Cardiology field; nothing when it is absent or already so. */
+/** Activate or deactivate an existing Nephrology field; nothing when it is absent or already so. */
 async function setFieldActive(page: Page, label: string, active: boolean) {
   await openSpecialtyEdit(page, SPECIALTY);
   const state = await fieldState(page, label);
@@ -198,36 +202,36 @@ function noteTitle(templateLabel: string): string {
 }
 
 /* ════════════════════════════════════════════════════════════════════════════
- * 1 · Cardiology, added by the administrator
+ * 1 · Nephrology, added by the administrator
  * ════════════════════════════════════════════════════════════════════════════ */
 
-const CARDIOLOGY_PATIENT: NewPatient = {
+const NEPHROLOGY_PATIENT: NewPatient = {
   name: "Venkatesh Subramanian",
   age: "58",
   sex: "Male",
   phone: `91${RUN}`,
   address: "Flat 7, Saraswati Apartments, Karve Road, Pune 411004",
 };
-const CARDIOLOGY_NOTE = {
-  complaint: "Breathlessness on climbing one flight of stairs for a month, with ankle swelling by evening.",
-  diagnosis: "Heart failure with reduced ejection fraction; ischaemic cause to be excluded.",
+const NEPHROLOGY_NOTE = {
+  complaint: "Swelling of both legs and puffiness of the face for a month, with frothy urine.",
+  diagnosis: "Chronic kidney disease with nephrotic-range proteinuria; diabetic nephropathy to be excluded.",
 };
-const CARDIOLOGY_DRUG: Drug = {
-  name: "Tab. Metoprolol succinate 25 mg",
+const NEPHROLOGY_DRUG: Drug = {
+  name: "Tab. Torsemide 10 mg",
   dose: "1 tab",
   frequency: "1-0-0",
   duration: "1 month",
   quantity: "30",
 };
-const CARDIOLOGY_FOLLOW_UP = "Cardiology review with the echocardiography and lipid profile reports.";
-const PROCEDURE = "Coronary angiography";
-const DECISION_NOTES = "Fit for coronary angiography under local anaesthesia; renal function normal.";
+const NEPHROLOGY_FOLLOW_UP = "Nephrology review with the renal function and ultrasound reports.";
+const PROCEDURE = "Percutaneous renal biopsy";
+const DECISION_NOTES = "Fit for percutaneous renal biopsy under local anaesthesia; coagulation profile normal.";
 const CANCEL_REASON = "Patient chose medical management after counselling.";
 
-test.describe("Cardiology, added by an administrator without code changes", () => {
+test.describe("Nephrology, added by an administrator without code changes", () => {
   test.describe.configure({ mode: "serial" });
 
-  /** Cardiology as this run found it, put back in afterAll. Null until the first test reads it. */
+  /** Nephrology as this run found it, put back in afterAll. Null until the first test reads it. */
   let original: {
     existed: boolean;
     templateKey?: string;
@@ -276,12 +280,12 @@ test.describe("Cardiology, added by an administrator without code changes", () =
     }
   });
 
-  test("the administrator sets up Cardiology in Masters: template, note fields, a consultant, surgery off", async ({
+  test("the administrator sets up Nephrology in Masters: template, note fields, a consultant, surgery off", async ({
     page,
   }) => {
     await signInAs(page, "admin");
 
-    await test.step("Cardiology, active, on the general consultation template, not performing surgery", async () => {
+    await test.step("Nephrology, active, on the general consultation template, not performing surgery", async () => {
       await page.goto("/masters/specialties");
       await pageShown(page);
       const edit = page.getByRole("link", { name: `Edit ${SPECIALTY}`, exact: true });
@@ -325,19 +329,19 @@ test.describe("Cardiology, added by an administrator without code changes", () =
       ).toHaveCount(1);
     });
 
-    await test.step("its note asks for a required ejection fraction (%) and an optional NYHA class", async () => {
+    await test.step("its note asks for a required eGFR (mL/min) and an optional CKD stage", async () => {
       await openSpecialtyEdit(page, SPECIALTY);
-      for (const f of [EF, NYHA]) original!.fields[f.label] = await fieldState(page, f.label);
+      for (const f of [EGFR, CKD_STAGE]) original!.fields[f.label] = await fieldState(page, f.label);
 
-      await ensureField(page, EF);
-      await ensureField(page, NYHA);
-      await expect(fieldRow(page, EF.label)).toContainText("Number, %");
-      await expect(fieldRow(page, EF.label)).toContainText("Required");
-      await expect(fieldRow(page, NYHA.label)).toContainText("List (choose one): I, II, III, IV");
-      await expect(fieldRow(page, NYHA.label)).toContainText("Optional");
+      await ensureField(page, EGFR);
+      await ensureField(page, CKD_STAGE);
+      await expect(fieldRow(page, EGFR.label)).toContainText("Number, mL/min");
+      await expect(fieldRow(page, EGFR.label)).toContainText("Required");
+      await expect(fieldRow(page, CKD_STAGE.label)).toContainText("List (choose one): G1, G2, G3a, G3b, G4, G5");
+      await expect(fieldRow(page, CKD_STAGE.label)).toContainText("Optional");
     });
 
-    await test.step("a consultant is filed under Cardiology in Masters, Consultants", async () => {
+    await test.step("a consultant is filed under Nephrology in Masters, Consultants", async () => {
       await page.goto("/masters/consultants");
       await pageShown(page);
       const edit = page.getByRole("link", { name: `Edit ${CONSULTANT.name}`, exact: true });
@@ -368,16 +372,16 @@ test.describe("Cardiology, added by an administrator without code changes", () =
     });
   });
 
-  test("the front desk registers a patient with consent and brings them to a Cardiology visit", async ({ page }) => {
+  test("the front desk registers a patient with consent and brings them to a Nephrology visit", async ({ page }) => {
     expect(run.consultantId, "the set-up test ran first").not.toBe("");
     await signInAs(page, "front_desk");
 
     const patient = await test.step("a new patient, with consent recorded", () =>
-      registerPatient(page, CARDIOLOGY_PATIENT)
+      registerPatient(page, NEPHROLOGY_PATIENT)
     );
     run.patient = patient;
 
-    await test.step("Cardiology and its consultant are offered for booking", async () => {
+    await test.step("Nephrology and its consultant are offered for booking", async () => {
       await page.goto(`/patients/${patient.id}/book-opd`);
       await expect(page.getByRole("link", { name: SPECIALTY, exact: true })).toBeVisible();
       await page.getByRole("link", { name: SPECIALTY, exact: true }).click();
@@ -386,11 +390,11 @@ test.describe("Cardiology, added by an administrator without code changes", () =
     });
 
     // Patient appointments were retired (feedback Step 2, 17 Nov 2026): the visit is booked from Book OPD Visit.
-    await test.step("an OPD visit today with the Cardiology consultant", async () => {
+    await test.step("an OPD visit today with the Nephrology consultant", async () => {
       await bookWalkIn(page, patient.id, SPECIALTY, CONSULTANT.name);
     });
 
-    await test.step("the visit is in today's OPD queue under Cardiology", async () => {
+    await test.step("the visit is in today's OPD queue under Nephrology", async () => {
       await page.goto("/opd");
       const row = rowFor(page, patient.uhid);
       await expect(row).toHaveCount(1);
@@ -399,7 +403,7 @@ test.describe("Cardiology, added by an administrator without code changes", () =
     });
   });
 
-  test("the doctor's Cardiology note: empty to start, its fields after the template, the required one enforced", async ({
+  test("the doctor's Nephrology note: empty to start, its fields after the template, the required one enforced", async ({
     page,
   }) => {
     const patient = run.patient;
@@ -411,16 +415,16 @@ test.describe("Cardiology, added by an administrator without code changes", () =
 
     const notePanel = panel(page, GENERIC_TITLE);
     const form = noteForm(page);
-    const ef = () => noteForm(page).getByLabel(`${EF.label} (%)`);
-    const nyha = () => noteForm(page).getByLabel(NYHA.label);
+    const egfr = () => noteForm(page).getByLabel(`${EGFR.label} (${EGFR.unit})`);
+    const ckdStage = () => noteForm(page).getByLabel(CKD_STAGE.label);
 
-    await test.step("the template's sections come first, then Cardiology's own fields", async () => {
+    await test.step("the template's sections come first, then Nephrology's own fields", async () => {
       await expect(page.getByRole("heading", { name: GENERIC_TITLE, exact: true })).toBeVisible();
       const headings = await form.locator("section > h3").allTextContents();
-      expect(headings.length, "the template's sections and Cardiology's").toBeGreaterThan(1);
+      expect(headings.length, "the template's sections and Nephrology's").toBeGreaterThan(1);
       expect(headings[headings.length - 1]).toBe(SPECIALTY);
-      await expect(ef()).toHaveAttribute("required", "");
-      await expect(nyha()).toBeVisible();
+      await expect(egfr()).toHaveAttribute("required", "");
+      await expect(ckdStage()).toBeVisible();
     });
 
     await test.step("nothing is filled in before the doctor writes it", async () => {
@@ -430,35 +434,35 @@ test.describe("Cardiology, added by an administrator without code changes", () =
     });
 
     await test.step("signing without the required field is refused, by the browser and by the server", async () => {
-      await form.locator('[name="f_chief_complaint"]').fill(CARDIOLOGY_NOTE.complaint);
-      await form.locator('[name="f_provisional_diagnosis"]').fill(CARDIOLOGY_NOTE.diagnosis);
-      await nyha().selectOption("III");
-      expect(await ef().evaluate((el) => (el as HTMLInputElement).validity.valueMissing)).toBe(true);
+      await form.locator('[name="f_chief_complaint"]').fill(NEPHROLOGY_NOTE.complaint);
+      await form.locator('[name="f_provisional_diagnosis"]').fill(NEPHROLOGY_NOTE.diagnosis);
+      await ckdStage().selectOption("G3b");
+      expect(await egfr().evaluate((el) => (el as HTMLInputElement).validity.valueMissing)).toBe(true);
 
       await form.evaluate((el) => {
         (el as HTMLFormElement).noValidate = true;
       });
       await page.getByRole("button", { name: /Sign & Save Note/ }).click();
       await expect(
-        page.getByText(`Enter ${EF.label} before signing: it is required in ${SPECIALTY} notes.`).first()
+        page.getByText(`Enter ${EGFR.label} before signing: it is required in ${SPECIALTY} notes.`).first()
       ).toBeVisible();
       await expect(notePanel.getByText("Unsigned draft")).toBeVisible();
       // Nothing was signed, and the note comes back as it was typed.
       await expect(page.getByText(/^Signed by /)).toHaveCount(0);
-      await expect(noteForm(page).locator('[name="f_provisional_diagnosis"]')).toHaveValue(CARDIOLOGY_NOTE.diagnosis);
-      await expect(nyha()).toHaveValue("III");
+      await expect(noteForm(page).locator('[name="f_provisional_diagnosis"]')).toHaveValue(NEPHROLOGY_NOTE.diagnosis);
+      await expect(ckdStage()).toHaveValue("G3b");
     });
 
     await test.step("signed with the values, the note shows them and who signed it", async () => {
-      await ef().fill("35");
+      await egfr().fill("35");
       await signNote(page, run.doctorName);
       const signed = panel(page, GENERIC_TITLE);
       await expect(signed.getByRole("heading", { name: SPECIALTY, exact: true })).toBeVisible();
-      await expect(signed.locator("dt", { hasText: EF.label })).toBeVisible();
-      await expect(signed.locator("dd", { hasText: /^35 %$/ })).toBeVisible();
-      await expect(signed.locator("dt", { hasText: NYHA.label })).toBeVisible();
-      await expect(signed.locator("dd", { hasText: /^III$/ })).toBeVisible();
-      await expect(signed).toContainText(CARDIOLOGY_NOTE.diagnosis);
+      await expect(signed.locator("dt", { hasText: EGFR.label })).toBeVisible();
+      await expect(signed.locator("dd", { hasText: /^35 mL\/min$/ })).toBeVisible();
+      await expect(signed.locator("dt", { hasText: CKD_STAGE.label })).toBeVisible();
+      await expect(signed.locator("dd", { hasText: /^G3b$/ })).toBeVisible();
+      await expect(signed).toContainText(NEPHROLOGY_NOTE.diagnosis);
     });
   });
 
@@ -469,14 +473,14 @@ test.describe("Cardiology, added by an administrator without code changes", () =
     await signInAs(page, "doctor");
     await page.goto(`/doctor/consult/${run.encounterId}`);
 
-    await test.step("a drug on the prescription", () => prescribe(page, CARDIOLOGY_DRUG));
-    run.labTest = await test.step("a laboratory test", () => orderInvestigation(page, "lab", /Lipid Profile/i));
-    run.history = `Exertional breathlessness with ankle oedema for a month. OP visit ${run.encounterId}.`;
+    await test.step("a drug on the prescription", () => prescribe(page, NEPHROLOGY_DRUG));
+    run.labTest = await test.step("a laboratory test", () => orderInvestigation(page, "lab", /Renal Function/i));
+    run.history = `Leg swelling with frothy urine for a month, raised creatinine. OP visit ${run.encounterId}.`;
     run.study = await test.step("an imaging study, with the clinical history", () =>
-      orderInvestigation(page, "imaging", /Echocardiograph/i, run.history)
+      orderInvestigation(page, "imaging", /Ultrasound Abdomen/i, run.history)
     );
     await expect(panel(page, /^Investigations$/)).toContainText("2 ordered");
-    run.followUpId = await test.step("a follow-up in 30 days", () => recordFollowUp(page, "30", CARDIOLOGY_FOLLOW_UP));
+    run.followUpId = await test.step("a follow-up in 30 days", () => recordFollowUp(page, "30", NEPHROLOGY_FOLLOW_UP));
   });
 
   test("the orders reach the lab bench and Radiology; all of it is on the record and the follow-up list", async ({
@@ -507,7 +511,7 @@ test.describe("Cardiology, added by an administrator without code changes", () =
       await page.goto(`/follow-ups?view=all&q=${encodeURIComponent(uhid)}`);
       const row = page.getByRole("row").filter({ has: page.locator(`a[href="/follow-ups/${run.followUpId}"]`) });
       await expect(row).toBeVisible();
-      await expect(row).toContainText(CARDIOLOGY_FOLLOW_UP);
+      await expect(row).toContainText(NEPHROLOGY_FOLLOW_UP);
       await expect(row).toContainText(CONSULTANT.name);
       await expect(row).toContainText("Recommended");
       // Ready to book: since feedback Step 2 the follow-up is attended by an OPD visit, offered on its own page.
@@ -519,16 +523,16 @@ test.describe("Cardiology, added by an administrator without code changes", () =
       await expectOnPatientRecord(page, patient!.id, {
         department: SPECIALTY,
         consultantName: CONSULTANT.name,
-        drug: CARDIOLOGY_DRUG.name,
+        drug: NEPHROLOGY_DRUG.name,
         investigation: { kind: "lab", name: run.labTest },
-        followUpInstructions: CARDIOLOGY_FOLLOW_UP,
+        followUpInstructions: NEPHROLOGY_FOLLOW_UP,
       });
       await page.goto(`/patients/${patient!.id}?tab=investigations`);
       await expect(panel(page, /^Imaging$/).getByRole("row").filter({ hasText: run.study })).toHaveCount(1);
     });
   });
 
-  test("surgery stays unavailable for Cardiology until an administrator enables it; the decision stays a doctor's", async ({
+  test("surgery stays unavailable for Nephrology until an administrator enables it; the decision stays a doctor's", async ({
     page,
     context,
   }) => {
@@ -540,7 +544,7 @@ test.describe("Cardiology, added by an administrator without code changes", () =
     let caseUrl = "";
 
     try {
-      await test.step("with surgery off, the doctor is not offered the Cardiology consultant", async () => {
+      await test.step("with surgery off, the doctor is not offered the Nephrology consultant", async () => {
         await signInAs(page, "doctor");
         await page.goto(`/surgeries/new?patientId=${patientId}`);
         const surgeon = page.getByLabel("Surgeon");
@@ -549,7 +553,7 @@ test.describe("Cardiology, added by an administrator without code changes", () =
         await expect(surgeon.locator("option", { hasText: `· ${SPECIALTY}` })).toHaveCount(0);
       });
 
-      await test.step("a forged plan naming the Cardiology consultant is refused, and nothing is written", async () => {
+      await test.step("a forged plan naming the Nephrology consultant is refused, and nothing is written", async () => {
         await page.getByLabel("Procedure").fill(PROCEDURE);
         await page.getByLabel("Surgeon").evaluate(
           (el, o) => {
@@ -580,7 +584,7 @@ test.describe("Cardiology, added by an administrator without code changes", () =
         // UI-38: the section's own title is the page heading.
         await expect(page.getByRole("heading", { level: 1, name: "Specialties" })).toHaveCount(0);
 
-        // The administrator's Cardiology form is open; then this browser signs
+        // The administrator's Nephrology form is open; then this browser signs
         // in as the doctor, and the form is sent with surgery ticked.
         await signInAs(page, "admin");
         const form = await openSpecialtyEdit(page, SPECIALTY);
@@ -603,11 +607,11 @@ test.describe("Cardiology, added by an administrator without code changes", () =
         await expect(surgeryCell(page, SPECIALTY), "the doctor's form changed nothing").toHaveText("No");
       });
 
-      await test.step("the administrator turns surgery on for Cardiology", async () => {
+      await test.step("the administrator turns surgery on for Nephrology", async () => {
         await setSurgery(page, SPECIALTY, true);
       });
 
-      await test.step("now the doctor is offered the Cardiology consultant, plans a case and sends it for review", async () => {
+      await test.step("now the doctor is offered the Nephrology consultant, plans a case and sends it for review", async () => {
         await signInAs(page, "doctor");
         await page.goto(`/patients/${patientId}`);
         await page.getByRole("link", { name: "Plan Surgery" }).first().click();
@@ -664,7 +668,7 @@ test.describe("Cardiology, added by an administrator without code changes", () =
       await setSurgery(page, SPECIALTY, false);
     }
 
-    await test.step("with surgery off again, the Cardiology consultant is no longer offered", async () => {
+    await test.step("with surgery off again, the Nephrology consultant is no longer offered", async () => {
       await signInAs(page, "doctor");
       await page.goto(`/surgeries/new?patientId=${patientId}`);
       await expect(page.getByLabel("Surgeon").locator("option", { hasText: CONSULTANT.name })).toHaveCount(0);

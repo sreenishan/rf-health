@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { first, type db as DB } from "@/lib/db";
 import * as s from "@/lib/db/schema";
 import { HOSPITAL, WARDS, PAYERS } from "@/lib/constants";
@@ -24,7 +24,9 @@ export type Db = typeof DB;
  * disc with the consultant's initials. Deliberately not a photograph: the client
  * drops real staff portraits in at the same paths and nothing else changes.
  * The two ophthalmologists (Specialty EMR Phase 3, appended so every earlier
- * consultant keeps its id) have no avatar yet: an initial disc shows.
+ * consultant keeps its id) have no avatar yet: an initial disc shows. Nor
+ * have the four added for the new specialty templates (owner request, 30 Nov
+ * 2026, migration 0036), one per specialty, appended likewise.
  */
 export const CONSULTANTS = [
   { name: "Dr. Ramesh Varma", qualification: "MBBS, MD (General Medicine)", regNo: "SMC/48210", department: "General Medicine", photo: "/consultants/ramesh-varma.png" },
@@ -37,6 +39,10 @@ export const CONSULTANTS = [
   { name: "Dr. Lakshmi Devi", qualification: "MBBS, DCH, DNB (Paediatrics)", regNo: "SMC/59440", department: "Paediatrics", photo: "/consultants/lakshmi-devi.png" },
   { name: "Dr. Meenakshi Sundaram", qualification: "MBBS, MS (Ophthalmology)", regNo: "SMC/61207", department: "Ophthalmology", photo: null },
   { name: "Dr. Arvind Kulkarni", qualification: "MBBS, DO, DNB (Ophthalmology)", regNo: "SMC/63518", department: "Ophthalmology", photo: null },
+  { name: "Dr. Rajesh Krishnamurthy", qualification: "MBBS, MD (General Medicine), DM (Cardiology)", regNo: "SMC/52916", department: "Cardiology", photo: null },
+  { name: "Dr. Prashanth Shetty", qualification: "MBBS, MS (ENT)", regNo: "SMC/57243", department: "ENT", photo: null },
+  { name: "Dr. Suresh Babu Naidu", qualification: "MBBS, MS (General Surgery), FMAS", regNo: "SMC/45380", department: "General Surgery", photo: null },
+  { name: "Dr. Ayesha Fathima", qualification: "MBBS, MD (Dermatology, Venereology & Leprosy)", regNo: "SMC/62754", department: "Dermatology", photo: null },
 ] as const;
 
 /**
@@ -98,6 +104,13 @@ export const MORE_LOGINS: { name: string; role: s.AppUser["role"]; username: str
   { name: "Chandrakant More", role: "staff", username: "chandrakant" },
   { name: "Jayanthi Krishnamurthy", role: "staff", username: "jayanthi" },
   { name: "Mohammed Rafiq", role: "staff", username: "rafiq" },
+  // The new specialty templates (owner request, 30 Nov 2026, migration 0036),
+  // appended so every earlier login keeps its id: a doctor login for each
+  // new consultant, so each template can be shown from its own specialty.
+  { name: CONSULTANTS[10].name, role: "doctor", username: "rajesh", consultant: CONSULTANTS[10].name },
+  { name: CONSULTANTS[11].name, role: "doctor", username: "prashanth", consultant: CONSULTANTS[11].name },
+  { name: CONSULTANTS[12].name, role: "doctor", username: "suresh", consultant: CONSULTANTS[12].name },
+  { name: CONSULTANTS[13].name, role: "doctor", username: "ayesha", consultant: CONSULTANTS[13].name },
 ];
 
 /** Bed counts per ward — ~40 beds total across the four wards. */
@@ -107,6 +120,18 @@ export const WARD_BED_COUNTS: Record<string, { count: number; prefix: string }> 
   Private: { count: 8, prefix: "P" },
   ICU: { count: 6, prefix: "ICU" },
 };
+
+/**
+ * The consultation tariffs of the specialties added on 30 Nov 2026 (migration
+ * 0036), in whole rupees. Demo rates: the hospital sets its own in Masters,
+ * Services. The migration adds none (as 0021 added none for Ophthalmology).
+ */
+export const NEW_SPECIALTY_TARIFFS = [
+  { name: "Cardiology Consultation", rate: 800 },
+  { name: "ENT Consultation", rate: 600 },
+  { name: "General Surgery Consultation", rate: 700 },
+  { name: "Dermatology Consultation", rate: 600 },
+] as const;
 
 export async function runSeed(db: Db): Promise<void> {
   // Read (and checked against the password rule) before anything is written,
@@ -137,7 +162,12 @@ export async function runSeed(db: Db): Promise<void> {
         .onConflictDoNothing();
   // Migration 0021 adds Ophthalmology inactive (its template is a draft
   // pending clinical review); the demo turns it on so the eye clinic shows.
-  await db.update(s.specialty).set({ active: true }).where(eq(s.specialty.name, "Ophthalmology"));
+  // Migration 0036 adds Cardiology, ENT, General Surgery and Dermatology
+  // inactive for the same reason; the demo turns them on too.
+  await db
+        .update(s.specialty)
+        .set({ active: true })
+        .where(inArray(s.specialty.name, ["Ophthalmology", "Cardiology", "ENT", "General Surgery", "Dermatology"]));
 
   // ── Consultants ─────────────────────────────────────────────────────────
   await db.insert(s.consultant)
@@ -229,6 +259,11 @@ export async function runSeed(db: Db): Promise<void> {
   // patient details, which give every patient their consents.
   const { seedEyeClinic } = await import("./eye-clinic");
   await seedEyeClinic(db, new Date());
+
+  // The four specialties added on 30 Nov 2026 (migration 0036): each one's
+  // consultation tariff, after every other service, so a visit to it is
+  // charged like any other ("<Specialty> Consultation", @/lib/billing).
+  await db.insert(s.service).values(NEW_SPECIALTY_TARIFFS.map((t) => ({ name: t.name, category: "Consultation" as const, rate: t.rate })));
 
   // Richer patient details: consents, structured allergies, medication history.
   const { seedPatientDetails } = await import("./patient-details");

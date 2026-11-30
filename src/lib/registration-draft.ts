@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { secureCookies } from "@/lib/deployment";
+import { cookieJson } from "@/lib/cookie-json";
 
 /**
  * The registration form as the clerk typed it, held for one round trip when
@@ -46,7 +47,7 @@ export async function readRegistrationDraft(): Promise<RegistrationDraft | null>
   const raw = (await cookies()).get(DRAFT_COOKIE)?.value;
   if (!raw) return null;
   try {
-    const v = JSON.parse(decodeURIComponent(raw)) as Partial<RegistrationDraft>;
+    const v = JSON.parse(cookieJson(raw)) as Partial<RegistrationDraft>;
     if (typeof v?.name !== "string") return null;
     const s = (k: Exclude<keyof RegistrationDraft, "consent">) => (typeof v[k] === "string" ? (v[k] as string) : "");
     return {

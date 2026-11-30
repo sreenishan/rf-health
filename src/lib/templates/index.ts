@@ -5,6 +5,10 @@ import orthopaedics from "./orthopaedics.json";
 import obstetricsGynaecology from "./obstetrics-gynaecology.json";
 import paediatrics from "./paediatrics.json";
 import ophthalmology from "./ophthalmology.json";
+import cardiology from "./cardiology.json";
+import ent from "./ent.json";
+import generalSurgery from "./general-surgery.json";
+import dermatology from "./dermatology.json";
 import generalMedicineV1 from "./v1/general-medicine.json";
 import orthopaedicsV1 from "./v1/orthopaedics.json";
 import obstetricsGynaecologyV1 from "./v1/obstetrics-gynaecology.json";
@@ -32,6 +36,12 @@ const NOTE_TEMPLATES: ClinicalTemplate[] = [
   paediatrics as ClinicalTemplate,
   // Specialty EMR Phase 3: a draft, to be reviewed by an ophthalmologist before production use.
   ophthalmology as ClinicalTemplate,
+  // Owner request, 30 Nov 2026 (migration 0036): drafts, each to be reviewed by
+  // a consultant of its specialty before production use.
+  cardiology as ClinicalTemplate,
+  ent as ClinicalTemplate,
+  generalSurgery as ClinicalTemplate,
+  dermatology as ClinicalTemplate,
 ].map((t) => assertTemplateVersion(assertNoPrefill(t)));
 
 /**
@@ -101,7 +111,9 @@ const FIRST_VERSIONS: Record<string, ClinicalTemplate> = Object.fromEntries(
 /**
  * The definition a note signed before 0019 (no stored definition) was written
  * in: version 1 of its key. A template that had no version 1 before 0019
- * (Ophthalmology, new with Phase 3) reads in its current version. Undefined
+ * (Ophthalmology, new with Phase 3, and the four added on 30 Nov 2026:
+ * Cardiology, ENT, General Surgery, Dermatology) reads in its current
+ * version. Undefined
  * for a key the code no longer has.
  */
 export function firstVersionTemplate(key: string): ClinicalTemplate | undefined {

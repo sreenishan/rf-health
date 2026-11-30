@@ -1,0 +1,690 @@
+{
+  "$comment": "Draft clinical template: must be reviewed and approved by a qualified cardiologist before production use.",
+  "key": "cardiology",
+  "version": 1,
+  "department": "Cardiology",
+  "title": "Cardiology Consultation Note",
+  "sections": [
+    {
+      "title": "Presenting Complaint",
+      "fields": [
+        {
+          "key": "chief_complaint",
+          "label": "Chief Complaint",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Each complaint with its duration, in the patient's own words"
+        },
+        {
+          "key": "duration",
+          "label": "Duration",
+          "type": "text",
+          "span": 4,
+          "formSpan": 6,
+          "placeholder": "How long, as the patient gives it"
+        },
+        {
+          "key": "chest_pain_character",
+          "label": "Chest Pain Character",
+          "type": "select",
+          "span": 8,
+          "formSpan": 12,
+          "options": [
+            "No chest pain",
+            "Pressure or tightness",
+            "Heaviness or squeezing",
+            "Burning",
+            "Sharp or stabbing",
+            "Tearing"
+          ]
+        },
+        {
+          "key": "chest_pain_site",
+          "label": "Chest Pain Site",
+          "type": "text",
+          "span": 4,
+          "formSpan": 6,
+          "placeholder": "Retrosternal, left chest, epigastric"
+        },
+        {
+          "key": "chest_pain_radiation",
+          "label": "Chest Pain Radiation",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "No radiation",
+            "Left arm",
+            "Both arms",
+            "Jaw or neck",
+            "Back or interscapular",
+            "Epigastrium"
+          ]
+        },
+        {
+          "key": "chest_pain_duration",
+          "label": "Chest Pain Duration and Triggers",
+          "type": "text",
+          "span": 4,
+          "formSpan": 12,
+          "placeholder": "How long each episode lasts, what brings it on and relieves it"
+        },
+        {
+          "key": "dyspnoea_nyha",
+          "label": "Dyspnoea (NYHA Class)",
+          "type": "select",
+          "span": 12,
+          "options": [
+            "No dyspnoea",
+            "NYHA I: no limitation of ordinary activity",
+            "NYHA II: slight limitation, breathless on ordinary activity",
+            "NYHA III: marked limitation, breathless on less than ordinary activity",
+            "NYHA IV: breathless at rest"
+          ]
+        },
+        {
+          "key": "palpitations",
+          "label": "Palpitations",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Present, regular",
+            "Present, irregular"
+          ]
+        },
+        {
+          "key": "syncope",
+          "label": "Syncope",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Presyncope",
+            "Syncope"
+          ]
+        },
+        {
+          "key": "orthopnoea",
+          "label": "Orthopnoea",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Present"
+          ]
+        },
+        {
+          "key": "pnd",
+          "label": "Paroxysmal Nocturnal Dyspnoea (PND)",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Absent",
+            "Present"
+          ]
+        },
+        {
+          "key": "pedal_oedema",
+          "label": "Pedal Oedema",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Absent",
+            "Present, bilateral",
+            "Present, unilateral"
+          ]
+        },
+        {
+          "key": "hopi",
+          "label": "History of Presenting Illness",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Onset, progression, relation to exertion, sweating, nausea or fatigue"
+        }
+      ]
+    },
+    {
+      "title": "Cardiac History & Risk Factors",
+      "fields": [
+        {
+          "key": "hypertension",
+          "label": "Hypertension",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Present, controlled",
+            "Present, uncontrolled"
+          ]
+        },
+        {
+          "key": "diabetes",
+          "label": "Diabetes Mellitus",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Present, controlled",
+            "Present, uncontrolled"
+          ]
+        },
+        {
+          "key": "dyslipidaemia",
+          "label": "Dyslipidaemia",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Present",
+            "Not known"
+          ]
+        },
+        {
+          "key": "smoking",
+          "label": "Smoking / Tobacco",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Never",
+            "Former smoker",
+            "Current smoker",
+            "Smokeless tobacco"
+          ]
+        },
+        {
+          "key": "family_history_cad",
+          "label": "Family History of Premature CAD",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Absent",
+            "Present",
+            "Not known"
+          ]
+        },
+        {
+          "key": "prior_coronary_events",
+          "label": "Prior MI / PCI / CABG",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "Myocardial infarction",
+            "PCI (stent)",
+            "CABG",
+            "More than one of these"
+          ]
+        },
+        {
+          "key": "prior_cardiac_details",
+          "label": "Prior Cardiac Details",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Year, vessel or graft, hospital, earlier echo or angiography"
+        },
+        {
+          "key": "past_history",
+          "label": "Past History",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Rheumatic fever, valve disease, stroke, kidney disease, thyroid"
+        },
+        {
+          "key": "current_medications",
+          "label": "Current Medications",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Antiplatelets, statins, beta blockers, anticoagulants, with doses"
+        }
+      ]
+    },
+    {
+      "title": "General & CVS Examination",
+      "fields": [
+        {
+          "key": "pulse_rate",
+          "label": "Pulse Rate (/min)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 20,
+          "max": 250,
+          "integer": true
+        },
+        {
+          "key": "pulse_rhythm",
+          "label": "Pulse Rhythm",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Regular",
+            "Regularly irregular",
+            "Irregularly irregular"
+          ]
+        },
+        {
+          "key": "pulse_volume",
+          "label": "Pulse Volume",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Normal",
+            "Low volume",
+            "High volume",
+            "Collapsing"
+          ]
+        },
+        {
+          "key": "bp_right_systolic",
+          "label": "BP Right Arm Systolic (mmHg)",
+          "type": "number",
+          "span": 3,
+          "formSpan": 6,
+          "min": 50,
+          "max": 280,
+          "integer": true
+        },
+        {
+          "key": "bp_right_diastolic",
+          "label": "BP Right Arm Diastolic (mmHg)",
+          "type": "number",
+          "span": 3,
+          "formSpan": 6,
+          "min": 20,
+          "max": 180,
+          "integer": true
+        },
+        {
+          "key": "bp_left_systolic",
+          "label": "BP Left Arm Systolic (mmHg)",
+          "type": "number",
+          "span": 3,
+          "formSpan": 6,
+          "min": 50,
+          "max": 280,
+          "integer": true
+        },
+        {
+          "key": "bp_left_diastolic",
+          "label": "BP Left Arm Diastolic (mmHg)",
+          "type": "number",
+          "span": 3,
+          "formSpan": 6,
+          "min": 20,
+          "max": 180,
+          "integer": true
+        },
+        {
+          "key": "jvp",
+          "label": "JVP",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Not raised",
+            "Raised",
+            "Not visualised"
+          ]
+        },
+        {
+          "key": "apex_beat",
+          "label": "Apex Beat",
+          "type": "text",
+          "span": 8,
+          "formSpan": 12,
+          "placeholder": "Position, and character",
+          "normalText": "In the left fifth intercostal space, medial to the midclavicular line, normal character"
+        },
+        {
+          "key": "heart_sounds",
+          "label": "Heart Sounds",
+          "type": "text",
+          "span": 12,
+          "placeholder": "First and second sounds, splitting",
+          "normalText": "S1 S2 heard, normal"
+        },
+        {
+          "key": "murmur",
+          "label": "Murmur",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Systolic",
+            "Diastolic",
+            "Continuous",
+            "Systolic and diastolic"
+          ]
+        },
+        {
+          "key": "murmur_grade",
+          "label": "Murmur Grade",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Grade 1/6",
+            "Grade 2/6",
+            "Grade 3/6",
+            "Grade 4/6",
+            "Grade 5/6",
+            "Grade 6/6"
+          ]
+        },
+        {
+          "key": "murmur_site_radiation",
+          "label": "Murmur Site and Radiation",
+          "type": "text",
+          "span": 4,
+          "formSpan": 12,
+          "placeholder": "Area best heard, where it radiates, manoeuvres"
+        },
+        {
+          "key": "added_sounds",
+          "label": "Added Sounds",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "Third heart sound (S3)",
+            "Fourth heart sound (S4)",
+            "Pericardial rub",
+            "Ejection click",
+            "Opening snap"
+          ]
+        },
+        {
+          "key": "peripheral_pulses",
+          "label": "Peripheral Pulses",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Radial, femoral, popliteal and pedal pulses, delay or bruit",
+          "normalText": "All peripheral pulses palpable and equal, no radio-femoral delay"
+        },
+        {
+          "key": "oedema_grade",
+          "label": "Oedema",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Absent",
+            "Pitting, ankle",
+            "Pitting, up to knee",
+            "Pitting, above knee",
+            "Sacral",
+            "Non-pitting"
+          ]
+        },
+        {
+          "key": "chest_auscultation",
+          "label": "Chest Auscultation",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Basal crepitations, wheeze, effusion",
+          "normalText": "Bilateral air entry equal, no crepitations"
+        }
+      ]
+    },
+    {
+      "title": "Investigations",
+      "fields": [
+        {
+          "key": "ecg_findings",
+          "label": "ECG Findings",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Rhythm, rate, axis, ST and T changes, Q waves, blocks"
+        },
+        {
+          "key": "echo_ef",
+          "label": "Echo: LV Ejection Fraction (%)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 5,
+          "max": 85,
+          "integer": true
+        },
+        {
+          "key": "echo_rwma",
+          "label": "Echo: Regional Wall Motion",
+          "type": "select",
+          "span": 8,
+          "formSpan": 12,
+          "options": [
+            "No RWMA",
+            "RWMA present",
+            "Global hypokinesia",
+            "Echo not done"
+          ]
+        },
+        {
+          "key": "echo_valves",
+          "label": "Echo: Valves and Other Findings",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Valve lesions and severity, chamber sizes, pericardium, pulmonary pressure"
+        },
+        {
+          "key": "troponin",
+          "label": "Troponin",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Not done",
+            "Negative",
+            "Positive",
+            "Awaited"
+          ]
+        },
+        {
+          "key": "lipid_profile",
+          "label": "Lipid Profile",
+          "type": "text",
+          "span": 8,
+          "formSpan": 12,
+          "placeholder": "Total cholesterol, LDL, HDL, triglycerides, as reported"
+        },
+        {
+          "key": "stress_holter",
+          "label": "TMT / Holter",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Exercise test result and workload reached, Holter rhythm findings"
+        },
+        {
+          "key": "investigations",
+          "label": "Other Investigations",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Blood counts, renal function, sugar, chest X-ray, angiography"
+        }
+      ]
+    },
+    {
+      "title": "Assessment & Plan",
+      "fields": [
+        {
+          "key": "provisional_diagnosis",
+          "label": "Provisional Diagnosis",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Working diagnosis, functional class, and what is to be ruled out"
+        },
+        {
+          "key": "risk_score",
+          "label": "Risk Score",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Score used and its result, such as HEART, TIMI or GRACE"
+        },
+        {
+          "key": "plan",
+          "label": "Plan of Management",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Medication, investigations advised, intervention or admission decision, lifestyle advice"
+        },
+        {
+          "key": "follow_up",
+          "label": "Follow-up",
+          "type": "text",
+          "span": 12,
+          "placeholder": "When to review, and what for"
+        }
+      ]
+    }
+  ],
+  "roundSections": [
+    {
+      "title": "Progress",
+      "fields": [
+        {
+          "key": "subjective",
+          "label": "Subjective / Complaints Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Chest pain, breathlessness, palpitations, urine output since the last round"
+        },
+        {
+          "key": "general_condition",
+          "label": "General Condition",
+          "type": "select",
+          "span": 4,
+          "options": [
+            "Improving",
+            "Stable",
+            "Static",
+            "Deteriorating"
+          ]
+        },
+        {
+          "key": "febrile_status",
+          "label": "Febrile Status",
+          "type": "select",
+          "span": 4,
+          "formSpan": 3,
+          "options": [
+            "Afebrile",
+            "Febrile"
+          ]
+        },
+        {
+          "key": "dyspnoea_nyha",
+          "label": "Dyspnoea (NYHA Class)",
+          "type": "select",
+          "span": 12,
+          "options": [
+            "No dyspnoea",
+            "NYHA I: no limitation of ordinary activity",
+            "NYHA II: slight limitation, breathless on ordinary activity",
+            "NYHA III: marked limitation, breathless on less than ordinary activity",
+            "NYHA IV: breathless at rest"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Examination",
+      "fields": [
+        {
+          "key": "pulse_rate",
+          "label": "Pulse Rate (/min)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 6,
+          "min": 20,
+          "max": 250,
+          "integer": true
+        },
+        {
+          "key": "pulse_rhythm",
+          "label": "Pulse Rhythm",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Regular",
+            "Regularly irregular",
+            "Irregularly irregular"
+          ]
+        },
+        {
+          "key": "jvp",
+          "label": "JVP",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Not raised",
+            "Raised",
+            "Not visualised"
+          ]
+        },
+        {
+          "key": "cvs",
+          "label": "Cardiovascular (CVS)",
+          "type": "text",
+          "span": 6,
+          "normalText": "S1 S2 heard, no murmur"
+        },
+        {
+          "key": "chest_auscultation",
+          "label": "Chest Auscultation",
+          "type": "text",
+          "span": 6,
+          "normalText": "Bilateral air entry equal, no crepitations"
+        },
+        {
+          "key": "oedema_grade",
+          "label": "Oedema",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Absent",
+            "Pitting, ankle",
+            "Pitting, up to knee",
+            "Pitting, above knee",
+            "Sacral",
+            "Non-pitting"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Plan",
+      "fields": [
+        {
+          "key": "plan",
+          "label": "Plan for Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Medication changes, fluid balance, investigations, mobilisation and discharge planning"
+        }
+      ]
+    }
+  ]
+}
