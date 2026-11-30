@@ -21,7 +21,7 @@ export async function jobsOverview(now: Date): Promise<JobsOverview> {
       .select()
       .from(jobAlert)
       .where(gt(jobAlert.expiresAt, now))
-      .orderBy(sql`case ${jobAlert.severity} when 'critical' then 0 when 'warn' then 1 else 2 end`, desc(jobAlert.updatedAt))
+      .orderBy(sql`case ${jobAlert.severity} when 'critical' then 0 when 'warn' then 1 else 2 end`, desc(jobAlert.updatedAt), desc(jobAlert.id))
       .limit(100);
     return { ready: true, last: new Map(latest.map((r) => [r.job, r])), recent, alerts };
   } catch (e) {

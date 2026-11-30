@@ -129,7 +129,7 @@ export default async function WardChartPage({
       .select()
       .from(nursingNote)
       .where(eq(nursingNote.admissionId, id))
-      .orderBy(desc(nursingNote.recordedAt));
+      .orderBy(desc(nursingNote.recordedAt), desc(nursingNote.id));
 
   // Vitals key on the encounter, so the ward chart and the OPD triage reading
   // that started this visit are the same running chart.
@@ -137,7 +137,7 @@ export default async function WardChartPage({
       .select()
       .from(vitals)
       .where(eq(vitals.encounterId, row.enc.id))
-      .orderBy(desc(vitals.recordedAt));
+      .orderBy(desc(vitals.recordedAt), desc(vitals.id));
 
   // Who recorded each reading, by name.
   const recorders = await recorderNames(readings.map((v) => v.recordedBy));

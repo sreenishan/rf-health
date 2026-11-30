@@ -81,7 +81,7 @@ export default async function SummariesPage({
     .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
     .leftJoin(dischargeSummary, eq(dischargeSummary.admissionId, admission.id))
     .where(or(isNull(admission.dischargedAt), gte(admission.dischargedAt, since)))
-    .orderBy(sql`${admission.dischargedAt} is not null`, desc(admission.dischargedAt), desc(admission.admittedAt));
+    .orderBy(sql`${admission.dischargedAt} is not null`, desc(admission.dischargedAt), desc(admission.admittedAt), desc(admission.id));
 
   const ids = stays.map((s) => s.admissionId);
   // Where each patient is, or was at discharge: the stay's latest occupancy.

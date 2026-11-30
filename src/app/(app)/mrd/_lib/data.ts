@@ -476,7 +476,8 @@ export async function getCaseRecords(chapter?: string, now: Date = new Date()): 
   return built.sort((a, b) => {
     const at = a.codes[0]?.codedAt.getTime() ?? 0;
     const bt = b.codes[0]?.codedAt.getTime() ?? 0;
-    return bt - at;
+    // Newest first; a tie by the episode's close, then its id (stable on refresh).
+    return bt - at || b.closedAt.getTime() - a.closedAt.getTime() || b.encounterId - a.encounterId;
   });
 }
 

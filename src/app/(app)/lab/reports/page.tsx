@@ -64,7 +64,7 @@ export default async function ReleasedReportsPage({
   const now = new Date();
   const released = (await labRows())
     .filter((r) => r.stage === "validated")
-    .sort((a, b) => (b.validatedAt?.getTime() ?? 0) - (a.validatedAt?.getTime() ?? 0));
+    .sort((a, b) => (b.validatedAt?.getTime() ?? 0) - (a.validatedAt?.getTime() ?? 0) || b.order.id - a.order.id);
 
   const today = released.filter((r) => r.validatedAt && sameDay(r.validatedAt, now)).length;
   const withAbnormal = released.filter((r) => r.abnormalCount > 0).length;

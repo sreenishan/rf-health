@@ -389,8 +389,11 @@ test("after release, a value is amended with a reason: Amended, with the value f
   // A number with its unit stays on one line.
   await expect(row.locator("[data-original-value]")).toHaveCSS("white-space", "nowrap");
   await expect(revisions(page)).toHaveCount(3);
-  await expect(revisions(page).last()).toContainText("Amended after release");
-  await expect(revisions(page).last()).toContainText("Wrong sample tested");
+  // Newest first (owner, 30 Nov 2026): the amendment heads the log, the first correction is at the foot.
+  await expect(revisions(page).first()).toContainText("Amended after release");
+  await expect(revisions(page).first()).toContainText("Wrong sample tested");
+  await expect(revisions(page).last()).toContainText("Corrected before release");
+  await expect(revisions(page).last()).toContainText("Transcription error");
 
   await page.goto("/lab/reports");
   await pageShown(page);
@@ -558,6 +561,8 @@ test("two identical amendments sent at the same moment write one; a value amende
   await expect(row.locator("[data-original-value]")).toHaveText("Original: 170 mg/dL");
   await expect(revisions(page)).toHaveCount(4);
   await expect(revisions(page).filter({ hasText: "450" })).toHaveCount(1);
+  // Newest first: the amendment to 450 heads the log.
+  await expect(revisions(page).first()).toContainText("450");
 
   // The critical results list shows the amended value with the value first released.
   await page.goto("/lab/results?flag=critical");
@@ -738,13 +743,18 @@ test("the doctor sees the addenda beneath the report on the record and the pad, 
   await expect(study).toBeVisible();
   await expect(study).toContainText(IMPRESSION);
   await expect(study.locator("[data-addendum]")).toHaveCount(2);
-  await expect(study.locator("[data-addendum]").first()).toContainText(ADDENDUM);
-  await expect(study.locator("[data-addendum]").first()).toContainText("Signed by");
+  // Newest first (owner, 30 Nov 2026), each keeping its number: the later addendum is Addendum 2, on top.
+  await expect(study.locator("[data-addendum]").first()).toContainText("Addendum 2");
+  await expect(study.locator("[data-addendum]").first()).toContainText("Old healed rib fracture");
+  await expect(study.locator("[data-addendum]").last()).toContainText("Addendum 1");
+  await expect(study.locator("[data-addendum]").last()).toContainText(ADDENDUM);
+  await expect(study.locator("[data-addendum]").last()).toContainText("Signed by");
 
   await page.goto(`/doctor/consult/${encounterId}`);
   const pad = panel(page, /^Investigations$/).getByRole("listitem").filter({ hasText: IMPRESSION }).first();
   await expect(pad).toContainText(IMPRESSION);
-  await expect(pad.locator("[data-addendum]").first()).toContainText(ADDENDUM);
+  await expect(pad.locator("[data-addendum]").first()).toContainText("Old healed rib fracture");
+  await expect(pad.locator("[data-addendum]").last()).toContainText(ADDENDUM);
 
   const alerts = await alertTexts(page);
   expect(alerts).toContain(`Addendum to ${studyName} · ${patient!.uhid}`);
@@ -876,7 +886,8 @@ test("another consultant's visit: its amendment and addendum do not reach a doct
     await expect(listed).toContainText("Amended");
     await expect(listed.locator('[data-label="Released By"]'), "Released By").toHaveText(releaserName);
     await openOrder(page, cultureId, CULTURE);
-    await expect(revisions(page).last()).toContainText(amenderName);
+    // Newest first: the amendment heads the log.
+    await expect(revisions(page).first()).toContainText(amenderName);
 
     // The study: performed, reported, and given an addendum.
     await signInAs(page, "radiology");

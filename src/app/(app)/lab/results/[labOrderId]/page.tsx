@@ -450,11 +450,11 @@ export default async function LabOrderPage({
           {/* ── Correct (before release) or amend (after) ──────────────────── */}
           {canRevise && revising && <RevisionForm ctx={ctx} test={test} stage={revising} />}
 
-          {/* ── Every change, oldest first ─────────────────────────────────── */}
+          {/* ── Every change, newest first (owner, 30 Nov 2026) ───────────── */}
           {ctx.revisions.length > 0 && (
             <Panel
               title="Changes to These Results"
-              note="oldest first; nothing is deleted"
+              note="newest first; nothing is deleted"
               className="order-4"
               bodyClassName="p-0"
             >
@@ -476,7 +476,7 @@ export default async function LabOrderPage({
                   </tr>
                 </THead>
                 <TBody role="rowgroup" className={STACK_560.body}>
-                  {ctx.revisions.map((v) => (
+                  {[...ctx.revisions].reverse().map((v) => (
                     <TR key={v.id} role="row" data-revision={v.stage} className={STACK_560.row}>
                       {/* fmtDateTime's text, its date and its time each kept whole: one line from 700px of card;
                           beside the rail at 1280 (583px) the time may go under the date, so the log needs about

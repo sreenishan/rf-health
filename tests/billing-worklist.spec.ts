@@ -67,7 +67,11 @@ test.describe("D-49: the billing worklist, oldest first, one action per row", ()
     expect(worklist, "no newest-first order left on the worklist").not.toContain("desc(");
     // The order key is the instant the row shows as Closed.
     expect(worklist).toContain("closedAt: r.dischargedAt ?? r.startedAt,");
-    expect(fnBody(BILLING, "getBilledEncounters")).toContain(".orderBy(desc(encounter.startedAt));");
+    // Owner, 30 Nov 2026: newest first by the bill date the history shows, the later visit first on a tie.
+    const history = fnBody(BILLING, "getBilledEncounters");
+    expect(history).toContain(".orderBy(desc(encounter.startedAt), desc(encounter.id));");
+    expect(history).toContain(".sort((a, b) => b.billDate.getTime() - a.billDate.getTime() || b.encounterId - a.encounterId);");
+    expect(history, "no oldest-first order on the history").not.toContain("asc(");
   });
 
   test("the page: one link per row from worklistAction, and each row carries its Closed instant", () => {

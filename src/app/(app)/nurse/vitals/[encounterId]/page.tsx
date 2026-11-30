@@ -75,7 +75,7 @@ export default async function RecordVitalsPage({
       .select()
       .from(vitals)
       .where(eq(vitals.encounterId, id))
-      .orderBy(desc(vitals.recordedAt));
+      .orderBy(desc(vitals.recordedAt), desc(vitals.id));
   const last = earlier[0];
   // Who recorded each reading, and who closed the visit if it is closed, by name.
   const closed = isClosedVisit(row.enc.status);

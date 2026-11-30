@@ -46,7 +46,7 @@ test("the alerts' facts: a patient in a bed, not discharged, last reading or els
   expect(chart).toContain('import { vitalsOverdue } from "@/lib/vitals-due";');
   // `place` is the open bed occupancy (toTs IS NULL); `readings` are newest first.
   expect(chart).toMatch(/\.where\(and\(eq\(bedOccupancy\.admissionId, id\), isNull\(bedOccupancy\.toTs\)\)\)/);
-  expect(chart).toContain(".orderBy(desc(vitals.recordedAt));");
+  expect(chart).toContain(".orderBy(desc(vitals.recordedAt), desc(vitals.id));");
   expect(chart).toContain("const lastReading = readings[0];");
   expect(chart).toMatch(
     /const vitalsDue =\s*!!place && !row\.adm\.dischargedAt && vitalsOverdue\(lastReading\?\.recordedAt \?\? row\.adm\.admittedAt, now\);/

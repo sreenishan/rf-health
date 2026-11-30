@@ -1155,7 +1155,7 @@ export type BilledEncounter = {
   balance: number;
 };
 
-/** Every encounter that has reached `billed` — the browsable bill history. */
+/** Every encounter that has reached `billed` — the browsable bill history, newest bill date first (owner, 30 Nov 2026). */
 export async function getBilledEncounters(): Promise<BilledEncounter[]> {
   const rows = await db
       .select({
@@ -1169,12 +1169,13 @@ export async function getBilledEncounters(): Promise<BilledEncounter[]> {
       .from(encounter)
       .innerJoin(patient, eq(patient.id, encounter.patientId))
       .where(eq(encounter.status, STATUS_BILLED))
-      .orderBy(desc(encounter.startedAt));
+      .orderBy(desc(encounter.startedAt), desc(encounter.id));
 
   // Grouped reads for every bill rather than a bill summary per row.
   const ids = rows.map((r) => r.encounterId);
   const [totalsOf, numbers] = await Promise.all([getBillTotals(ids), billNos(ids)]);
 
+  // The list shows the bill date, so it is ordered by it (newest first, then the later visit).
   return rows.map((r) => {
       const s = totalsOf.get(r.encounterId)!;
       return {
@@ -1190,7 +1191,8 @@ export async function getBilledEncounters(): Promise<BilledEncounter[]> {
         patientShare: s.patientTotal,
         balance: s.balance,
       };
-    });
+    })
+    .sort((a, b) => b.billDate.getTime() - a.billDate.getTime() || b.encounterId - a.encounterId);
 }
 
 async function postedTotals(): Promise<Map<number, number>> {

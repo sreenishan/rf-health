@@ -330,11 +330,12 @@ test("1.2: the worklists name the ordering doctor, where the patient is and the 
     await pad.getByRole("button", { name: "Add", exact: true }).click();
     await toast(page, kind === "imaging" ? "Imaging study ordered. It is on the Radiology worklist." : "Investigation ordered.");
   }
-  // The pad: the precise stage, and who ordered.
-  const labLine = panel(page, /^Investigations$/).getByRole("listitem").filter({ hasText: stay.lab }).last();
+  // The pad: the precise stage, and who ordered. Investigations read newest first (owner, 30 Nov 2026),
+  // so this run's order is the first line of its name (an earlier run's may sit below it).
+  const labLine = panel(page, /^Investigations$/).getByRole("listitem").filter({ hasText: stay.lab }).first();
   await expect(labLine).toContainText(LAB_STAGE_WORDING.ordered);
   await expect(labLine.locator("[data-ordered-by]")).toHaveText(` by ${doctor}`);
-  const studyLine = panel(page, /^Investigations$/).getByRole("listitem").filter({ hasText: stay.study }).last();
+  const studyLine = panel(page, /^Investigations$/).getByRole("listitem").filter({ hasText: stay.study }).first();
   await expect(studyLine).toContainText(RADIOLOGY_STAGE_WORDING.ordered);
 
   const today = fmtDate(new Date());

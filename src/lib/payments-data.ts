@@ -49,7 +49,7 @@ export type DiscountRow = {
 };
 export type RequestRow = DiscountRequest & { requestedByName: string | null; decidedByName: string | null };
 
-/** Every receipt, refund, discount and discount request on a visit, oldest first. */
+/** Every receipt, refund, discount and discount request on a visit, newest first (owner, 30 Nov 2026). */
 export async function visitPayments(encounterId: number): Promise<{
   receipts: ReceiptRow[];
   refunds: RefundRow[];
@@ -63,13 +63,13 @@ export async function visitPayments(encounterId: number): Promise<{
       .leftJoin(appUser, eq(appUser.id, receipt.receivedBy))
       .leftJoin(cancelledBy, eq(cancelledBy.id, receipt.cancelledBy))
       .where(eq(receipt.encounterId, encounterId))
-      .orderBy(asc(receipt.receivedAt), asc(receipt.id)),
+      .orderBy(desc(receipt.receivedAt), desc(receipt.id)),
     db
       .select({ r: refund, refundedByName: appUser.name })
       .from(refund)
       .leftJoin(appUser, eq(appUser.id, refund.refundedBy))
       .where(eq(refund.encounterId, encounterId))
-      .orderBy(asc(refund.refundedAt), asc(refund.id)),
+      .orderBy(desc(refund.refundedAt), desc(refund.id)),
     db
       .select({ d: billDiscount, givenByName: appUser.name, approvedByName: decidedBy.name })
       .from(billDiscount)
@@ -77,14 +77,14 @@ export async function visitPayments(encounterId: number): Promise<{
       .leftJoin(discountRequest, eq(discountRequest.id, billDiscount.requestId))
       .leftJoin(decidedBy, eq(decidedBy.id, discountRequest.decidedBy))
       .where(eq(billDiscount.encounterId, encounterId))
-      .orderBy(asc(billDiscount.givenAt), asc(billDiscount.id)),
+      .orderBy(desc(billDiscount.givenAt), desc(billDiscount.id)),
     db
       .select({ q: discountRequest, requestedByName: appUser.name, decidedByName: decidedBy.name })
       .from(discountRequest)
       .leftJoin(appUser, eq(appUser.id, discountRequest.requestedBy))
       .leftJoin(decidedBy, eq(decidedBy.id, discountRequest.decidedBy))
       .where(eq(discountRequest.encounterId, encounterId))
-      .orderBy(asc(discountRequest.requestedAt), asc(discountRequest.id)),
+      .orderBy(desc(discountRequest.requestedAt), desc(discountRequest.id)),
   ]);
   const lineIds = discounts.map((d) => d.d.billLineId);
   const reversed = lineIds.length
@@ -373,7 +373,7 @@ export async function collections(
       note: x.r.reason,
       receiptKind: null,
     })),
-  ].sort((a, b) => a.at.getTime() - b.at.getTime() || a.number.localeCompare(b.number));
+  ].sort((a, b) => b.at.getTime() - a.at.getTime() || b.number.localeCompare(a.number) || b.id - a.id);
 
   const zero = (): ModeTotals => ({ received: 0, cancelled: 0, refunded: 0, net: 0 });
   const byMode = Object.fromEntries(PAYMENT_MODES.map((m) => [m, zero()])) as Record<PaymentMode, ModeTotals>;

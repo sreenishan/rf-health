@@ -150,7 +150,8 @@ export default async function IpdSummaryDocument({ params }: { params: Promise<{
     .from(surgery)
     .innerJoin(consultant, eq(consultant.id, surgery.surgeonId))
     .where(and(eq(surgery.encounterId, enc.id), ne(surgery.status, "cancelled")))
-    .orderBy(asc(surgery.createdAt));
+    // Newest first (owner, 30 Nov 2026). The Course in Hospital above stays oldest first: it is read as the stay's story.
+    .orderBy(desc(surgery.createdAt), desc(surgery.id));
 
   // Investigations: released lab values only (validated), signed imaging impressions only.
   const investigations = await encounterInvestigations(enc.id);

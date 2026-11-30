@@ -1,11 +1,11 @@
 import "server-only";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { appUser, auditLog, db } from "@/lib/db";
 
 /**
  * The reasons given to prescribe, or to map a free-text line to a stock item,
  * despite an allergy warning (OD-5, OD-5c): the `allergy_override` audit rows
- * of each prescription line, oldest first, with who gave them. Shown read-only
+ * of each prescription line, newest first (owner, 30 Nov 2026), with who gave them. Shown read-only
  * on the doctor's pad and at the pharmacy counter, so the doctor sees a
  * pharmacist's reason and the pharmacist the doctor's.
  */
@@ -30,7 +30,7 @@ export async function allergyOverridesOf(prescriptionIds: readonly number[]): Pr
         inArray(auditLog.entityId, [...prescriptionIds])
       )
     )
-    .orderBy(asc(auditLog.at), asc(auditLog.id));
+    .orderBy(desc(auditLog.at), desc(auditLog.id));
   for (const r of rows) {
     const list = out.get(r.id) ?? [];
     list.push({ at: r.at, byName: r.byName, byRole: r.byRole, reason: r.reason ?? "" });

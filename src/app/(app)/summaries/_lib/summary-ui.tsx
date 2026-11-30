@@ -101,7 +101,7 @@ export function SummaryView({ record }: { record: SummaryRecord }) {
   );
 }
 
-/** The addenda beneath a signed summary, oldest first. */
+/** The addenda beneath a signed summary, newest first (`summaryOfAdmission`). */
 export function SummaryAddenda({ record }: { record: SummaryRecord }) {
   if (record.addenda.length === 0) return null;
   return (

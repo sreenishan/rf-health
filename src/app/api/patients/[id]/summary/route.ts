@@ -44,7 +44,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     .from(encounter)
     .innerJoin(consultant, eq(consultant.id, encounter.consultantId))
     .where(eq(encounter.patientId, id))
-    .orderBy(desc(encounter.startedAt))
+    .orderBy(desc(encounter.startedAt), desc(encounter.id))
     .limit(4);
 
   const appointments = await db

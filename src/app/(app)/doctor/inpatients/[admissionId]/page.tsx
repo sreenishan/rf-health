@@ -122,7 +122,7 @@ export default async function InpatientChartPage({
       .select()
       .from(clinicalNote)
       .where(eq(clinicalNote.encounterId, enc.id))
-      .orderBy(asc(clinicalNote.createdAt));
+      .orderBy(asc(clinicalNote.createdAt), asc(clinicalNote.id));
 
   // The template this stay's notes are written in: the one its first note used,
   // else the specialty's current one. New round notes follow it.
@@ -138,7 +138,7 @@ export default async function InpatientChartPage({
       .select()
       .from(vitals)
       .where(eq(vitals.encounterId, enc.id))
-      .orderBy(desc(vitals.recordedAt));
+      .orderBy(desc(vitals.recordedAt), desc(vitals.id));
   const latestVitals = latestByEncounter(vitalRows).get(enc.id);
 
   // Who recorded each vitals set, by name (the nursing notes name theirs in WardNotes).
@@ -150,7 +150,9 @@ export default async function InpatientChartPage({
       .select()
       .from(prescription)
       .where(eq(prescription.encounterId, enc.id))
-      .orderBy(asc(prescription.orderedAt), asc(prescription.id));
+      // A stay's prescribing over many days: the latest prescribing first (owner, 30 Nov 2026). Lines saved
+      // together share one orderedAt and keep the order they were written in.
+      .orderBy(desc(prescription.orderedAt), asc(prescription.id));
 
   const here = `/doctor/inpatients/${id}`;
   const discharged = adm.dischargedAt !== null;
@@ -202,7 +204,8 @@ export default async function InpatientChartPage({
   // The round notes are in the ward notes list (1.4); Clinical Notes keeps the others.
   const isRound = (n: (typeof notes)[number]) =>
     n.templateKey !== DISCHARGE_TEMPLATE_KEY && noteMode(noteTemplateOf(n, stored, template), n.payload) === "round";
-  const chartNotes = notes.filter((n) => !isRound(n));
+  // Shown newest first (owner, 30 Nov 2026); `notes` stays oldest first for the template lookup above.
+  const chartNotes = notes.filter((n) => !isRound(n)).reverse();
   const signedCount = notes.filter((n) => n.signed).length;
   const awaitingCount = notes.length - signedCount;
   // Drafts are per user (see NoteDraftKeeper).

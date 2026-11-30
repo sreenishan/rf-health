@@ -128,8 +128,11 @@ export default async function PrescriptionDocument({
   const advisedRxs = rxs.filter((r) => !inStay(r));
   const stayRxs = rxs.filter(inStay);
 
-  // Laboratory tests and imaging studies, each study once.
-  const labs = await encounterInvestigations(id);
+  // Laboratory tests and imaging studies, each study once, in the order written: a numbered list of what
+  // was advised on this visit, read as the prescription is (the chart lists them newest first).
+  const labs = (await encounterInvestigations(id)).sort(
+    (a, b) => a.orderedAt.getTime() - b.orderedAt.getTime() || a.key.localeCompare(b.key)
+  );
 
   const latestVitals = latestByEncounter(
     (await db.select().from(vitals).where(eq(vitals.encounterId, id)))
