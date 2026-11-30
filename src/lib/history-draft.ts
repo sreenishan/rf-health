@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { secureCookies } from "@/lib/deployment";
+import { cookieJson } from "@/lib/cookie-json";
 
 /**
  * What was typed on Add Allergy or Add Medication, held for one round trip
@@ -43,7 +44,7 @@ export async function readHistoryDraft(kind: HistoryDraftKind, patientId: number
   const raw = (await cookies()).get(NAME[kind])?.value;
   if (!raw) return {};
   try {
-    const v = JSON.parse(decodeURIComponent(raw)) as { p?: unknown; f?: unknown };
+    const v = JSON.parse(cookieJson(raw)) as { p?: unknown; f?: unknown };
     if (v.p !== patientId || !v.f || typeof v.f !== "object") return {};
     return Object.fromEntries(Object.entries(v.f as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === "string"));
   } catch {

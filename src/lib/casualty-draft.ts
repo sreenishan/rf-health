@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { secureCookies } from "@/lib/deployment";
+import { cookieJson } from "@/lib/cookie-json";
 
 /**
  * The presenting complaint typed on Casualty Arrival, held for one round trip
@@ -33,7 +34,7 @@ export async function readCasualtyComplaint(patientId: number): Promise<string> 
   const raw = (await cookies()).get(COMPLAINT_COOKIE)?.value;
   if (!raw) return "";
   try {
-    const v = JSON.parse(decodeURIComponent(raw)) as { p?: unknown; c?: unknown };
+    const v = JSON.parse(cookieJson(raw)) as { p?: unknown; c?: unknown };
     return v.p === patientId && typeof v.c === "string" ? v.c : "";
   } catch {
     return "";
