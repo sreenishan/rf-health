@@ -80,7 +80,7 @@
           "type": "text",
           "span": 4,
           "formSpan": 6,
-          "placeholder": "Such as cT2 N1 M0, with the edition used"
+          "placeholder": "Clinical or pathological TNM stage, with the edition used"
         },
         {
           "key": "stage_group",
@@ -101,7 +101,7 @@
           "label": "Biomarkers",
           "type": "text",
           "span": 12,
-          "placeholder": "ER, PR, HER2, EGFR, ALK, PD-L1, MSI, KRAS, as reported"
+          "placeholder": "Hormone and HER receptor status, EGFR, ALK, PD-L ligand, MSI, KRAS, as reported"
         },
         {
           "key": "prior_surgery",
@@ -379,7 +379,7 @@
           "type": "text",
           "span": 6,
           "formSpan": 12,
-          "placeholder": "CEA, CA 125, CA 19-9, PSA, AFP, with trend"
+          "placeholder": "CEA, CA markers, PSA, AFP, with trend"
         },
         {
           "key": "imaging",

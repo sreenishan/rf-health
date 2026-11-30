@@ -611,7 +611,7 @@
           "label": "Other Investigations",
           "type": "textarea",
           "span": 12,
-          "placeholder": "FiO2 at ABG, blood counts, sputum culture, pleural fluid, bronchoscopy, CT pulmonary angiogram"
+          "placeholder": "Oxygen at the time of the ABG, blood counts, sputum culture, pleural fluid, bronchoscopy, CT pulmonary angiogram"
         }
       ]
     },

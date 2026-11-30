@@ -222,7 +222,7 @@
           "label": "Current Medications",
           "type": "textarea",
           "span": 6,
-          "placeholder": "Alpha blockers, 5-alpha reductase inhibitors, anticholinergics and other medicines, with doses"
+          "placeholder": "Alpha blockers, reductase inhibitors, anticholinergics and other medicines, with doses"
         }
       ]
     },

@@ -309,7 +309,7 @@
           "type": "text",
           "span": 6,
           "formSpan": 12,
-          "placeholder": "FDI numbers, such as 36, 37"
+          "placeholder": "Teeth by FDI notation, separated by commas"
         },
         {
           "key": "caries",
@@ -420,7 +420,7 @@
           "type": "textarea",
           "span": 12,
           "required": true,
-          "placeholder": "Diagnosis for each tooth or region, such as irreversible pulpitis 36"
+          "placeholder": "Diagnosis for each tooth or region, with the tooth number"
         },
         {
           "key": "plan",

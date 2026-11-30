@@ -359,7 +359,7 @@
           "type": "text",
           "span": 8,
           "formSpan": 12,
-          "placeholder": "Random or fasting sugar in mg/dL, HbA1c in %"
+          "placeholder": "Random or fasting blood sugar, and glycated haemoglobin if known"
         },
         {
           "key": "ecg",
@@ -488,7 +488,7 @@
           "label": "Pre-operative Instructions (incl. NPO)",
           "type": "textarea",
           "span": 12,
-          "placeholder": "Nil by mouth from (solids 6 h, clear fluids 2 h), medicines to take or withhold, blood to be reserved, consent"
+          "placeholder": "Fasting times for solids and clear fluids, medicines to take or withhold, blood to be reserved, consent"
         },
         {
           "key": "follow_up",

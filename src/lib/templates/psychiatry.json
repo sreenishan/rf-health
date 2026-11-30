@@ -400,7 +400,7 @@
           "type": "text",
           "span": 6,
           "formSpan": 12,
-          "placeholder": "ICD-10 or ICD-11 code"
+          "placeholder": "ICD code for the diagnosis"
         },
         {
           "key": "plan",

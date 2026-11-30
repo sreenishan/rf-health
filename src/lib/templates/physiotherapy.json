@@ -151,14 +151,14 @@
           "label": "Range of Motion (degrees)",
           "type": "textarea",
           "span": 12,
-          "placeholder": "Joint, movement, side and degrees, active and passive, such as Right knee flexion 0–90°"
+          "placeholder": "Joint, movement, side and degrees, active and passive"
         },
         {
           "key": "muscle_power",
           "label": "Muscle Power (MRC), by Muscle Group",
           "type": "textarea",
           "span": 12,
-          "placeholder": "Muscle group, side and grade 0–5, such as Left quadriceps 3/5"
+          "placeholder": "Muscle group, side and MRC grade"
         },
         {
           "key": "key_muscle_power",
@@ -236,7 +236,7 @@
           "label": "Short-term Goals",
           "type": "textarea",
           "span": 6,
-          "placeholder": "For the next 2 to 4 weeks, measurable"
+          "placeholder": "Measurable goals for the next few weeks"
         },
         {
           "key": "long_term_goals",
@@ -400,7 +400,7 @@
           "type": "text",
           "span": 6,
           "formSpan": 12,
-          "placeholder": "Joint, movement and degrees today"
+          "placeholder": "Joint, movement, side and degrees, active and passive"
         },
         {
           "key": "chest_physiotherapy",

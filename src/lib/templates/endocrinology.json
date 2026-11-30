@@ -689,7 +689,7 @@
           "label": "Insulin Today",
           "type": "text",
           "span": 12,
-          "placeholder": "Doses given and changes for the next 24 hours"
+          "placeholder": "Doses given today and changes for the next day"
         },
         {
           "key": "plan",
