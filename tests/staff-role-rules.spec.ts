@@ -230,8 +230,10 @@ test("the sign-in page has one more chip, Staff, after the desks and before the 
   expect(ROLE_SCOPE.staff).toMatch(/no patient records/);
   const css = read("src/app/globals.css");
   for (const token of ["--color-role-staff:", "--color-role-staff-soft:", "--color-role-staff-border:"]) expect(css, token).toContain(token);
-  expect(ROLE_TONE.staff.rest).toBe("border-role-staff-border bg-role-staff-soft text-role-staff");
-  expect(ROLE_TONE.staff.open).toBe("border-role-staff bg-role-staff text-white");
+  expect(ROLE_TONE.staff.rest).toBe("border-accent-border bg-accent-soft text-accent");
+  expect(ROLE_TONE.staff.open).toBe("border-accent bg-accent text-white");
+  // One light colour for every role (owner, 30 Nov 2026).
+  expect(new Set(Object.values(ROLE_TONE).map((t) => t.rest)).size).toBe(1);
   // A staff login's department is its second line, as a doctor's specialty is.
   const page = read("src/app/login/page.tsx");
   expect(page).toContain(".leftJoin(staff, eq(staff.userId, appUser.id))");

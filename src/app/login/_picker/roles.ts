@@ -40,80 +40,19 @@ export const ROLE_ORDER = [
 
 export type ChipRole = (typeof ROLE_ORDER)[number];
 
-export const ROLE_TONE: Record<ChipRole, ChipTone> = {
-  front_desk: {
-    rest: "border-role-front-desk-border bg-role-front-desk-soft text-role-front-desk",
-    open: "border-role-front-desk bg-role-front-desk text-white",
-    dot: "bg-role-front-desk",
-    avatar: "bg-role-front-desk-soft text-role-front-desk ring-role-front-desk-border",
-  },
-  doctor: {
-    rest: "border-role-doctor-border bg-role-doctor-soft text-role-doctor",
-    open: "border-role-doctor bg-role-doctor text-white",
-    dot: "bg-role-doctor",
-    avatar: "bg-role-doctor-soft text-role-doctor ring-role-doctor-border",
-  },
-  nurse: {
-    rest: "border-role-nurse-border bg-role-nurse-soft text-role-nurse",
-    open: "border-role-nurse bg-role-nurse text-white",
-    dot: "bg-role-nurse",
-    avatar: "bg-role-nurse-soft text-role-nurse ring-role-nurse-border",
-  },
-  billing: {
-    rest: "border-role-billing-border bg-role-billing-soft text-role-billing",
-    open: "border-role-billing bg-role-billing text-white",
-    dot: "bg-role-billing",
-    avatar: "bg-role-billing-soft text-role-billing ring-role-billing-border",
-  },
-  lab: {
-    rest: "border-role-lab-border bg-role-lab-soft text-role-lab",
-    open: "border-role-lab bg-role-lab text-white",
-    dot: "bg-role-lab",
-    avatar: "bg-role-lab-soft text-role-lab ring-role-lab-border",
-  },
-  radiology: {
-    rest: "border-role-radiology-border bg-role-radiology-soft text-role-radiology",
-    open: "border-role-radiology bg-role-radiology text-white",
-    dot: "bg-role-radiology",
-    avatar: "bg-role-radiology-soft text-role-radiology ring-role-radiology-border",
-  },
-  pharmacy: {
-    rest: "border-role-pharmacy-border bg-role-pharmacy-soft text-role-pharmacy",
-    open: "border-role-pharmacy bg-role-pharmacy text-white",
-    dot: "bg-role-pharmacy",
-    avatar: "bg-role-pharmacy-soft text-role-pharmacy ring-role-pharmacy-border",
-  },
-  insurance: {
-    rest: "border-role-insurance-border bg-role-insurance-soft text-role-insurance",
-    open: "border-role-insurance bg-role-insurance text-white",
-    dot: "bg-role-insurance",
-    avatar: "bg-role-insurance-soft text-role-insurance ring-role-insurance-border",
-  },
-  mrd: {
-    rest: "border-role-mrd-border bg-role-mrd-soft text-role-mrd",
-    open: "border-role-mrd bg-role-mrd text-white",
-    dot: "bg-role-mrd",
-    avatar: "bg-role-mrd-soft text-role-mrd ring-role-mrd-border",
-  },
-  refractionist: {
-    rest: "border-role-refractionist-border bg-role-refractionist-soft text-role-refractionist",
-    open: "border-role-refractionist bg-role-refractionist text-white",
-    dot: "bg-role-refractionist",
-    avatar: "bg-role-refractionist-soft text-role-refractionist ring-role-refractionist-border",
-  },
-  staff: {
-    rest: "border-role-staff-border bg-role-staff-soft text-role-staff",
-    open: "border-role-staff bg-role-staff text-white",
-    dot: "bg-role-staff",
-    avatar: "bg-role-staff-soft text-role-staff ring-role-staff-border",
-  },
-  admin: {
-    rest: "border-role-admin-border bg-role-admin-soft text-role-admin",
-    open: "border-role-admin bg-role-admin text-white",
-    dot: "bg-role-admin",
-    avatar: "bg-role-admin-soft text-role-admin ring-role-admin-border",
-  },
+/**
+ * One light colour for every role (owner, 30 Nov 2026): the accent's soft
+ * teal at rest and the accent when open, so the chips read as one set and the
+ * role name, not a colour, tells them apart.
+ */
+const CHIP_TONE: ChipTone = {
+  rest: "border-accent-border bg-accent-soft text-accent",
+  open: "border-accent bg-accent text-white",
+  dot: "bg-accent",
+  avatar: "bg-accent-soft text-accent ring-accent-border",
 };
+
+export const ROLE_TONE: Record<ChipRole, ChipTone> = Object.fromEntries(ROLE_ORDER.map((r) => [r, CHIP_TONE])) as Record<ChipRole, ChipTone>;
 
 /** What each login can actually do, in the fewest words that stay accurate. */
 export const ROLE_SCOPE: Record<ChipRole, string> = {
