@@ -22,11 +22,11 @@ import { pageShown, panel, pickProfile, rx } from "./support/ui";
  *    in the consultant's name and shows the values; the printed prescription
  *    quotes its diagnosis and plan.
  *
- * Cardiology is also the specialty tests/specialty.spec.ts and
- * tests/cross-specialty.spec.ts move onto the general consultation template
- * (specialty.spec.ts does not move it back). The first test puts each of the
- * four back on its own template when it finds it elsewhere, so this file does
- * not depend on the order the specs run in.
+ * tests/specialty.spec.ts, tests/specialty-fields.spec.ts and
+ * tests/cross-specialty.spec.ts create Nephrology (not seeded) and leave these
+ * four alone. As a safeguard, the first test still puts each of the four back
+ * on its own template (and active) when it finds it elsewhere, so this file
+ * does not depend on what ran before it.
  *
  * WRITES DATA: four patients and their visits and signed notes; may set a
  * specialty's template back to its own. Run on a disposable copy of a freshly

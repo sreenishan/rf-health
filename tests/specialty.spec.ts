@@ -16,12 +16,12 @@ import { RUN, registerPatient } from "./support/journey";
 
 test.describe.configure({ mode: "serial" });
 
-const SPECIALTY = "Cardiology";
+const SPECIALTY = "Nephrology";
 const GENERIC_TEMPLATE = "General Consultation Note (any specialty)";
 const CONSULTANT = {
-  name: "Dr. Harish Menon",
-  qualification: "MBBS, MD (General Medicine), DM (Cardiology)",
-  regNo: "SMC/61208",
+  name: "Dr. Anand Venugopal",
+  qualification: "MBBS, MD (General Medicine), DM (Nephrology)",
+  regNo: "SMC/61318",
 };
 /** A seeded patient, only to look at the booking screen's specialty list. */
 const SEEDED_PATIENT_ID = 3;
@@ -35,9 +35,9 @@ const PATIENT = {
 };
 
 const NOTE = {
-  complaint: "Breathlessness on climbing stairs for two weeks, with ankle swelling by evening.",
-  diagnosis: "Heart failure, to be confirmed on echocardiography.",
-  plan: "Echocardiography and renal function tests. Salt and fluid restriction advised.",
+  complaint: "Puffiness of the face and swelling of both legs for two weeks, with frothy urine.",
+  diagnosis: "Nephrotic syndrome, to be confirmed on urine protein quantification.",
+  plan: "Urine routine, 24-hour urine protein and renal function tests. Salt restriction advised.",
 };
 
 /** Read off the patient's record, then used to find the visits in the queues. */
