@@ -1,0 +1,603 @@
+{
+  "$comment": "Draft clinical template: must be reviewed and approved by a qualified general surgeon before production use.",
+  "key": "general-surgery",
+  "version": 1,
+  "department": "General Surgery",
+  "title": "General Surgery Consultation Note",
+  "sections": [
+    {
+      "title": "Presenting Complaint",
+      "fields": [
+        {
+          "key": "chief_complaint",
+          "label": "Chief Complaint",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Each complaint with its duration, in the patient's own words"
+        },
+        {
+          "key": "duration",
+          "label": "Duration",
+          "type": "text",
+          "span": 4,
+          "formSpan": 6,
+          "placeholder": "How long, as the patient gives it"
+        },
+        {
+          "key": "complaint_type",
+          "label": "Main Complaint",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Pain",
+            "Lump or swelling",
+            "Ulcer or wound",
+            "Bleeding",
+            "Vomiting or distension",
+            "Jaundice",
+            "Other"
+          ]
+        },
+        {
+          "key": "progression",
+          "label": "Progression",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Improving",
+            "Static",
+            "Slowly increasing",
+            "Rapidly increasing"
+          ]
+        },
+        {
+          "key": "hopi",
+          "label": "History of Presenting Illness",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Site, onset, character and radiation of pain; size change of a swelling; fever, vomiting"
+        }
+      ]
+    },
+    {
+      "title": "History",
+      "fields": [
+        {
+          "key": "bowel_habit",
+          "label": "Bowel Habit",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Normal",
+            "Constipation",
+            "Diarrhoea",
+            "Altered bowel habit",
+            "Bleeding per rectum",
+            "Not passing flatus or stool"
+          ]
+        },
+        {
+          "key": "bladder",
+          "label": "Bladder",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Normal",
+            "Burning",
+            "Frequency or urgency",
+            "Retention",
+            "Haematuria"
+          ]
+        },
+        {
+          "key": "appetite_weight",
+          "label": "Appetite and Weight",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Normal",
+            "Reduced appetite",
+            "Weight loss",
+            "Reduced appetite and weight loss"
+          ]
+        },
+        {
+          "key": "surgical_history",
+          "label": "Previous Surgery",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Operations with year and hospital, anaesthesia problems"
+        },
+        {
+          "key": "past_history",
+          "label": "Comorbidities",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Diabetes, hypertension, heart, lung or kidney disease, bleeding disorder"
+        },
+        {
+          "key": "current_medications",
+          "label": "Current Medications",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Medicines taken regularly, with doses"
+        },
+        {
+          "key": "anticoagulants",
+          "label": "Anticoagulants / Antiplatelets",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "None",
+            "Aspirin",
+            "Clopidogrel or other antiplatelet",
+            "Warfarin",
+            "Newer oral anticoagulant",
+            "Heparin",
+            "More than one of these"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "General Examination",
+      "fields": [
+        {
+          "key": "general_condition",
+          "label": "General Condition",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Stable",
+            "Fair",
+            "Ill-looking",
+            "Toxic",
+            "In shock"
+          ]
+        },
+        {
+          "key": "pallor",
+          "label": "Pallor",
+          "type": "select",
+          "span": 2,
+          "formSpan": 4,
+          "options": [
+            "Absent",
+            "Present"
+          ]
+        },
+        {
+          "key": "icterus",
+          "label": "Icterus",
+          "type": "select",
+          "span": 2,
+          "formSpan": 4,
+          "options": [
+            "Absent",
+            "Present"
+          ]
+        },
+        {
+          "key": "lymphadenopathy",
+          "label": "Lymphadenopathy",
+          "type": "select",
+          "span": 2,
+          "formSpan": 4,
+          "options": [
+            "Absent",
+            "Present"
+          ]
+        },
+        {
+          "key": "dehydration",
+          "label": "Dehydration",
+          "type": "select",
+          "span": 2,
+          "formSpan": 4,
+          "options": [
+            "Absent",
+            "Present"
+          ]
+        },
+        {
+          "key": "vitals_summary",
+          "label": "Vitals Summary",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Pulse, BP, temperature, respiratory rate and saturation, as recorded"
+        }
+      ]
+    },
+    {
+      "title": "Local / Abdominal Examination",
+      "fields": [
+        {
+          "key": "inspection",
+          "label": "Inspection",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Contour, distension, scars, visible peristalsis, swellings, movement with respiration",
+          "normalText": "Abdomen flat, moves with respiration, no scars or visible swelling"
+        },
+        {
+          "key": "tenderness",
+          "label": "Tenderness",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Localised",
+            "Diffuse",
+            "Rebound tenderness"
+          ]
+        },
+        {
+          "key": "guarding_rigidity",
+          "label": "Guarding / Rigidity",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Guarding",
+            "Rigidity"
+          ]
+        },
+        {
+          "key": "tenderness_site",
+          "label": "Site of Tenderness",
+          "type": "text",
+          "span": 4,
+          "formSpan": 12,
+          "placeholder": "Quadrant or region"
+        },
+        {
+          "key": "palpation",
+          "label": "Palpation",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Organomegaly, fluid thrill, other palpable findings",
+          "normalText": "Soft, non-tender, no organomegaly, no mass"
+        },
+        {
+          "key": "hernial_orifices",
+          "label": "Hernial Orifices",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Free",
+            "Inguinal hernia, right",
+            "Inguinal hernia, left",
+            "Inguinal hernia, bilateral",
+            "Umbilical or paraumbilical hernia",
+            "Incisional hernia",
+            "Femoral hernia"
+          ]
+        },
+        {
+          "key": "percussion",
+          "label": "Percussion",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Tympanic, normal",
+            "Dull, shifting dullness",
+            "Dull over a mass",
+            "Liver dullness obliterated"
+          ]
+        },
+        {
+          "key": "bowel_sounds",
+          "label": "Bowel Sounds",
+          "type": "select",
+          "span": 6,
+          "formSpan": 6,
+          "options": [
+            "Normal",
+            "Sluggish",
+            "Absent",
+            "Exaggerated"
+          ]
+        },
+        {
+          "key": "per_rectal",
+          "label": "Per Rectal (P/R)",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Tone, mass, tenderness, prostate, blood or mucus on the glove",
+          "normalText": "Normal tone, no mass, glove stained with normal stool"
+        }
+      ]
+    },
+    {
+      "title": "Lump / Ulcer Examination",
+      "fields": [
+        {
+          "key": "lump_site",
+          "label": "Site of Lump or Ulcer",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Region and side"
+        },
+        {
+          "key": "lump_size",
+          "label": "Size (cm)",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Length by breadth, and depth for an ulcer"
+        },
+        {
+          "key": "lump_consistency",
+          "label": "Consistency",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Soft",
+            "Firm",
+            "Hard",
+            "Cystic",
+            "Variable"
+          ]
+        },
+        {
+          "key": "lump_mobility",
+          "label": "Mobility",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Freely mobile",
+            "Restricted",
+            "Fixed to skin",
+            "Fixed to deep structures"
+          ]
+        },
+        {
+          "key": "lump_tenderness",
+          "label": "Tenderness",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Non-tender",
+            "Tender"
+          ]
+        },
+        {
+          "key": "lump_features",
+          "label": "Surface, Margins and Other Features",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Surface, margins, fluctuation, transillumination, cough impulse, reducibility"
+        },
+        {
+          "key": "ulcer_features",
+          "label": "Ulcer Features",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Edge, floor, base, discharge, surrounding skin, regional nodes"
+        }
+      ]
+    },
+    {
+      "title": "Investigations",
+      "fields": [
+        {
+          "key": "investigations",
+          "label": "Investigations",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Blood counts, sugar, renal and liver function, ultrasound, CT, X-ray, FNAC or biopsy reports"
+        }
+      ]
+    },
+    {
+      "title": "Assessment & Plan",
+      "fields": [
+        {
+          "key": "provisional_diagnosis",
+          "label": "Provisional Diagnosis",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Working diagnosis, and what is to be ruled out"
+        },
+        {
+          "key": "plan",
+          "label": "Plan of Management",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Medication, investigations advised, conservative treatment or operation"
+        },
+        {
+          "key": "surgery_advised",
+          "label": "Surgery Advised",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "No",
+            "Yes"
+          ]
+        },
+        {
+          "key": "urgency",
+          "label": "Urgency",
+          "type": "select",
+          "span": 8,
+          "formSpan": 12,
+          "options": [
+            "Not applicable",
+            "Elective",
+            "Urgent, within days",
+            "Emergency, today"
+          ]
+        },
+        {
+          "key": "procedure",
+          "label": "Proposed Procedure",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Operation proposed, approach, and anaesthesia"
+        },
+        {
+          "key": "surgical_counselling",
+          "label": "Consent Counselling",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Procedure, alternatives, expected outcome and risks explained, and who was present"
+        },
+        {
+          "key": "follow_up",
+          "label": "Follow-up",
+          "type": "text",
+          "span": 12,
+          "placeholder": "When to review, and what for"
+        }
+      ]
+    }
+  ],
+  "roundSections": [
+    {
+      "title": "Progress",
+      "fields": [
+        {
+          "key": "subjective",
+          "label": "Subjective / Complaints Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Pain, nausea, flatus, stool, urine and fever since the last round"
+        },
+        {
+          "key": "general_condition",
+          "label": "General Condition",
+          "type": "select",
+          "span": 4,
+          "options": [
+            "Improving",
+            "Stable",
+            "Static",
+            "Deteriorating"
+          ]
+        },
+        {
+          "key": "febrile_status",
+          "label": "Febrile Status",
+          "type": "select",
+          "span": 4,
+          "formSpan": 3,
+          "options": [
+            "Afebrile",
+            "Febrile"
+          ]
+        },
+        {
+          "key": "pain_score",
+          "label": "Pain Score (VAS 0–10)",
+          "type": "number",
+          "span": 4,
+          "formSpan": 5,
+          "placeholder": "As the patient rates it",
+          "min": 0,
+          "max": 10,
+          "integer": true
+        }
+      ]
+    },
+    {
+      "title": "Examination",
+      "fields": [
+        {
+          "key": "wound_status",
+          "label": "Wound / Dressing",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Dressing dry and intact",
+            "Mild soakage, dressing changed",
+            "Serosanguinous soakage, dressing changed",
+            "Purulent discharge, pus culture sent",
+            "Wound healthy, sutures intact",
+            "No wound"
+          ]
+        },
+        {
+          "key": "drain",
+          "label": "Drain",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "No drain",
+            "Serous output",
+            "Serosanguinous output",
+            "Bloody output",
+            "Bilious or feculent output"
+          ]
+        },
+        {
+          "key": "pa",
+          "label": "Per Abdomen (P/A)",
+          "type": "text",
+          "span": 6,
+          "normalText": "Soft, non-tender, bowel sounds heard"
+        },
+        {
+          "key": "bowel_sounds",
+          "label": "Bowel Sounds",
+          "type": "select",
+          "span": 6,
+          "options": [
+            "Normal",
+            "Sluggish",
+            "Absent",
+            "Exaggerated"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Plan",
+      "fields": [
+        {
+          "key": "diet",
+          "label": "Diet",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Nil orally",
+            "Sips of water",
+            "Clear liquids",
+            "Full liquids",
+            "Soft diet",
+            "Normal diet"
+          ]
+        },
+        {
+          "key": "plan",
+          "label": "Plan for Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Treatment changes, drain or catheter removal, mobilisation, discharge planning"
+        }
+      ]
+    }
+  ]
+}

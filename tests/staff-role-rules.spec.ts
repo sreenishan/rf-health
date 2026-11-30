@@ -310,7 +310,8 @@ test("new logins are appended, so every earlier login keeps its id; usernames st
   expect(new Set(names).size, "each login's name is unique (the seeds find logins by name)").toBe(names.length);
   const firstNew = names.indexOf("Sr. Beena Mathew");
   expect(firstNew, "the first Head login added on 30 Nov 2026").toBeGreaterThan(names.indexOf("Joseph Mathew"));
-  expect(logins.slice(firstNew).map((l) => l.name)).toEqual([
+  // The Heads' eleven, then the four doctors of the new specialty templates (0036), appended after them.
+  expect(logins.slice(firstNew, firstNew + 11).map((l) => l.name)).toEqual([
     "Sr. Beena Mathew",
     "Sr. Nirmala Fernandes",
     "Savitri Devi",
@@ -322,6 +323,12 @@ test("new logins are appended, so every earlier login keeps its id; usernames st
     "Chandrakant More",
     "Jayanthi Krishnamurthy",
     "Mohammed Rafiq",
+  ]);
+  expect(logins.slice(firstNew + 11).map((l) => `${l.name} (${l.role})`)).toEqual([
+    "Dr. Rajesh Krishnamurthy (doctor)",
+    "Dr. Prashanth Shetty (doctor)",
+    "Dr. Suresh Babu Naidu (doctor)",
+    "Dr. Ayesha Fathima (doctor)",
   ]);
   const usernames = logins.flatMap((l) => (l.username ? [l.username] : []));
   expect(new Set(usernames).size).toBe(usernames.length);

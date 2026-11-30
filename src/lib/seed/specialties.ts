@@ -5,8 +5,9 @@
  * administrator adds more and changes these.
  *
  * Keep in step with the INSERTs in drizzle/0009_specialty.sql (the first four)
- * and drizzle/0021_ophthalmology_refraction.sql (Ophthalmology), which give an
- * existing database the same rows.
+ * drizzle/0021_ophthalmology_refraction.sql (Ophthalmology) and
+ * drizzle/0036_specialty_templates.sql (the last four), which give an existing
+ * database the same rows. Append only: the earlier rows keep their ids.
  */
 export const SEED_SPECIALTIES = [
   { name: "General Medicine", templateKey: "general-medicine", performsSurgery: false },
@@ -15,6 +16,12 @@ export const SEED_SPECIALTIES = [
   { name: "Paediatrics", templateKey: "paediatrics", performsSurgery: false },
   // Specialty EMR Phase 3: the eye clinic, with its draft ophthalmology template.
   { name: "Ophthalmology", templateKey: "ophthalmology", performsSurgery: true },
+  // Owner request, 30 Nov 2026 (migration 0036): four more specialties, each
+  // with its own draft template.
+  { name: "Cardiology", templateKey: "cardiology", performsSurgery: false },
+  { name: "ENT", templateKey: "ent", performsSurgery: true },
+  { name: "General Surgery", templateKey: "general-surgery", performsSurgery: true },
+  { name: "Dermatology", templateKey: "dermatology", performsSurgery: false },
 ] as const;
 
 /** A seeded specialty's name: what the demo records file their department under. */

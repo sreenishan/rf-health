@@ -212,8 +212,8 @@ test("a signed note keeps its definition after the template changes; a note from
   expect(obg.sections.map((sec) => sec.title)).not.toContain("Antenatal Visit");
   expect(sectionOf(obg, "pedal_oedema")).toBe("General Examination");
   for (const k of ["fundal_height", "presentation", "fhr"]) expect(sectionOf(obg, k), k).toBe("Obstetric & Pelvic Examination");
-  // A template with no older version (still at 1, or new since 0019 like Ophthalmology): its current definition.
-  for (const key of ["general-consultation", "ophthalmology", "discharge-summary"]) {
+  // A template with no older version (still at 1, or new since 0019 like Ophthalmology and the four of 0036): its current definition.
+  for (const key of ["general-consultation", "ophthalmology", "cardiology", "ent", "general-surgery", "dermatology", "discharge-summary"]) {
     expect(noteTemplateOf({ templateKey: key, templateVersionId: null }, stored, current), key).toBe(getTemplate(key));
   }
   // A key the code no longer has: the visit's template, or nothing when none is given.

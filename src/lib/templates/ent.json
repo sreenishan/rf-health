@@ -1,0 +1,546 @@
+{
+  "$comment": "Draft clinical template: must be reviewed and approved by a qualified otorhinolaryngologist before production use.",
+  "key": "ent",
+  "version": 1,
+  "department": "ENT",
+  "title": "ENT Consultation Note",
+  "sections": [
+    {
+      "title": "Presenting Complaint",
+      "fields": [
+        {
+          "key": "chief_complaint",
+          "label": "Chief Complaint",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Each complaint with its duration and side, in the patient's own words"
+        },
+        {
+          "key": "duration",
+          "label": "Duration",
+          "type": "text",
+          "span": 4,
+          "formSpan": 6,
+          "placeholder": "How long, as the patient gives it"
+        },
+        {
+          "key": "region",
+          "label": "Region",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Ear",
+            "Nose and sinuses",
+            "Throat",
+            "Neck",
+            "More than one region"
+          ]
+        },
+        {
+          "key": "side",
+          "label": "Side",
+          "type": "select",
+          "span": 4,
+          "formSpan": 12,
+          "options": [
+            "Right",
+            "Left",
+            "Both sides",
+            "Midline / Not applicable"
+          ]
+        },
+        {
+          "key": "hopi",
+          "label": "History of Presenting Illness",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Onset, progression, aggravating and relieving factors, treatment taken"
+        },
+        {
+          "key": "past_history",
+          "label": "Past History",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Diabetes, hypertension, allergy, earlier ENT surgery, trauma"
+        },
+        {
+          "key": "personal_history",
+          "label": "Personal History",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Smoking, tobacco chewing, alcohol, noise exposure at work"
+        }
+      ]
+    },
+    {
+      "title": "Ear",
+      "fields": [
+        {
+          "key": "otalgia",
+          "label": "Otalgia",
+          "type": "select",
+          "span": 3,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Right",
+            "Left",
+            "Both"
+          ]
+        },
+        {
+          "key": "ear_discharge",
+          "label": "Ear Discharge",
+          "type": "select",
+          "span": 3,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Mucoid",
+            "Mucopurulent",
+            "Purulent, foul smelling",
+            "Blood stained",
+            "Watery"
+          ]
+        },
+        {
+          "key": "hearing_loss",
+          "label": "Hearing Loss",
+          "type": "select",
+          "span": 3,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Right",
+            "Left",
+            "Both"
+          ]
+        },
+        {
+          "key": "tinnitus",
+          "label": "Tinnitus",
+          "type": "select",
+          "span": 3,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Right",
+            "Left",
+            "Both"
+          ]
+        },
+        {
+          "key": "vertigo",
+          "label": "Vertigo",
+          "type": "select",
+          "span": 12,
+          "formSpan": 12,
+          "options": [
+            "Absent",
+            "Episodic, positional",
+            "Episodic, with hearing loss",
+            "Continuous"
+          ]
+        },
+        {
+          "key": "right_ear_canal",
+          "label": "External Canal, Right Ear",
+          "type": "text",
+          "span": 6,
+          "normalText": "Canal clear, no discharge or wax"
+        },
+        {
+          "key": "left_ear_canal",
+          "label": "External Canal, Left Ear",
+          "type": "text",
+          "span": 6,
+          "normalText": "Canal clear, no discharge or wax"
+        },
+        {
+          "key": "right_tympanic_membrane",
+          "label": "Tympanic Membrane, Right Ear",
+          "type": "text",
+          "span": 6,
+          "placeholder": "Intact or perforated, site and size of perforation, retraction",
+          "normalText": "Intact, normal cone of light"
+        },
+        {
+          "key": "left_tympanic_membrane",
+          "label": "Tympanic Membrane, Left Ear",
+          "type": "text",
+          "span": 6,
+          "placeholder": "Intact or perforated, site and size of perforation, retraction",
+          "normalText": "Intact, normal cone of light"
+        },
+        {
+          "key": "right_rinne",
+          "label": "Rinne, Right Ear",
+          "type": "select",
+          "span": 6,
+          "options": [
+            "Positive",
+            "Negative",
+            "Not done"
+          ]
+        },
+        {
+          "key": "left_rinne",
+          "label": "Rinne, Left Ear",
+          "type": "select",
+          "span": 6,
+          "options": [
+            "Positive",
+            "Negative",
+            "Not done"
+          ]
+        },
+        {
+          "key": "weber",
+          "label": "Weber",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Central",
+            "Lateralised to right",
+            "Lateralised to left",
+            "Not done"
+          ]
+        },
+        {
+          "key": "audiometry",
+          "label": "Audiometry Summary",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Pure tone average for each ear, type of loss, tympanometry"
+        }
+      ]
+    },
+    {
+      "title": "Nose & Paranasal Sinuses",
+      "fields": [
+        {
+          "key": "nasal_obstruction",
+          "label": "Nasal Obstruction",
+          "type": "select",
+          "span": 3,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Right",
+            "Left",
+            "Both",
+            "Alternating"
+          ]
+        },
+        {
+          "key": "rhinorrhoea",
+          "label": "Rhinorrhoea",
+          "type": "select",
+          "span": 3,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Watery",
+            "Mucoid",
+            "Mucopurulent",
+            "Blood stained"
+          ]
+        },
+        {
+          "key": "epistaxis",
+          "label": "Epistaxis",
+          "type": "select",
+          "span": 3,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Right",
+            "Left",
+            "Both"
+          ]
+        },
+        {
+          "key": "smell",
+          "label": "Sense of Smell",
+          "type": "select",
+          "span": 3,
+          "formSpan": 6,
+          "options": [
+            "Normal",
+            "Reduced (hyposmia)",
+            "Lost (anosmia)",
+            "Altered"
+          ]
+        },
+        {
+          "key": "anterior_rhinoscopy",
+          "label": "Anterior Rhinoscopy",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Mucosa, discharge, mass or polyp",
+          "normalText": "Mucosa healthy, no discharge or mass"
+        },
+        {
+          "key": "septum",
+          "label": "Septum",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Midline",
+            "Deviated to right",
+            "Deviated to left",
+            "S-shaped deviation",
+            "Spur",
+            "Perforation"
+          ]
+        },
+        {
+          "key": "turbinates",
+          "label": "Turbinates",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Normal",
+            "Hypertrophied",
+            "Congested",
+            "Pale and boggy"
+          ]
+        },
+        {
+          "key": "sinus_tenderness",
+          "label": "Sinus Tenderness",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Absent",
+            "Maxillary",
+            "Frontal",
+            "Ethmoidal",
+            "More than one sinus"
+          ]
+        },
+        {
+          "key": "nasal_endoscopy",
+          "label": "Nasal Endoscopy Findings",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Meatuses, polyps, discharge, nasopharynx"
+        }
+      ]
+    },
+    {
+      "title": "Throat & Neck",
+      "fields": [
+        {
+          "key": "dysphagia",
+          "label": "Dysphagia",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "To solids",
+            "To liquids",
+            "To both"
+          ]
+        },
+        {
+          "key": "odynophagia",
+          "label": "Odynophagia",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Present"
+          ]
+        },
+        {
+          "key": "voice_change",
+          "label": "Voice Change",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Hoarseness",
+            "Muffled voice",
+            "Breathy voice"
+          ]
+        },
+        {
+          "key": "oral_cavity",
+          "label": "Oral Cavity",
+          "type": "text",
+          "span": 6,
+          "normalText": "Lips, tongue, floor of mouth and buccal mucosa normal"
+        },
+        {
+          "key": "oropharynx",
+          "label": "Oropharynx",
+          "type": "text",
+          "span": 6,
+          "normalText": "Posterior pharyngeal wall and soft palate normal"
+        },
+        {
+          "key": "tonsils",
+          "label": "Tonsils (Grade)",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Grade 0: surgically removed",
+            "Grade 1: within the tonsillar pillars",
+            "Grade 2: to the pillars",
+            "Grade 3: beyond the pillars",
+            "Grade 4: meeting in the midline"
+          ]
+        },
+        {
+          "key": "indirect_laryngoscopy",
+          "label": "Indirect Laryngoscopy",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Epiglottis, vallecula, cords and their movement, pyriform fossae",
+          "normalText": "Both cords mobile, no lesion"
+        },
+        {
+          "key": "neck_nodes",
+          "label": "Neck Nodes",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Level, side, size, consistency, tenderness; thyroid",
+          "normalText": "No cervical lymphadenopathy"
+        }
+      ]
+    },
+    {
+      "title": "Assessment & Plan",
+      "fields": [
+        {
+          "key": "provisional_diagnosis",
+          "label": "Provisional Diagnosis",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Working diagnosis with side, and what is to be ruled out"
+        },
+        {
+          "key": "plan",
+          "label": "Plan of Management",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Medication, investigations, procedure or surgery advised, hearing aid or speech therapy"
+        },
+        {
+          "key": "surgical_counselling",
+          "label": "Surgical Counselling",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Procedure discussed, side, expected outcome and risks explained"
+        },
+        {
+          "key": "follow_up",
+          "label": "Follow-up",
+          "type": "text",
+          "span": 12,
+          "placeholder": "When to review, and what for"
+        }
+      ]
+    }
+  ],
+  "roundSections": [
+    {
+      "title": "Progress",
+      "fields": [
+        {
+          "key": "subjective",
+          "label": "Subjective / Complaints Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Pain, bleeding, swallowing, breathing since the last round"
+        },
+        {
+          "key": "general_condition",
+          "label": "General Condition",
+          "type": "select",
+          "span": 4,
+          "options": [
+            "Improving",
+            "Stable",
+            "Static",
+            "Deteriorating"
+          ]
+        },
+        {
+          "key": "febrile_status",
+          "label": "Febrile Status",
+          "type": "select",
+          "span": 4,
+          "formSpan": 3,
+          "options": [
+            "Afebrile",
+            "Febrile"
+          ]
+        },
+        {
+          "key": "oral_intake",
+          "label": "Oral Intake",
+          "type": "select",
+          "span": 4,
+          "options": [
+            "Adequate",
+            "Reduced",
+            "Nil orally"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Examination",
+      "fields": [
+        {
+          "key": "operated_site",
+          "label": "Operated Site",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Wound, pack, splint, bleeding, discharge",
+          "normalText": "Site healthy, no bleeding or discharge"
+        },
+        {
+          "key": "oropharynx",
+          "label": "Oropharynx",
+          "type": "text",
+          "span": 6,
+          "normalText": "Posterior pharyngeal wall and soft palate normal"
+        },
+        {
+          "key": "neck_nodes",
+          "label": "Neck",
+          "type": "text",
+          "span": 6,
+          "normalText": "No swelling or haematoma"
+        }
+      ]
+    },
+    {
+      "title": "Plan",
+      "fields": [
+        {
+          "key": "plan",
+          "label": "Plan for Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Treatment changes, pack or suture removal, diet, discharge and review planning"
+        }
+      ]
+    }
+  ]
+}

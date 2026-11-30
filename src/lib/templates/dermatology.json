@@ -1,0 +1,491 @@
+{
+  "$comment": "Draft clinical template: must be reviewed and approved by a qualified dermatologist before production use.",
+  "key": "dermatology",
+  "version": 1,
+  "department": "Dermatology",
+  "title": "Dermatology Consultation Note",
+  "sections": [
+    {
+      "title": "Presenting Complaint",
+      "fields": [
+        {
+          "key": "chief_complaint",
+          "label": "Chief Complaint",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Each complaint with its duration, in the patient's own words"
+        },
+        {
+          "key": "duration",
+          "label": "Duration",
+          "type": "text",
+          "span": 4,
+          "formSpan": 6,
+          "placeholder": "How long, as the patient gives it"
+        },
+        {
+          "key": "lesion_site",
+          "label": "Site of Onset",
+          "type": "text",
+          "span": 4,
+          "formSpan": 6,
+          "placeholder": "Where the lesions began"
+        },
+        {
+          "key": "itch",
+          "label": "Itching",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Mild",
+            "Moderate",
+            "Severe, disturbs sleep"
+          ]
+        },
+        {
+          "key": "lesion_pain",
+          "label": "Pain or Burning",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Absent",
+            "Pain",
+            "Burning",
+            "Pain and burning"
+          ]
+        },
+        {
+          "key": "spread",
+          "label": "Spread",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Localised",
+            "Slowly spreading",
+            "Rapidly spreading",
+            "Recurrent episodes"
+          ]
+        },
+        {
+          "key": "triggers",
+          "label": "Aggravating Factors / Triggers",
+          "type": "text",
+          "span": 4,
+          "formSpan": 12,
+          "placeholder": "Sun, heat, sweating, food, drugs, cosmetics, stress, season"
+        },
+        {
+          "key": "hopi",
+          "label": "History of Presenting Illness",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Evolution of the lesions, fever or joint pain, similar episodes before"
+        }
+      ]
+    },
+    {
+      "title": "History",
+      "fields": [
+        {
+          "key": "atopy",
+          "label": "Atopy (Personal or Family)",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Absent",
+            "Asthma",
+            "Allergic rhinitis",
+            "Atopic dermatitis",
+            "More than one of these"
+          ]
+        },
+        {
+          "key": "drug_history",
+          "label": "Drug History",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Medicines taken before the rash, including over the counter and traditional remedies"
+        },
+        {
+          "key": "contact_occupation",
+          "label": "Contact / Occupation",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Work, contact with cement, metals, plants, dyes, detergents, pets"
+        },
+        {
+          "key": "family_history",
+          "label": "Family History",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Similar lesions in the family or close contacts"
+        },
+        {
+          "key": "prior_treatment",
+          "label": "Prior Treatment",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Creams, steroids, tablets, and their effect"
+        },
+        {
+          "key": "past_history",
+          "label": "Past History",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Diabetes, thyroid, HIV, tuberculosis, earlier skin disease"
+        }
+      ]
+    },
+    {
+      "title": "Lesion Examination",
+      "fields": [
+        {
+          "key": "primary_lesion",
+          "label": "Primary Lesion",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Macule",
+            "Patch",
+            "Papule",
+            "Plaque",
+            "Nodule",
+            "Vesicle",
+            "Bulla",
+            "Pustule",
+            "Wheal",
+            "Cyst",
+            "Comedone",
+            "Burrow",
+            "Telangiectasia"
+          ]
+        },
+        {
+          "key": "lesion_size",
+          "label": "Size",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Size of lesions in millimetres or centimetres"
+        },
+        {
+          "key": "lesion_colour",
+          "label": "Colour",
+          "type": "text",
+          "span": 4,
+          "formSpan": 6,
+          "placeholder": "Erythematous, hyperpigmented, hypopigmented, violaceous"
+        },
+        {
+          "key": "lesion_shape",
+          "label": "Shape",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Round",
+            "Oval",
+            "Annular",
+            "Polycyclic",
+            "Irregular",
+            "Linear",
+            "Target"
+          ]
+        },
+        {
+          "key": "distribution",
+          "label": "Distribution",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Localised",
+            "Generalised",
+            "Symmetrical",
+            "Asymmetrical",
+            "Flexural",
+            "Extensor",
+            "Photo-exposed",
+            "Dermatomal",
+            "Acral"
+          ]
+        },
+        {
+          "key": "configuration",
+          "label": "Configuration",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Discrete",
+            "Grouped",
+            "Confluent",
+            "Linear",
+            "Annular",
+            "Arcuate",
+            "Reticular",
+            "Herpetiform"
+          ]
+        },
+        {
+          "key": "secondary_changes",
+          "label": "Secondary Changes",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "placeholder": "Scale, crust, erosion, excoriation, lichenification, scar, atrophy"
+        },
+        {
+          "key": "bsa_percent",
+          "label": "Body Surface Area Involved (%)",
+          "type": "number",
+          "span": 6,
+          "formSpan": 12,
+          "min": 0,
+          "max": 100
+        },
+        {
+          "key": "lesion_description",
+          "label": "Description of Lesions",
+          "type": "textarea",
+          "span": 6,
+          "placeholder": "Sites involved and other findings, in words"
+        }
+      ]
+    },
+    {
+      "title": "Hair, Nails & Mucosa",
+      "fields": [
+        {
+          "key": "hair",
+          "label": "Hair and Scalp",
+          "type": "text",
+          "span": 4,
+          "formSpan": 12,
+          "normalText": "Normal hair density, scalp healthy"
+        },
+        {
+          "key": "nails",
+          "label": "Nails",
+          "type": "text",
+          "span": 4,
+          "formSpan": 12,
+          "normalText": "Nails normal"
+        },
+        {
+          "key": "mucosa",
+          "label": "Mucosa",
+          "type": "text",
+          "span": 4,
+          "formSpan": 12,
+          "normalText": "Oral and genital mucosa normal"
+        }
+      ]
+    },
+    {
+      "title": "Special Tests",
+      "fields": [
+        {
+          "key": "woods_lamp",
+          "label": "Wood's Lamp",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Not done",
+            "No fluorescence",
+            "Coral red fluorescence",
+            "Green fluorescence",
+            "Accentuation of depigmentation"
+          ]
+        },
+        {
+          "key": "koh_mount",
+          "label": "KOH Mount",
+          "type": "select",
+          "span": 6,
+          "formSpan": 12,
+          "options": [
+            "Not done",
+            "Negative",
+            "Fungal hyphae seen",
+            "Spores and hyphae seen",
+            "Awaited"
+          ]
+        },
+        {
+          "key": "dermoscopy",
+          "label": "Dermoscopy",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Pattern and structures seen"
+        },
+        {
+          "key": "auspitz_sign",
+          "label": "Auspitz Sign",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Not elicited",
+            "Negative",
+            "Positive"
+          ]
+        },
+        {
+          "key": "koebner",
+          "label": "Koebner Phenomenon",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Not elicited",
+            "Absent",
+            "Present"
+          ]
+        },
+        {
+          "key": "biopsy",
+          "label": "Skin Biopsy",
+          "type": "select",
+          "span": 4,
+          "formSpan": 6,
+          "options": [
+            "Not done",
+            "Advised",
+            "Taken today",
+            "Report available"
+          ]
+        },
+        {
+          "key": "special_test_notes",
+          "label": "Other Tests and Biopsy Findings",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Nikolsky, diascopy, sensation over a patch, Tzanck smear, biopsy report"
+        }
+      ]
+    },
+    {
+      "title": "Assessment & Plan",
+      "fields": [
+        {
+          "key": "provisional_diagnosis",
+          "label": "Provisional Diagnosis",
+          "type": "textarea",
+          "span": 12,
+          "required": true,
+          "placeholder": "Working diagnosis, and the differentials to be ruled out"
+        },
+        {
+          "key": "severity_score",
+          "label": "Severity Score",
+          "type": "text",
+          "span": 12,
+          "placeholder": "Score used and its result, such as PASI, SCORAD or EASI"
+        },
+        {
+          "key": "plan",
+          "label": "Plan of Management",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Topical and oral treatment, investigations, procedures, skin care and avoidance advice"
+        },
+        {
+          "key": "follow_up",
+          "label": "Follow-up",
+          "type": "text",
+          "span": 12,
+          "placeholder": "When to review, and what for"
+        }
+      ]
+    }
+  ],
+  "roundSections": [
+    {
+      "title": "Progress",
+      "fields": [
+        {
+          "key": "subjective",
+          "label": "Subjective / Complaints Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Itching, new lesions, fever, pain since the last round"
+        },
+        {
+          "key": "general_condition",
+          "label": "General Condition",
+          "type": "select",
+          "span": 4,
+          "options": [
+            "Improving",
+            "Stable",
+            "Static",
+            "Deteriorating"
+          ]
+        },
+        {
+          "key": "febrile_status",
+          "label": "Febrile Status",
+          "type": "select",
+          "span": 4,
+          "formSpan": 3,
+          "options": [
+            "Afebrile",
+            "Febrile"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Examination",
+      "fields": [
+        {
+          "key": "lesion_status",
+          "label": "Lesions",
+          "type": "text",
+          "span": 12,
+          "placeholder": "New lesions, healing, erosions, crusting, secondary infection"
+        },
+        {
+          "key": "bsa_percent",
+          "label": "Body Surface Area Involved (%)",
+          "type": "number",
+          "span": 6,
+          "formSpan": 12,
+          "min": 0,
+          "max": 100
+        },
+        {
+          "key": "mucosa",
+          "label": "Mucosa",
+          "type": "text",
+          "span": 6,
+          "formSpan": 12,
+          "normalText": "Oral and genital mucosa normal"
+        }
+      ]
+    },
+    {
+      "title": "Plan",
+      "fields": [
+        {
+          "key": "plan",
+          "label": "Plan for Today",
+          "type": "textarea",
+          "span": 12,
+          "placeholder": "Treatment changes, dressings, investigations, discharge planning"
+        }
+      ]
+    }
+  ]
+}

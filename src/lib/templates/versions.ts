@@ -34,5 +34,10 @@ export const TEMPLATE_VERSION_HASHES: Record<string, Record<number, string>> = {
   },
   // Phase 3: new, a draft for review by an ophthalmologist.
   ophthalmology: { 1: "695deb642a9bd32bec05924eb38aedee8fc9698e6eaf03c4f08c4c2c4d0b497b" },
+  // Owner request, 30 Nov 2026 (migration 0036): new, drafts for review by a consultant of each specialty.
+  cardiology: { 1: "120c3a17e5fb126bfbb026fd91b5766b1d0e3ff25b9985eb218a49cf0844ead6" },
+  ent: { 1: "26ea9637f9125835c421e8bf23ca47ef51230c2215415f22f4d4c9fa98b0058d" },
+  "general-surgery": { 1: "70bbe5d7adf6aa882f8709b0bc8a5a3699615931c9db5b30160a4945c5d9e1d9" },
+  dermatology: { 1: "d73295c5772c9fb05a42b36c17e95bccb2de04a035c7e558070bcee8aa8bde7d" },
   "discharge-summary": { 1: "9a8e6769c4bfdf057dfdf7671114b3a9f07ec1bad684fdbf629b4200bc719722" },
 };
