@@ -50,7 +50,7 @@ export type LaundrySummary = {
 /** Laundry requests, newest first. Optionally filtered by status. */
 export async function laundryRequestList(filter?: { status?: string }): Promise<LaundryRequestRow[]> {
   const createdByAlias = { id: appUser.id, name: appUser.name };
-  const conds = filter?.status ? [eq(laundryRequest.status, filter.status)] : [];
+  const conds = filter?.status ? [sql`${laundryRequest.status} = ${filter.status}`] : [];
 
   const rows = await db
     .select({

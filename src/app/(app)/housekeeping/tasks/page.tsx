@@ -82,7 +82,7 @@ export default async function HkTasksPage() {
 
       <section aria-label="Tasks list">
         {rows.length === 0 ? (
-          <EmptyState message="No tasks yet. Create one above." />
+          <EmptyState title="No tasks yet." message="Create one above." />
         ) : (
           <Card as="div">
             <Table>

@@ -16,10 +16,10 @@ export async function createHkTask(data: FormData) {
   if (!user) throw new Error("Not signed in");
   guardHkRole(user.role);
 
-  const locationType = (data.get("locationType") as string)?.trim();
+  const locationType = (data.get("locationType") as string)?.trim() as "ward" | "icu" | "ot" | "room" | "washroom" | "corridor" | "common_area" | "other";
   const locationName = (data.get("locationName") as string)?.trim();
-  const taskType = (data.get("taskType") as string)?.trim();
-  const priority = (data.get("priority") as string) ?? "normal";
+  const taskType = (data.get("taskType") as string)?.trim() as "routine" | "deep_cleaning" | "disinfection" | "terminal_cleaning";
+  const priority = ((data.get("priority") as string) ?? "normal") as "normal" | "high" | "urgent";
   const scheduledFor = data.get("scheduledFor") as string;
   const assignedTo = data.get("assignedTo") ? parseInt(data.get("assignedTo") as string, 10) : null;
   const notes = (data.get("notes") as string)?.trim() || null;
@@ -96,8 +96,8 @@ export async function createHkRequest(data: FormData) {
   if (!user) throw new Error("Not signed in");
 
   const locationName = (data.get("locationName") as string)?.trim();
-  const requestType = (data.get("requestType") as string)?.trim();
-  const priority = (data.get("priority") as string) ?? "normal";
+  const requestType = (data.get("requestType") as string)?.trim() as "spot_clean" | "full_clean" | "disinfection" | "waste_removal" | "other";
+  const priority = ((data.get("priority") as string) ?? "normal") as "normal" | "high" | "urgent";
   const notes = (data.get("notes") as string)?.trim() || null;
 
   if (!locationName || !requestType) {

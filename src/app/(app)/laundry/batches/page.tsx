@@ -54,7 +54,7 @@ export default async function LaundryBatchesPage() {
 
       <section aria-label="Wash batches list">
         {rows.length === 0 ? (
-          <EmptyState message="No batches yet. Create one above." />
+          <EmptyState title="No batches yet." message="Create one above." />
         ) : (
           <Card as="div">
             <Table>

@@ -18,7 +18,7 @@ export async function createLaundryRequest(data: FormData) {
   const department = (data.get("department") as string)?.trim();
   const itemType = (data.get("itemType") as string)?.trim();
   const qtyRequested = parseInt(data.get("qtyRequested") as string, 10);
-  const priority = (data.get("priority") as string) ?? "normal";
+  const priority = ((data.get("priority") as string) ?? "normal") as "normal" | "urgent";
   const notes = (data.get("notes") as string)?.trim() || null;
 
   if (!department || !itemType || !qtyRequested) {

@@ -70,7 +70,7 @@ export default async function HkRequestsPage() {
 
       <section aria-label="Cleaning requests list">
         {rows.length === 0 ? (
-          <EmptyState message="No requests yet. Submit one above." />
+          <EmptyState title="No requests yet." message="Submit one above." />
         ) : (
           <Card as="div">
             <Table>

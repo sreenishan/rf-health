@@ -22,7 +22,7 @@ export default async function LinenInventoryPage() {
 
       <section aria-label="Linen inventory">
         {rows.length === 0 ? (
-          <EmptyState message="No inventory records yet." />
+          <EmptyState title="No inventory records yet." />
         ) : (
           <Card as="div">
             <Table>

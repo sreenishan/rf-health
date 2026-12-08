@@ -73,7 +73,7 @@ export default async function HousekeepingPage() {
       <section aria-label="Recent tasks">
         <h2 className="mb-[12px] text-label font-semibold text-ink-3 uppercase tracking-wide">Recent Tasks</h2>
         {recent.length === 0 ? (
-          <EmptyState compact message="No tasks scheduled." />
+          <EmptyState variant="compact" title="No tasks scheduled." />
         ) : (
           <Card as="div">
             <Table>

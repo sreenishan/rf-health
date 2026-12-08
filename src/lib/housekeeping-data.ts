@@ -56,7 +56,7 @@ export type HkSummary = {
 /** Housekeeping tasks, newest scheduled first. Optionally filtered by status. */
 export async function hkTaskList(filter?: { status?: string }): Promise<HkTaskRow[]> {
   const assignedTo = { name: appUser.name };
-  const conds = filter?.status ? [eq(hkTask.status, filter.status)] : [];
+  const conds = filter?.status ? [sql`${hkTask.status} = ${filter.status}`] : [];
 
   const rows = await db
     .select({
@@ -179,7 +179,7 @@ export async function hkSummary(todayStart: Date, todayEnd: Date): Promise<HkSum
 
 /** Cleaning requests list, newest first. */
 export async function hkRequestList(filter?: { status?: string }): Promise<HkRequestRow[]> {
-  const conds = filter?.status ? [eq(hkRequest.status, filter.status)] : [];
+  const conds = filter?.status ? [sql`${hkRequest.status} = ${filter.status}`] : [];
 
   return db
     .select({

@@ -48,7 +48,6 @@ export default async function LaundryRequestsPage() {
             <Label htmlFor="priority">Priority</Label>
             <Select id="priority" name="priority">
               <option value="normal">Normal</option>
-              <option value="high">High</option>
               <option value="urgent">Urgent</option>
             </Select>
           </div>
@@ -67,7 +66,7 @@ export default async function LaundryRequestsPage() {
 
       <section aria-label="Linen requests list">
         {rows.length === 0 ? (
-          <EmptyState message="No requests yet. Submit one above." />
+          <EmptyState title="No requests yet." message="Submit one above." />
         ) : (
           <Card as="div">
             <Table>

@@ -72,7 +72,7 @@ export default async function LaundryPage() {
       <section aria-label="Recent requests">
         <h2 className="mb-[12px] text-label font-semibold text-ink-3 uppercase tracking-wide">Recent Requests</h2>
         {recent.length === 0 ? (
-          <EmptyState compact message="No requests yet." />
+          <EmptyState variant="compact" title="No requests yet." />
         ) : (
           <Card as="div">
             <Table>
