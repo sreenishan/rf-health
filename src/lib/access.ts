@@ -15,7 +15,12 @@ export type Role =
   | "refractionist"
   // Owner decision 30 Nov 2026: a non-clinical employee (housekeeping, stores,
   // IT, kitchen, laundry, security and the like). Self-service only.
-  | "staff";
+  | "staff"
+  // Hospital Operations (0038): dedicated roles for Laundry and Housekeeping.
+  | "laundry_supervisor"
+  | "laundry_staff"
+  | "housekeeping_supervisor"
+  | "housekeeping_staff";
 
 /**
  * Who may open what. Pure rules with no server imports, so the shell (client)
@@ -132,6 +137,33 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
   // Never a patient record, a patient search or a patient document
   // (NO_PATIENT_ROLES below).
   staff: [],
+  // Hospital Operations (0038): Laundry and Housekeeping management roles.
+  laundry_supervisor: [
+    { href: "/operations", label: "Operations Dashboard", icon: "LayoutDashboard" },
+    { href: "/laundry", label: "Laundry Management", icon: "WashingMachine" },
+    { href: "/laundry/requests", label: "Linen Requests", icon: "ClipboardList" },
+    { href: "/laundry/batches", label: "Wash Batches", icon: "RefreshCw" },
+    { href: "/laundry/inventory", label: "Linen Inventory", icon: "Package" },
+    { href: "/operations/reports", label: "Reports", icon: "ChartColumn" },
+  ],
+  laundry_staff: [
+    { href: "/laundry", label: "My Tasks", icon: "WashingMachine" },
+    { href: "/laundry/requests", label: "Linen Requests", icon: "ClipboardList" },
+    { href: "/laundry/batches", label: "Wash Batches", icon: "RefreshCw" },
+    { href: "/laundry/inventory", label: "Linen Inventory", icon: "Package" },
+  ],
+  housekeeping_supervisor: [
+    { href: "/operations", label: "Operations Dashboard", icon: "LayoutDashboard" },
+    { href: "/housekeeping", label: "Housekeeping", icon: "Sparkles" },
+    { href: "/housekeeping/tasks", label: "Tasks", icon: "ClipboardCheck" },
+    { href: "/housekeeping/requests", label: "Cleaning Requests", icon: "MessageSquare" },
+    { href: "/operations/reports", label: "Reports", icon: "ChartColumn" },
+  ],
+  housekeeping_staff: [
+    { href: "/housekeeping", label: "My Tasks", icon: "Sparkles" },
+    { href: "/housekeeping/tasks", label: "All Tasks", icon: "ClipboardCheck" },
+    { href: "/housekeeping/requests", label: "Cleaning Requests", icon: "MessageSquare" },
+  ],
   billing: [
     { href: "/billing", label: "Billable Encounters", icon: "Receipt" },
     { href: "/billing/history", label: "Bill History", icon: "Files" },
@@ -209,6 +241,15 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
     { href: "/background-jobs", label: "Background Jobs", icon: "Timer" },
     // Consents dashboard (Phase 8, B6): read and filter; each row action checks its own roles.
     { href: "/consents", label: "Consents", icon: "FileSignature" },
+    // Hospital Operations (0038): the administrator oversees both modules.
+    { href: "/operations", label: "Operations Dashboard", icon: "LayoutDashboard" },
+    { href: "/laundry", label: "Laundry Management", icon: "WashingMachine" },
+    { href: "/laundry/requests", label: "Linen Requests", icon: "ClipboardList" },
+    { href: "/laundry/inventory", label: "Linen Inventory", icon: "Package" },
+    { href: "/housekeeping", label: "Housekeeping", icon: "Sparkles" },
+    { href: "/housekeeping/tasks", label: "HK Tasks", icon: "ClipboardCheck" },
+    { href: "/housekeeping/requests", label: "Cleaning Requests", icon: "MessageSquare" },
+    { href: "/operations/reports", label: "Ops Reports", icon: "ChartColumn" },
   ],
 };
 
@@ -318,6 +359,11 @@ export const LANDING: Record<string, string> = {
   // screen, which heads the staff menu (navFor) and shows every employee
   // something of their own.
   staff: "/leave",
+  // Hospital Operations (0038): landing pages for the new ops roles.
+  laundry_supervisor: "/operations",
+  laundry_staff: "/laundry",
+  housekeeping_supervisor: "/operations",
+  housekeeping_staff: "/housekeeping",
 };
 
 export function landingFor(role: string): string {
@@ -340,7 +386,13 @@ const PATIENT_RECORD = /^\/patients\/\d+$/;
  * file (search, consents, clinical prints and flags), and no action that
  * writes patient data names them.
  */
-export const NO_PATIENT_ROLES: readonly Role[] = ["staff"];
+export const NO_PATIENT_ROLES: readonly Role[] = [
+  "staff",
+  "laundry_supervisor",
+  "laundry_staff",
+  "housekeeping_supervisor",
+  "housekeeping_staff",
+];
 
 /** Does this role work with patients at all (it is not in NO_PATIENT_ROLES)? */
 export function seesPatients(role: string | null | undefined): boolean {

@@ -51,6 +51,8 @@ const ADMIN_GROUPS: { label: string; hrefs: string[] }[] = [
   { label: "Finance & Records", hrefs: ["/billing", "/insurance", "/mrd", "/consents"] },
   // Staff and Module Access (step 5a), Assets (step 5b), Inventory Overview (step 5c), Staff Leave (step 5d), All Requests (step 5e) and Payroll (step 5f) sit with Masters.
   { label: "Administration", hrefs: ["/masters", "/staff", "/module-access", "/assets", "/inventory-overview", "/staff-leave", "/staff-requests", "/payroll", "/audit"] },
+  // Hospital Operations (0038): Laundry and Housekeeping management.
+  { label: "Hospital Operations", hrefs: ["/operations", "/laundry", "/laundry/requests", "/laundry/inventory", "/housekeeping", "/housekeeping/tasks", "/housekeeping/requests", "/operations/reports"] },
   // The administrator's own self-service screens (steps 5d and 5e), as every login has them.
   { label: "Personal", hrefs: ["/leave", "/requests"] },
 ];
