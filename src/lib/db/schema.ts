@@ -586,6 +586,12 @@ export const appUser = pgTable("app_user", {
       // a patient record. The column is plain text (no CHECK on the role),
       // so the database needs no change for it.
       "staff",
+      // Hospital Operations (0038): dedicated roles for Laundry and
+      // Housekeeping management. Plain text column — no SQL migration needed.
+      "laundry_supervisor",
+      "laundry_staff",
+      "housekeeping_supervisor",
+      "housekeeping_staff",
     ],
   }).notNull(),
   /** Set for the doctor logins so a consultation can be attributed. */
@@ -2858,3 +2864,156 @@ export const aiSuggestion = pgTable("ai_suggestion", {
 
 export type AiSetting = typeof aiSetting.$inferSelect;
 export type AiSuggestion = typeof aiSuggestion.$inferSelect;
+
+/* ── Hospital Operations: Laundry & Housekeeping (0038) ──────────────────────
+ * Laundry Management: linen collection, batch washing, inventory tracking.
+ * Housekeeping Management: task scheduling, checklists, cleaning requests.
+ * No patient data: isolation is by hospital context (hospitalProfile),
+ * tracked via the createdBy / assignedTo user links.
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * A linen collection request raised by a nurse or ward staff.
+ * Workflow: requested → collected → sorting → washing → drying →
+ *           folding → quality_check → storage → distributed.
+ */
+export const laundryRequest = pgTable("laundry_request", {
+  id: serial("id").primaryKey(),
+  /** Ward or department the linen is coming from. */
+  department: text("department").notNull(),
+  wardId: integer("ward_id").references(() => ward.id),
+  itemType: text("item_type").notNull(),
+  qtyRequested: integer("qty_requested").notNull(),
+  qtyCollected: integer("qty_collected"),
+  priority: text("priority", { enum: ["normal", "urgent"] }).notNull().default("normal"),
+  status: text("status", {
+    enum: ["requested", "collected", "sorting", "washing", "drying", "folding", "quality_check", "storage", "distributed"],
+  })
+    .notNull()
+    .default("requested"),
+  notes: text("notes"),
+  batchId: integer("batch_id"),
+  createdBy: integer("created_by").references(() => appUser.id),
+  collectedBy: integer("collected_by").references(() => appUser.id),
+  createdAt: ts("created_at").notNull(),
+  updatedAt: ts("updated_at"),
+});
+
+/** A washing batch — groups multiple linen requests processed together. */
+export const laundryBatch = pgTable("laundry_batch", {
+  id: serial("id").primaryKey(),
+  batchNo: text("batch_no").notNull().unique(),
+  /** open → washing → drying → folding → quality_check → stored. */
+  status: text("status", {
+    enum: ["open", "washing", "drying", "folding", "quality_check", "stored"],
+  })
+    .notNull()
+    .default("open"),
+  machineNo: text("machine_no"),
+  assignedTo: integer("assigned_to").references(() => appUser.id),
+  startedAt: ts("started_at"),
+  completedAt: ts("completed_at"),
+  notes: text("notes"),
+  createdAt: ts("created_at").notNull(),
+});
+
+/**
+ * Linen inventory: dirty and clean counts per item type.
+ * One row per item type; upserted on each collection / return.
+ */
+export const linenInventory = pgTable("linen_inventory", {
+  id: serial("id").primaryKey(),
+  itemType: text("item_type").notNull(),
+  dirtyCount: integer("dirty_count").notNull().default(0),
+  cleanCount: integer("clean_count").notNull().default(0),
+  damagedCount: integer("damaged_count").notNull().default(0),
+  lastUpdated: ts("last_updated").notNull(),
+});
+
+/**
+ * A housekeeping task: one cleaning job for one location.
+ * Workflow: scheduled → assigned → started → (paused →) checklist_done →
+ *           verified → completed.
+ */
+export const hkTask = pgTable("hk_task", {
+  id: serial("id").primaryKey(),
+  /** Ward, ICU, OT, Room, Washroom, Corridor, Common Area, etc. */
+  locationType: text("location_type", {
+    enum: ["ward", "icu", "ot", "room", "washroom", "corridor", "common_area", "other"],
+  }).notNull(),
+  locationName: text("location_name").notNull(),
+  taskType: text("task_type", {
+    enum: ["routine", "deep_cleaning", "disinfection", "terminal_cleaning"],
+  })
+    .notNull()
+    .default("routine"),
+  status: text("status", {
+    enum: ["scheduled", "assigned", "started", "paused", "checklist_done", "verified", "completed"],
+  })
+    .notNull()
+    .default("scheduled"),
+  priority: text("priority", { enum: ["normal", "high", "urgent"] }).notNull().default("normal"),
+  scheduledFor: ts("scheduled_for").notNull(),
+  assignedTo: integer("assigned_to").references(() => appUser.id),
+  assignedBy: integer("assigned_by").references(() => appUser.id),
+  startedAt: ts("started_at"),
+  pausedAt: ts("paused_at"),
+  completedAt: ts("completed_at"),
+  verifiedBy: integer("verified_by").references(() => appUser.id),
+  verifiedAt: ts("verified_at"),
+  notes: text("notes"),
+  createdAt: ts("created_at").notNull(),
+});
+
+/** One item in a housekeeping task checklist. */
+export const hkChecklistItem = pgTable("hk_checklist_item", {
+  id: serial("id").primaryKey(),
+  taskId: integer("task_id")
+    .notNull()
+    .references(() => hkTask.id),
+  itemName: text("item_name").notNull(),
+  isDone: boolean("is_done").notNull().default(false),
+  doneAt: ts("done_at"),
+  doneBy: integer("done_by").references(() => appUser.id),
+});
+
+/**
+ * A cleaning request raised by any login (nurse, doctor, front desk).
+ * Converted to an hkTask by a Housekeeping Supervisor.
+ */
+export const hkRequest = pgTable("hk_request", {
+  id: serial("id").primaryKey(),
+  locationName: text("location_name").notNull(),
+  requestType: text("request_type", {
+    enum: ["spot_clean", "full_clean", "disinfection", "waste_removal", "other"],
+  })
+    .notNull()
+    .default("spot_clean"),
+  priority: text("priority", { enum: ["normal", "high", "urgent"] }).notNull().default("normal"),
+  notes: text("notes"),
+  status: text("status", { enum: ["open", "assigned", "completed", "rejected"] })
+    .notNull()
+    .default("open"),
+  requestedBy: integer("requested_by").references(() => appUser.id),
+  taskId: integer("task_id").references(() => hkTask.id),
+  createdAt: ts("created_at").notNull(),
+  updatedAt: ts("updated_at"),
+});
+
+/** Cleaning material inventory item. */
+export const cleaningMaterial = pgTable("cleaning_material", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  unit: text("unit").notNull(),
+  qtyOnHand: integer("qty_on_hand").notNull().default(0),
+  reorderLevel: integer("reorder_level").notNull().default(0),
+  lastUpdated: ts("last_updated").notNull(),
+});
+
+export type LaundryRequest = typeof laundryRequest.$inferSelect;
+export type LaundryBatch = typeof laundryBatch.$inferSelect;
+export type LinenInventory = typeof linenInventory.$inferSelect;
+export type HkTask = typeof hkTask.$inferSelect;
+export type HkChecklistItem = typeof hkChecklistItem.$inferSelect;
+export type HkRequest = typeof hkRequest.$inferSelect;
+export type CleaningMaterial = typeof cleaningMaterial.$inferSelect;

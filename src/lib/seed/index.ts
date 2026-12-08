@@ -178,6 +178,12 @@ export const MORE_LOGINS: { name: string; role: s.AppUser["role"]; username: str
   { name: CONSULTANTS[39].name, role: "doctor", username: "madhuri", consultant: CONSULTANTS[39].name },
   { name: CONSULTANTS[40].name, role: "doctor", username: "tanvi", consultant: CONSULTANTS[40].name },
   { name: CONSULTANTS[41].name, role: "doctor", username: "sameer", consultant: CONSULTANTS[41].name },
+  // Hospital Operations roles (migration 0038 + 0039), appended so every
+  // earlier login keeps its id.
+  { name: "Rajan Pillai",   role: "laundry_supervisor",     username: "rajan"   },
+  { name: "Meena Krishnan", role: "laundry_staff",          username: "meena"   },
+  { name: "Bhavani Nair",   role: "housekeeping_supervisor", username: "bhavani" },
+  { name: "Devi Shankar",   role: "housekeeping_staff",     username: "devi"    },
 ];
 
 /** Bed counts per ward — ~40 beds total across the four wards. */

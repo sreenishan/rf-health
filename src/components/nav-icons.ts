@@ -31,11 +31,14 @@ import {
   LayoutDashboard,
   LayoutGrid,
   ListChecks,
+  MessageSquare,
   Network,
+  Package,
   PackageCheck,
   Pill,
   Receipt,
   ReceiptText,
+  RefreshCw,
   ScanLine,
   Scissors,
   Send,
@@ -54,6 +57,7 @@ import {
   Users,
   Wallet,
   Warehouse,
+  WashingMachine,
   type LucideIcon,
 } from "lucide-react";
 
@@ -94,11 +98,14 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   LayoutDashboard,
   LayoutGrid,
   ListChecks,
+  MessageSquare,
   Network,
+  Package,
   PackageCheck,
   Pill,
   Receipt,
   ReceiptText,
+  RefreshCw,
   ScanLine,
   Scissors,
   Send,
@@ -117,6 +124,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   Users,
   Wallet,
   Warehouse,
+  WashingMachine,
 };
 
 export function navIcon(name: string): LucideIcon {
