@@ -10,6 +10,7 @@ import { requirePageAccess } from "@/lib/auth";
 import { laundryRequestList } from "@/lib/laundry-data";
 import { createLaundryRequest } from "@/app/actions/laundry";
 import { LINEN_ITEM_TYPES, LAUNDRY_STATUS_TONE } from "@/lib/ops-constants";
+import { AdvanceRequestBtn } from "../_components/advance-request-btn";
 
 export const dynamic = "force-dynamic";
 
@@ -79,6 +80,7 @@ export default async function LaundryRequestsPage() {
                   <TH>Status</TH>
                   <TH>Requested By</TH>
                   <TH>Date</TH>
+                  <TH></TH>
                 </TR>
               </THead>
               <TBody>
@@ -99,6 +101,7 @@ export default async function LaundryRequestsPage() {
                     </TD>
                     <TD>{row.createdByName ?? "—"}</TD>
                     <TD>{row.createdAt.toLocaleDateString("en-IN")}</TD>
+                    <TD><AdvanceRequestBtn id={row.id} status={row.status} /></TD>
                   </TR>
                 ))}
               </TBody>

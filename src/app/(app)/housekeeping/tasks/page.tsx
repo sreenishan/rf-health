@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { requirePageAccess } from "@/lib/auth";
 import { hkTaskList } from "@/lib/housekeeping-data";
 import { createHkTask } from "@/app/actions/housekeeping";
+import { AdvanceTaskBtn } from "../_components/advance-task-btn";
 import {
   HK_LOCATION_TYPES,
   HK_TASK_TYPES,
@@ -95,6 +96,7 @@ export default async function HkTasksPage() {
                   <TH>Scheduled</TH>
                   <TH>Assigned To</TH>
                   <TH>Checklist</TH>
+                  <TH></TH>
                 </TR>
               </THead>
               <TBody>
@@ -122,6 +124,7 @@ export default async function HkTasksPage() {
                         ? `${row.checklistDone}/${row.checklistTotal}`
                         : "—"}
                     </TD>
+                    <TD><AdvanceTaskBtn id={row.id} status={row.status} /></TD>
                   </TR>
                 ))}
               </TBody>

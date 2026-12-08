@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { requirePageAccess } from "@/lib/auth";
 import { laundryBatchList } from "@/lib/laundry-data";
 import { createLaundryBatch } from "@/app/actions/laundry";
+import { AdvanceBatchBtn } from "../_components/advance-batch-btn";
 
 export const dynamic = "force-dynamic";
 
@@ -67,6 +68,7 @@ export default async function LaundryBatchesPage() {
                   <TH>Items</TH>
                   <TH>Started</TH>
                   <TH>Completed</TH>
+                  <TH></TH>
                 </TR>
               </THead>
               <TBody>
@@ -81,6 +83,7 @@ export default async function LaundryBatchesPage() {
                     <TD>{row.itemCount}</TD>
                     <TD>{row.startedAt ? row.startedAt.toLocaleString("en-IN") : "—"}</TD>
                     <TD>{row.completedAt ? row.completedAt.toLocaleString("en-IN") : "—"}</TD>
+                    <TD><AdvanceBatchBtn id={row.id} status={row.status} /></TD>
                   </TR>
                 ))}
               </TBody>

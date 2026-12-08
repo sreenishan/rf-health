@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { requirePageAccess } from "@/lib/auth";
 import { hkRequestList } from "@/lib/housekeeping-data";
 import { createHkRequest } from "@/app/actions/housekeeping";
+import { AdvanceHkRequestBtn } from "../_components/advance-request-btn";
 import { HK_REQUEST_TYPES, HK_REQUEST_TYPE_LABEL } from "@/lib/ops-constants";
 
 export const dynamic = "force-dynamic";
@@ -82,6 +83,7 @@ export default async function HkRequestsPage() {
                   <TH>Status</TH>
                   <TH>Requested By</TH>
                   <TH>Raised</TH>
+                  <TH></TH>
                 </TR>
               </THead>
               <TBody>
@@ -101,6 +103,7 @@ export default async function HkRequestsPage() {
                     </TD>
                     <TD>{row.requestedByName ?? "—"}</TD>
                     <TD>{row.createdAt.toLocaleDateString("en-IN")}</TD>
+                    <TD><AdvanceHkRequestBtn id={row.id} status={row.status} /></TD>
                   </TR>
                 ))}
               </TBody>
