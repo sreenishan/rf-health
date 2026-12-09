@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { eq } from "drizzle-orm";
-import { db, consultant, medicalRecordRequest, medicalCertificate, nmcAuditLog } from "@/lib/db";
+import { and, eq, isNull } from "drizzle-orm";
+import { db, consultant, prescription, encounter, medicalRecordRequest, medicalCertificate, nmcAuditLog, first } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { flash } from "@/lib/flash";
 
@@ -150,6 +150,40 @@ export async function updateMrrStatus(data: FormData) {
     status === "rejected" ? "Request rejected." : "Identity verified."
   );
   revalidatePath("/nmc/records");
+}
+
+/* ── Prescription attribution ─────────────────────────────────────────────── */
+
+export async function claimPrescription(data: FormData) {
+  const user = await requireDoctor();
+  const prescriptionId = parseInt(data.get("prescriptionId") as string, 10);
+  if (!prescriptionId) { await flash("Invalid prescription.", "error"); return; }
+
+  const row = await db
+    .select({ patientId: encounter.patientId })
+    .from(prescription)
+    .innerJoin(encounter, eq(prescription.encounterId, encounter.id))
+    .where(eq(prescription.id, prescriptionId))
+    .then(first);
+
+  const [updated] = await db
+    .update(prescription)
+    .set({ prescribedBy: user.id })
+    .where(and(eq(prescription.id, prescriptionId), isNull(prescription.prescribedBy)))
+    .returning({ id: prescription.id });
+
+  if (!updated) { await flash("Prescription already attributed or not found.", "error"); return; }
+
+  await writeAudit(user.id, "prescription_attributed", {
+    entityType: "prescription",
+    entityId: prescriptionId,
+    patientId: row?.patientId ?? undefined,
+    details: { prescribedBy: user.id },
+  });
+
+  await flash("Prescription attributed to you.");
+  revalidatePath("/nmc/prescriptions");
+  revalidatePath("/nmc");
 }
 
 /* ── Medical certificates ─────────────────────────────────────────────────── */
