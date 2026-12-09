@@ -295,6 +295,14 @@ export const consultant = pgTable("consultant", {
    * hand-overs; every record already filed with them stays as it is.
    */
   active: boolean("active").notNull().default(true),
+  /** NMC verification (0040): pending | verified | rejected. */
+  verificationStatus: text("verification_status").notNull().default("pending"),
+  medicalCouncil: text("medical_council"),
+  regState: text("reg_state"),
+  regExpiry: text("reg_expiry"),
+  verifiedBy: integer("verified_by").references(() => appUser.id),
+  verifiedAt: ts("verified_at"),
+  verificationNotes: text("verification_notes"),
 });
 
 /**
@@ -419,6 +427,12 @@ export const clinicalNote = pgTable("clinical_note", {
    * every note signed before 0019: those read in the current template JSON.
    */
   templateVersionId: integer("template_version_id"),
+  /** NMC (0040): when this note was signed and by whom. */
+  signedAt: ts("signed_at"),
+  signedBy: integer("signed_by").references(() => appUser.id),
+  /** Addendum support (0040): points to the original signed note this annotates. */
+  parentNoteId: integer("parent_note_id").references((): AnyPgColumn => clinicalNote.id),
+  addendumReason: text("addendum_reason"),
 }, (t) => [
   // Named here: drizzle-kit's own name for it is 65 characters, past the 63 Postgres keeps.
   foreignKey({
@@ -473,6 +487,8 @@ export const prescription = pgTable("prescription", {
   mappedDrugId: integer("mapped_drug_id").references(() => drug.id),
   mappedBy: integer("mapped_by").references(() => appUser.id),
   mappedAt: ts("mapped_at"),
+  /** NMC (0040): the doctor who prescribed this line; null on lines before 0040. */
+  prescribedBy: integer("prescribed_by").references(() => appUser.id),
 });
 
 export const vitals = pgTable("vitals", {
@@ -3017,3 +3033,94 @@ export type HkTask = typeof hkTask.$inferSelect;
 export type HkChecklistItem = typeof hkChecklistItem.$inferSelect;
 export type HkRequest = typeof hkRequest.$inferSelect;
 export type CleaningMaterial = typeof cleaningMaterial.$inferSelect;
+
+/* ── NMC Compliance (migration 0040) ──────────────────────────────────────────
+ * Medical record requests with 72-hour SLA, medical certificate register,
+ * and an NMC-specific audit log. No patient data is modified; all additions
+ * are additive beside the existing tables.
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+export const MRR_TYPES = ["certified_copy", "summary", "referral_letter", "insurance_report", "legal_report", "other"] as const;
+export type MrrType = (typeof MRR_TYPES)[number];
+
+export const MRR_STATUS = {
+  pending: "Pending",
+  identity_verified: "Identity Verified",
+  fulfilled: "Fulfilled",
+  rejected: "Rejected",
+} as const;
+export type MrrStatus = keyof typeof MRR_STATUS;
+
+/**
+ * Medical record requests raised for a patient (NMC P4, 0040).
+ * 72-hour SLA: `due_at` = created_at + 72 hours; overdue when now > due_at and
+ * status is pending or identity_verified.
+ */
+export const medicalRecordRequest = pgTable("medical_record_request", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull().references(() => patient.id),
+  requestType: text("request_type", { enum: MRR_TYPES }).notNull(),
+  purpose: text("purpose").notNull(),
+  requestorName: text("requestor_name").notNull(),
+  requestorRelationship: text("requestor_relationship"),
+  identityVerifiedBy: integer("identity_verified_by").references(() => appUser.id),
+  identityVerifiedAt: ts("identity_verified_at"),
+  status: text("status", { enum: ["pending", "identity_verified", "fulfilled", "rejected"] }).notNull().default("pending"),
+  assignedTo: integer("assigned_to").references(() => appUser.id),
+  dueAt: ts("due_at").notNull(),
+  fulfilledAt: ts("fulfilled_at"),
+  rejectedReason: text("rejected_reason"),
+  createdBy: integer("created_by").references(() => appUser.id),
+  createdAt: ts("created_at").notNull(),
+});
+
+export const CERT_TYPES = [
+  "fitness_certificate",
+  "sick_leave_certificate",
+  "disability_certificate",
+  "birth_certificate",
+  "death_certificate",
+  "medico_legal_certificate",
+  "other",
+] as const;
+export type CertType = (typeof CERT_TYPES)[number];
+
+/**
+ * Medical certificate register (NMC P5, 0040).
+ * Each issued certificate is recorded with the issuing doctor, the patient,
+ * validity period and purpose.
+ */
+export const medicalCertificate = pgTable("medical_certificate", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull().references(() => patient.id),
+  encounterId: integer("encounter_id").references(() => encounter.id),
+  certType: text("cert_type", { enum: CERT_TYPES }).notNull(),
+  issuedBy: integer("issued_by").notNull().references(() => appUser.id),
+  issuedAt: ts("issued_at").notNull(),
+  validFrom: text("valid_from").notNull(),
+  validUntil: text("valid_until"),
+  purpose: text("purpose"),
+  notes: text("notes"),
+  createdAt: ts("created_at").notNull(),
+});
+
+/**
+ * NMC compliance audit log (0040).
+ * Records every verification decision, signing event, and MRR action with
+ * who performed it and when. Only ever inserted.
+ */
+export const nmcAuditLog = pgTable("nmc_audit_log", {
+  id: serial("id").primaryKey(),
+  eventType: text("event_type").notNull(),
+  performedBy: integer("performed_by").references(() => appUser.id),
+  patientId: integer("patient_id").references(() => patient.id),
+  encounterId: integer("encounter_id").references(() => encounter.id),
+  entityType: text("entity_type"),
+  entityId: integer("entity_id"),
+  details: jsonb("details").$type<Record<string, unknown>>(),
+  createdAt: ts("created_at").notNull(),
+});
+
+export type MedicalRecordRequest = typeof medicalRecordRequest.$inferSelect;
+export type MedicalCertificate = typeof medicalCertificate.$inferSelect;
+export type NmcAuditLog = typeof nmcAuditLog.$inferSelect;

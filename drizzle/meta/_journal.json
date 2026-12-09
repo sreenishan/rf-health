@@ -281,6 +281,13 @@
       "when": 1796186400000,
       "tag": "0039_ops_demo_logins",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796791132511,
+      "tag": "0040_nmc_compliance",
+      "breakpoints": true
     }
   ]
 }

@@ -276,6 +276,8 @@ async function finishConsultation(fd: FormData, intent: "sign" | "advise", sent:
                     createdAt: new Date(),
                     signed: true,
                     // The definition it is signed in (0019), stored with it.
+                    signedAt: new Date(),
+                    signedBy: user?.id ?? null,
                     templateVersionId: await templateVersionId(tx, template),
                   });
         }
@@ -662,6 +664,7 @@ export async function addPrescription(fd: FormData) {
         duration,
         quantity,
         orderedAt: at,
+        prescribedBy: user.id,
       })
       .returning({ id: prescription.id });
     if (matches.length > 0) {
@@ -779,6 +782,8 @@ export async function saveRoundNote(fd: FormData) {
               authoredBy: doctor.id,
               createdAt: now,
               signed: true,
+              signedAt: now,
+              signedBy: doctor.id,
               templateVersionId: await templateVersionId(tx, template),
             })
             .returning({ id: clinicalNote.id });
@@ -930,7 +935,7 @@ export async function confirmRoundNote(fd: FormData) {
     if (!(await lockOpenStay(tx, stay.admissionId))) return "ended" as const;
     const now = new Date();
     const [row] = await tx.update(clinicalNote)
-      .set({ signed: true, authoredBy: doctor.id, confirmedBy: doctor.id, confirmedAt: now })
+      .set({ signed: true, authoredBy: doctor.id, confirmedBy: doctor.id, confirmedAt: now, signedAt: now, signedBy: doctor.id })
       .where(and(eq(clinicalNote.id, noteId), eq(clinicalNote.signed, false), isNull(clinicalNote.confirmedAt), isNotNull(clinicalNote.enteredBy)))
       .returning({ id: clinicalNote.id, encounterId: clinicalNote.encounterId });
     if (!row) return false;
