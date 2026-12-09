@@ -1,7 +1,8 @@
 import "server-only";
 import { and, desc, eq, isNull, sql, lte } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import {
-  db, consultant, appUser, clinicalNote, prescription, encounter, patient,
+  db, consultant, appUser, clinicalNote, prescription, encounter, patient, admission,
   medicalRecordRequest, medicalCertificate, nmcAuditLog, generalConsent, type MrrStatus,
 } from "@/lib/db";
 
@@ -33,6 +34,8 @@ export type DoctorVerificationRow = Awaited<ReturnType<typeof doctorVerification
 
 /* ── Unsigned notes ───────────────────────────────────────────────────────── */
 
+const enteredByUser = alias(appUser, "entered_by_user");
+
 export async function unsignedNotesList(limit = 50) {
   return db
     .select({
@@ -40,19 +43,23 @@ export async function unsignedNotesList(limit = 50) {
       encounterId: clinicalNote.encounterId,
       templateKey: clinicalNote.templateKey,
       createdAt: clinicalNote.createdAt,
-      authorName: appUser.name,
+      enteredByName: enteredByUser.name,
       patientId: encounter.patientId,
       patientName: patient.name,
       uhid: patient.uhid,
+      admissionId: admission.id,
     })
     .from(clinicalNote)
-    .leftJoin(appUser, eq(clinicalNote.authoredBy, appUser.id))
+    .leftJoin(enteredByUser, eq(clinicalNote.enteredBy, enteredByUser.id))
     .innerJoin(encounter, eq(clinicalNote.encounterId, encounter.id))
     .innerJoin(patient, eq(encounter.patientId, patient.id))
+    .leftJoin(admission, eq(admission.encounterId, clinicalNote.encounterId))
     .where(eq(clinicalNote.signed, false))
     .orderBy(desc(clinicalNote.createdAt))
     .limit(limit);
 }
+
+export type UnsignedNoteRow = Awaited<ReturnType<typeof unsignedNotesList>>[number];
 
 /* ── Prescription exceptions ──────────────────────────────────────────────── */
 

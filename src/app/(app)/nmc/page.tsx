@@ -9,13 +9,25 @@ import { Badge } from "@/components/ui/badge";
 
 export const dynamic = "force-dynamic";
 
-function StatTile({ label, value, tone }: { label: string; value: number; tone?: "critical" | "warn" | "ok" | "neutral" }) {
-  return (
-    <div className="flex flex-col gap-1 rounded-card border border-line bg-surface p-[16px]">
+function StatTile({ label, value, tone, href }: { label: string; value: number; tone?: "critical" | "warn" | "ok" | "neutral"; href?: string }) {
+  const inner = (
+    <>
       <span className="text-label text-ink-3">{label}</span>
       <span className={`text-[28px] font-semibold tabular-nums ${tone === "critical" ? "text-critical" : tone === "warn" ? "text-warn" : tone === "ok" ? "text-ok" : "text-ink"}`}>
         {value}
       </span>
+    </>
+  );
+  if (href) {
+    return (
+      <Link href={href} className="flex flex-col gap-1 rounded-card border border-line bg-surface p-[16px] hover:bg-surface-2 transition-colors">
+        {inner}
+      </Link>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-1 rounded-card border border-line bg-surface p-[16px]">
+      {inner}
     </div>
   );
 }
@@ -32,8 +44,8 @@ export default async function NmcDashboardPage() {
       />
 
       <div className="mb-[24px] grid grid-cols-2 gap-[12px] @lg:grid-cols-3 @2xl:grid-cols-6">
-        <StatTile label="Unverified Doctors" value={summary.unverifiedDoctors} tone={summary.unverifiedDoctors > 0 ? "warn" : "ok"} />
-        <StatTile label="Unsigned Notes" value={summary.unsignedNotes} tone={summary.unsignedNotes > 0 ? "warn" : "ok"} />
+        <StatTile label="Unverified Doctors" value={summary.unverifiedDoctors} tone={summary.unverifiedDoctors > 0 ? "warn" : "ok"} href="/nmc/doctors" />
+        <StatTile label="Unsigned Notes" value={summary.unsignedNotes} tone={summary.unsignedNotes > 0 ? "warn" : "ok"} href="/nmc/notes" />
         <StatTile label="Prescription Exceptions" value={summary.prescriptionExceptions} tone={summary.prescriptionExceptions > 0 ? "warn" : "ok"} />
         <StatTile label="Open Record Requests" value={summary.openMrr} tone="neutral" />
         <StatTile label="Overdue Requests" value={summary.overdueMrr} tone={summary.overdueMrr > 0 ? "critical" : "ok"} />
