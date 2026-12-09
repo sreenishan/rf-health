@@ -123,6 +123,8 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
     { href: "/summaries", label: "Summaries", icon: "ClipboardCheck" },
     // Consents dashboard (Phase 8, B6): read and filter; each row action checks its own roles.
     { href: "/consents", label: "Consents", icon: "FileSignature" },
+    // NMC Compliance (0040): doctor verification, MRR tracking, certificate register, compliance dashboard.
+    { href: "/nmc", label: "NMC Compliance", icon: "BadgeCheck" },
   ],
   // Specialty EMR Phase 3 (owner approved): the refraction queue (today's eye
   // clinic OPD visits awaiting refraction) and its form, /refraction/<visit>.
@@ -241,6 +243,8 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
     { href: "/background-jobs", label: "Background Jobs", icon: "Timer" },
     // Consents dashboard (Phase 8, B6): read and filter; each row action checks its own roles.
     { href: "/consents", label: "Consents", icon: "FileSignature" },
+    // NMC Compliance (0040): doctor verification, MRR tracking, certificate register, compliance dashboard.
+    { href: "/nmc", label: "NMC Compliance", icon: "BadgeCheck" },
     // Hospital Operations (0038): the administrator oversees both modules.
     { href: "/operations", label: "Operations Dashboard", icon: "LayoutDashboard" },
     { href: "/laundry", label: "Laundry Management", icon: "WashingMachine" },

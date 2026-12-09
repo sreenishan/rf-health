@@ -65,3 +65,5 @@ export const db = new Proxy({} as ReturnType<typeof open>, {
 export type Db = typeof db;
 export { schema };
 export * from "./schema";
+
+export * from "./nmc-schema";

@@ -295,6 +295,14 @@ export const consultant = pgTable("consultant", {
    * hand-overs; every record already filed with them stays as it is.
    */
   active: boolean("active").notNull().default(true),
+  /** NMC verification (0040): pending | verified | rejected. */
+  verificationStatus: text("verification_status").notNull().default("pending"),
+  medicalCouncil: text("medical_council"),
+  regState: text("reg_state"),
+  regExpiry: text("reg_expiry"),
+  verifiedBy: integer("verified_by"),
+  verifiedAt: ts("verified_at"),
+  verificationNotes: text("verification_notes"),
 });
 
 /**
@@ -419,6 +427,9 @@ export const clinicalNote = pgTable("clinical_note", {
    * every note signed before 0019: those read in the current template JSON.
    */
   templateVersionId: integer("template_version_id"),
+  /** NMC (0040): when this note was signed and by whom. */
+  signedAt: ts("signed_at"),
+  signedBy: integer("signed_by"),
 }, (t) => [
   // Named here: drizzle-kit's own name for it is 65 characters, past the 63 Postgres keeps.
   foreignKey({
@@ -473,6 +484,8 @@ export const prescription = pgTable("prescription", {
   mappedDrugId: integer("mapped_drug_id").references(() => drug.id),
   mappedBy: integer("mapped_by").references(() => appUser.id),
   mappedAt: ts("mapped_at"),
+  /** NMC (0040): the doctor who prescribed this line; null on lines before 0040. */
+  prescribedBy: integer("prescribed_by"),
 });
 
 export const vitals = pgTable("vitals", {
@@ -1406,7 +1419,7 @@ export const patientAllergy = pgTable("patient_allergy", {
   source: text("source", { enum: [...HISTORY_SOURCES, "legacy_registration"] }).notNull(),
   reportedByName: text("reported_by_name"),
   verification: text("verification", { enum: VERIFICATION_STATES }).notNull().default("unverified"),
-  verifiedBy: integer("verified_by").references(() => appUser.id),
+  verifiedBy: integer("verified_by"),
   verifiedAt: ts("verified_at"),
   doctorNotes: text("doctor_notes"),
   /** The exact patient.allergies text a legacy conversion was made from. */
@@ -1445,7 +1458,7 @@ export const medicationHistory = pgTable("medication_history", {
   discontinuedReason: text("discontinued_reason"),
   source: text("source", { enum: HISTORY_SOURCES }).notNull(),
   verification: text("verification", { enum: VERIFICATION_STATES }).notNull().default("unverified"),
-  verifiedBy: integer("verified_by").references(() => appUser.id),
+  verifiedBy: integer("verified_by"),
   verifiedAt: ts("verified_at"),
   updatedAt: ts("updated_at"),
   updatedBy: integer("updated_by").references(() => appUser.id),
@@ -1584,7 +1597,7 @@ export const dischargeSummary = pgTable("discharge_summary", {
   deathAt: ts("death_at"),
   deathImmediateCause: text("death_immediate_cause"),
   deathUnderlyingCause: text("death_underlying_cause"),
-  signedBy: integer("signed_by").references(() => appUser.id),
+  signedBy: integer("signed_by"),
   signedAt: ts("signed_at"),
   firstPrintedBy: integer("first_printed_by").references(() => appUser.id),
   firstPrintedAt: ts("first_printed_at"),
@@ -2959,7 +2972,7 @@ export const hkTask = pgTable("hk_task", {
   startedAt: ts("started_at"),
   pausedAt: ts("paused_at"),
   completedAt: ts("completed_at"),
-  verifiedBy: integer("verified_by").references(() => appUser.id),
+  verifiedBy: integer("verified_by"),
   verifiedAt: ts("verified_at"),
   notes: text("notes"),
   createdAt: ts("created_at").notNull(),
