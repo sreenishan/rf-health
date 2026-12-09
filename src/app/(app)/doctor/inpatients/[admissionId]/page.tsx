@@ -58,6 +58,9 @@ import { encounterInvestigations } from "../../_lib/investigations";
 import { InvestigationsPanel, PrescriptionPanel, investigationsTotal } from "../../_lib/order-pad";
 import { requirePageAccess } from "@/lib/auth";
 import { voidCount } from "@/lib/billing";
+import { currentDietOrder, dietOrderHistory } from "@/lib/dietary-data";
+import { orderDiet, discontinueDiet } from "@/app/actions/dietary";
+import { DIET_TYPE_LABEL, DIET_TYPES, type DietType } from "@/lib/db/dietary-schema";
 import { VOIDED_VISIT_NOTE, reopenedForBilling } from "@/lib/void-reopen";
 import { handoverConsultants, stayMovements } from "@/lib/stay-movements";
 import { ChangeConsultantForm, StayMovementsList } from "@/components/stay-transfers";
@@ -187,6 +190,11 @@ export default async function InpatientChartPage({
     doc.department === enc.department
       ? `${doc.name} · ${enc.department}`
       : `${doc.name} · ${doc.department} (admitted under ${enc.department})`;
+
+  // Dietary Management (0041): current diet order and history for the panel.
+  const activeDiet = await currentDietOrder(adm.id);
+  const dietHistory = await dietOrderHistory(adm.id);
+  const canOrderDiet = chartOpen && canAct(user.role, "orderDiet");
 
   // The stay's discharge summary (hospital feedback step 3): drafted and
   // signed on its own page (/summaries/<admission>); the discharge is offered
@@ -579,6 +587,91 @@ export default async function InpatientChartPage({
             closedNote={chartOpen ? undefined : closedNote}
             empty="Nothing prescribed on this encounter yet."
           />
+
+          {/* ── Dietary ─────────────────────────────────────────────────────── */}
+          <Panel
+            title="Diet Order"
+            note={
+              activeDiet
+                ? <Badge tone={activeDiet.dietType === "npo" ? "critical" : "neutral"}>
+                    {DIET_TYPE_LABEL[activeDiet.dietType as DietType]}
+                  </Badge>
+                : <span className="text-caption text-ink-3">No diet ordered</span>
+            }
+            bodyClassName="px-gutter py-[16px] space-y-[16px]"
+          >
+            {activeDiet && (
+              <div className="text-label text-ink-2 space-y-[4px]">
+                <p>
+                  Ordered by{" "}
+                  <span className="font-medium text-ink">{activeDiet.orderedByName ?? "unknown"}</span>
+                  {" "}on {fmtDateTime(activeDiet.orderedAt)}
+                </p>
+                {activeDiet.notes && <p className="italic">{activeDiet.notes}</p>}
+              </div>
+            )}
+
+            {canOrderDiet && (
+              <form action={orderDiet} className="space-y-[12px]">
+                <SubmissionToken />
+                <input type="hidden" name="admissionId" value={adm.id} />
+                <div className="grid grid-cols-2 gap-[8px] sm:grid-cols-3">
+                  {DIET_TYPES.map((dt) => (
+                    <label key={dt} className="flex items-center gap-[8px] cursor-pointer">
+                      <input
+                        type="radio"
+                        name="dietType"
+                        value={dt}
+                        defaultChecked={activeDiet?.dietType === dt}
+                        className="accent-accent"
+                      />
+                      <span className="text-label text-ink">{DIET_TYPE_LABEL[dt as DietType]}</span>
+                    </label>
+                  ))}
+                </div>
+                <NoImplicitSubmit />
+                <input
+                  name="notes"
+                  placeholder="Notes (optional)"
+                  defaultValue={activeDiet?.notes ?? ""}
+                  className="w-full rounded border border-line bg-surface px-[10px] py-[7px] text-label text-ink placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-accent/40"
+                />
+                <SubmitButton size="sm">
+                  {activeDiet ? "Change Diet Order" : "Place Diet Order"}
+                </SubmitButton>
+              </form>
+            )}
+
+            {activeDiet && canOrderDiet && (
+              <form action={discontinueDiet}>
+                <SubmissionToken />
+                <input type="hidden" name="orderId" value={activeDiet.id} />
+                <SubmitButton size="sm" variant="ghost">
+                  Discontinue Diet Order
+                </SubmitButton>
+              </form>
+            )}
+
+            {dietHistory.length > 1 && (
+              <details className="text-caption text-ink-3">
+                <summary className="cursor-pointer hover:text-ink-2">
+                  {dietHistory.length - 1} earlier order{dietHistory.length > 2 ? "s" : ""}
+                </summary>
+                <ul className="mt-[8px] space-y-[4px] pl-[12px] border-l border-line">
+                  {dietHistory.slice(1).map((h) => (
+                    <li key={h.id}>
+                      <span className="font-medium text-ink-2">{DIET_TYPE_LABEL[h.dietType as DietType]}</span>
+                      {" · "}
+                      {fmtDateTime(h.orderedAt)}
+                      {h.discontinuedAt && (
+                        <span> → discontinued {fmtDateTime(h.discontinuedAt)}</span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </Panel>
 
           <Panel
             title="Treating Consultant"

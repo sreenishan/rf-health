@@ -67,3 +67,4 @@ export { schema };
 export * from "./schema";
 
 export * from "./nmc-schema";
+export * from "./dietary-schema";
