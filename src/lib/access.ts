@@ -20,7 +20,10 @@ export type Role =
   | "laundry_supervisor"
   | "laundry_staff"
   | "housekeeping_supervisor"
-  | "housekeeping_staff";
+  | "housekeeping_staff"
+  // Dietary Management module: kitchen staff view diet orders and log meal delivery.
+  | "dietary_supervisor"
+  | "dietary_staff";
 
 /**
  * Who may open what. Pure rules with no server imports, so the shell (client)
@@ -76,6 +79,9 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
     { href: "/follow-ups", label: "Follow-ups", icon: "CalendarCheck" },
     { href: "/patients", label: "Patients", icon: "Users" },
     { href: "/beds", label: "Bed Board", icon: "LayoutGrid" },
+    // Dietary Management (0041): doctors order diets from the inpatient chart;
+    // /dietary is the kitchen view but doctors can also see all current orders.
+    { href: "/dietary", label: "Dietary", icon: "UtensilsCrossed" },
     // No Consents dashboard (hospital feedback round 1, 13 Nov 2026): a doctor
     // works procedure consents on the surgery case and reads a patient's
     // consents on the record's Consents & History tab, the detail pages and
@@ -91,6 +97,8 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
     { href: "/ward-stock", label: "Ward Stock", icon: "Layers" },
     { href: "/pharmacy/indents", label: "Ward Indents", icon: "PackageCheck" },
     { href: "/beds", label: "Bed Board", icon: "LayoutGrid" },
+    // Dietary (0041): nurses see all current diet orders (kitchen view, read-only for nurses).
+    { href: "/dietary", label: "Dietary", icon: "UtensilsCrossed" },
     // Consents dashboard (Phase 8, B6): read and filter; each row action checks its own roles.
     { href: "/consents", label: "Consents", icon: "FileSignature" },
   ],
@@ -165,6 +173,14 @@ export const NAV_BY_ROLE: Record<string, { href: string; label: string; icon: st
     { href: "/housekeeping", label: "My Tasks", icon: "Sparkles" },
     { href: "/housekeeping/tasks", label: "All Tasks", icon: "ClipboardCheck" },
     { href: "/housekeeping/requests", label: "Cleaning Requests", icon: "MessageSquare" },
+  ],
+  // Dietary Management module (0041).
+  dietary_supervisor: [
+    { href: "/dietary", label: "Diet Orders", icon: "UtensilsCrossed" },
+    { href: "/operations", label: "Operations Dashboard", icon: "LayoutDashboard" },
+  ],
+  dietary_staff: [
+    { href: "/dietary", label: "Diet Orders", icon: "UtensilsCrossed" },
   ],
   billing: [
     { href: "/billing", label: "Billable Encounters", icon: "Receipt" },

@@ -605,6 +605,9 @@ export const appUser = pgTable("app_user", {
       "laundry_staff",
       "housekeeping_supervisor",
       "housekeeping_staff",
+      // Dietary Management (0041): kitchen staff view and log meal delivery.
+      "dietary_supervisor",
+      "dietary_staff",
     ],
   }).notNull(),
   /** Set for the doctor logins so a consultation can be attributed. */

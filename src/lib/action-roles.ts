@@ -310,6 +310,9 @@ export const ACTION_ROLES = {
   aiReviewClaimPack: ["insurance"],
   recordAiOutcome: ["doctor", "nurse", "mrd", "pharmacy", "lab", "insurance"],
   saveAiSettings: ["admin"],
+  // dietary.ts (Dietary Management module): doctors order and discontinue diets.
+  orderDiet: ["doctor"],
+  discontinueDiet: ["doctor"],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type ActionName = keyof typeof ACTION_ROLES;
@@ -416,6 +419,9 @@ export const CLINICAL_ACTIONS = [
   "codeEncounter",
   // visit.ts
   "closeVisit",
+  // dietary.ts
+  "orderDiet",
+  "discontinueDiet",
 ] as const satisfies readonly ActionName[];
 
 /** The two owner-approved corrections of a final bill: the billing desk's alone (D-09, owner 21 Oct 2026). */
