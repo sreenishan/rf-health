@@ -46,7 +46,7 @@ export default async function NmcDashboardPage() {
       <div className="mb-[24px] grid grid-cols-2 gap-[12px] @lg:grid-cols-3 @2xl:grid-cols-6">
         <StatTile label="Unverified Doctors" value={summary.unverifiedDoctors} tone={summary.unverifiedDoctors > 0 ? "warn" : "ok"} href="/nmc/doctors" />
         <StatTile label="Unsigned Notes" value={summary.unsignedNotes} tone={summary.unsignedNotes > 0 ? "warn" : "ok"} href="/nmc/notes" />
-        <StatTile label="Prescription Exceptions" value={summary.prescriptionExceptions} tone={summary.prescriptionExceptions > 0 ? "warn" : "ok"} />
+        <StatTile label="Prescription Exceptions" value={summary.prescriptionExceptions} tone={summary.prescriptionExceptions > 0 ? "warn" : "ok"} href="/nmc/prescriptions" />
         <StatTile label="Open Record Requests" value={summary.openMrr} tone="neutral" />
         <StatTile label="Overdue Requests" value={summary.overdueMrr} tone={summary.overdueMrr > 0 ? "critical" : "ok"} />
         <StatTile label="Pending Consents" value={summary.consentPending} tone={summary.consentPending > 0 ? "warn" : "ok"} />
